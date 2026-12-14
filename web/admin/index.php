@@ -124,9 +124,9 @@ function del_form(string $p, int $id, string $csrf): string
 <title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js" defer></script></head>
 <body data-csrf="<?= h($csrf) ?>"><div class="bg" aria-hidden="true"></div><div class="shell">
 <nav class="side">
-  <div class="brand"><span class="logo"><img src="/favicon.svg" alt=""></span>Vialnote <small>Admin</small></div>
+  <div class="brand"><span class="logo"><img src="/favicon.svg" alt=""></span><span class="bt">Vialnote <small>Admin</small></span><button type="button" class="iconbtn sm" data-rail title="Leiste ein-/ausklappen" aria-label="Leiste ein- oder ausklappen"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 4v16"/></svg></button></div>
   <?php $NC = nav_counts($db); foreach ($NAV as $group => $items): ?><div class="group"><?= h($group) ?></div>
-    <?php foreach ($items as $k => $label): ?><a href="?p=<?= $k ?>"<?= $k === $p ? ' class="on"' : '' ?>><?= icon($k) ?><span><?= h($label) ?></span><?php if (!empty($NC[$k])): ?><em class="<?= $k === 'reviews' ? 'hot' : '' ?>"><?= $NC[$k] ?></em><?php endif; ?></a><?php endforeach; ?>
+    <?php foreach ($items as $k => $label): ?><a href="?p=<?= $k ?>"<?= $k === $p ? ' class="on"' : '' ?>><?= icon($k) ?><span data-tip="<?= h($label) ?>"><?= h($label) ?></span><?php if (!empty($NC[$k])): ?><em class="<?= $k === 'reviews' ? 'hot' : '' ?>"><?= $NC[$k] ?></em><?php endif; ?></a><?php endforeach; ?>
   <?php endforeach; ?>
   <div class="sidefoot"><span class="avatar">C</span><span class="who">Cetin<small>LuminexSolutions GbR</small></span>
   <form method="post" class="logout"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><button name="action" value="logout" class="iconbtn" title="Abmelden" aria-label="Abmelden"><?= icon('logout') ?></button></form></div>
@@ -161,12 +161,25 @@ if ($p === 'overview'):
     $plans = $db->query("SELECT name, art, preis FROM a_plans WHERE status IS NULL OR status != 'archiv' ORDER BY sortierung, id")->fetchAll();
     $i = 0;
 ?>
+  <?php $ins = admin_insights($S); $rate = (int) ($sub['confirm_rate'] ?? 0); ?>
+  <section class="card hero-banner" style="--d:0">
+    <div class="hb-text"><span class="pill">Vialnote · Früh-Zugang</span>
+      <h2 class="hb-title"><?= ['Hallo', 'Guten Morgen', 'Guten Tag', 'Guten Abend'][(int) date('G') < 5 ? 0 : ((int) date('G') < 11 ? 1 : ((int) date('G') < 18 ? 2 : 3))] ?>, Cetin</h2>
+      <p><?= h(preg_replace('/^Kurz gesagt: /', '', $ins[0][1])) ?></p>
+      <div class="hb-stats"><span><b data-count="<?= $sub['confirmed'] ?>"><?= $sub['confirmed'] ?></b>auf der Liste</span><span><b data-count="<?= $fbs['count'] ?>"><?= $fbs['count'] ?></b>Abstimmungen</span><span><b data-count="<?= $funnel['Kontakte'] ?>"><?= $funnel['Kontakte'] ?></b>Kontakte</span></div>
+    </div>
+    <div class="ring" style="--p:<?= $rate ?>" role="img" aria-label="Bestätigungsquote <?= $rate ?> Prozent">
+      <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="track"/><circle cx="60" cy="60" r="52" class="prog" pathLength="100"/></svg>
+      <div><b data-count="<?= $rate ?>"><?= $rate ?></b><small>%</small><em>bestätigt</em></div>
+    </div>
+  </section>
+
   <div class="kpis">
-    <a class="card kpi hero" href="?p=subscribers" style="--d:<?= $i++ ?>"><span>Neue Anmeldungen</span><div class="kv"><b data-count="<?= $sub['period'] ?>"><?= $sub['period'] ?></b><?= $badge($pct($sub['period'], $sub['previous_period']), $sub['period']) ?></div><em><?= $sub['confirmed'] ?> bestätigt insgesamt</em><?= spark(array_values($days)) ?></a>
-    <a class="card kpi" href="?p=subscribers" style="--d:<?= $i++ ?>"><span>Bestätigungsquote</span><div class="kv"><b data-count="<?= (int) $sub['confirm_rate'] ?>"><?= $sub['confirm_rate'] ?? '–' ?></b><small>%</small></div><em><?= $sub['pending'] ?> warten auf Klick</em><div class="meter"><i style="--w:<?= (int) ($sub['confirm_rate'] ?? 0) ?>%"></i></div></a>
-    <a class="card kpi" href="?p=feedback" style="--d:<?= $i++ ?>"><span>Abstimmungen</span><div class="kv"><b data-count="<?= $fbs['period'] ?>"><?= $fbs['period'] ?></b><?= $badge($pct($fbs['period'], $fbs['previous_period']), $fbs['period']) ?></div><em><?= $fbs['count'] ?> insgesamt</em><?= spark(array_values($fbs['daily'])) ?></a>
-    <a class="card kpi" href="?p=influencer" style="--d:<?= $i++ ?>"><span>Kooperationen</span><div class="kv"><b data-count="<?= $zusagen ?>"><?= $zusagen ?></b><small>Zusagen</small></div><em><?= $funnel['Angeschrieben'] ?> angeschrieben · <?= $funnel['Kontakte'] ?> Kontakte</em></a>
-    <a class="card kpi" href="?p=reviews" style="--d:<?= $i++ ?>"><span>Bewertungen</span><div class="kv"><b><?= $S['reviews']['average'] !== null ? number_format($S['reviews']['average'], 1, ',', '') : '–' ?></b><small>★</small></div><em><?= $S['reviews']['count'] ?> gesamt · <?= $S['reviews']['open'] ?> offen</em></a>
+    <a class="card kpi hero" href="?p=subscribers" style="--d:<?= ++$i ?>"><span>Neue Anmeldungen</span><div class="kv"><b data-count="<?= $sub['period'] ?>"><?= $sub['period'] ?></b><?= $badge($pct($sub['period'], $sub['previous_period']), $sub['period']) ?></div><em><?= $sub['confirmed'] ?> bestätigt insgesamt</em><?= spark(array_values($days)) ?></a>
+    <a class="card kpi" href="?p=subscribers" style="--d:<?= ++$i ?>"><span>Bestätigungsquote</span><div class="kv"><b data-count="<?= (int) $sub['confirm_rate'] ?>"><?= $sub['confirm_rate'] ?? '–' ?></b><small>%</small></div><em><?= $sub['pending'] ?> warten auf Klick</em><div class="meter"><i style="--w:<?= (int) ($sub['confirm_rate'] ?? 0) ?>%"></i></div></a>
+    <a class="card kpi" href="?p=feedback" style="--d:<?= ++$i ?>"><span>Abstimmungen</span><div class="kv"><b data-count="<?= $fbs['period'] ?>"><?= $fbs['period'] ?></b><?= $badge($pct($fbs['period'], $fbs['previous_period']), $fbs['period']) ?></div><em><?= $fbs['count'] ?> insgesamt</em><?= spark(array_values($fbs['daily'])) ?></a>
+    <a class="card kpi" href="?p=influencer" style="--d:<?= ++$i ?>"><span>Kooperationen</span><div class="kv"><b data-count="<?= $zusagen ?>"><?= $zusagen ?></b><small>Zusagen</small></div><em><?= $funnel['Angeschrieben'] ?> angeschrieben · <?= $funnel['Kontakte'] ?> Kontakte</em></a>
+    <a class="card kpi" href="?p=reviews" style="--d:<?= ++$i ?>"><span>Bewertungen</span><div class="kv"><b><?= $S['reviews']['average'] !== null ? number_format($S['reviews']['average'], 1, ',', '') : '–' ?></b><small>★</small></div><em><?= $S['reviews']['count'] ?> gesamt · <?= $S['reviews']['open'] ?> offen</em></a>
   </div>
 
   <div class="cols wide2">

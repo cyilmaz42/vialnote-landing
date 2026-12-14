@@ -49,3 +49,13 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelec
   const step = t => { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(end * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 });
+
+// Leiste einklappen
+document.querySelectorAll('[data-rail]').forEach(b => b.addEventListener('click', () => {
+  const on = document.documentElement.classList.toggle('rail'); localStorage.setItem('vn-rail', on ? '1' : '0');
+}));
+// Maus-Spotlight
+document.addEventListener('pointermove', e => {
+  const c = e.target.closest?.('.card'); if (!c) return;
+  const r = c.getBoundingClientRect(); c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
+}, { passive: true });
