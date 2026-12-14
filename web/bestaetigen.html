@@ -2,19 +2,22 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Abmelden · Vialnote</title>
+<title>Anmeldung bestätigen · Vialnote</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<main class="wrap"><form id="token-action" class="glass center-card" data-endpoint="/api/unsubscribe" data-ok="Du bist abgemeldet. Wir haben deine E-Mail-Adresse gelöscht.">
+<main class="wrap"><form id="token-action" class="glass center-card" data-endpoint="/api/confirm.php" data-ok="Danke, du bist auf der Liste! Wir melden uns zum Start.">
 <a href="/" style="display:inline-flex;gap:10px;align-items:center;color:#F2F3FA;text-decoration:none;font-family:'Unbounded',sans-serif;font-weight:600"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4C82FF"/><stop offset="0.6" stop-color="#22D3EE"/><stop offset="1" stop-color="#10E0A0"/></linearGradient></defs><rect x="20" y="6" width="24" height="52" rx="12" fill="none" stroke="url(#lg)" stroke-width="4"/><circle cx="32" cy="40" r="7" fill="url(#lg)"/><path d="M32 16v8M28 20h8" stroke="#F2F3FA" stroke-width="2.5" stroke-linecap="round"/></svg> vialnote</a>
-<h1 class="h2" style="font-size:26px;margin:28px 0 12px">Abmelden</h1>
-<p style="color:#A3A8C3;line-height:1.6">Wir löschen deine E-Mail-Adresse vollständig und schreiben dir nicht mehr.</p>
-<button type="submit" class="btn" style="margin-top:12px">Abmelden und Adresse löschen</button>
+<h1 class="h2" style="font-size:26px;margin:28px 0 12px">Fast geschafft</h1>
+<p style="color:#A3A8C3;line-height:1.6">Ein Klick noch, dann bist du für den Früh-Zugang eingetragen.</p>
+<button type="submit" class="btn" style="margin-top:12px">Anmeldung bestätigen</button>
 <div class="msg" role="status" aria-live="polite" style="margin-top:16px"></div>
+<p style="margin-top:24px"><a href="/#mitbestimmen">Jetzt mitbestimmen, was Vialnote können soll</a></p>
 </form></main>
 <script src="/app.js" defer></script>
 </body>

@@ -25,7 +25,7 @@ document.querySelectorAll('form.signup').forEach((form) => {
     if (!form.consent.checked) return say(msg, ERR.consent);
     const btn = form.querySelector('button');
     btn.disabled = true;
-    const r = await post('/api/subscribe', { email, consent: true, source: form.dataset.source, website: form.website.value });
+    const r = await post('/api/subscribe.php', { email, consent: true, source: form.dataset.source, website: form.website.value });
     btn.disabled = false;
     if (r.body.ok) {
       form.reset();
@@ -57,7 +57,7 @@ if (fb) {
     if (!votes.length && !wish) return say(msg, ERR.empty);
     const btn = fb.querySelector('button');
     btn.disabled = true;
-    const r = await post('/api/feedback', { votes, wish, current_tool: fb.current_tool.value || null, website: fb.website.value });
+    const r = await post('/api/feedback.php', { votes, wish, current_tool: fb.current_tool.value || null, website: fb.website.value });
     btn.disabled = false;
     if (r.body.ok) { fb.reset(); sync(); say(msg, 'Danke! Dein Wunsch ist angekommen.', true); }
     else say(msg, fail(r.body.error));

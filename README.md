@@ -1,40 +1,47 @@
 # vialnote.de – Landing Page
 
-Statische Seite (Design „Aurora Steel“) + kleines Backend auf **Cloudflare Pages Functions** mit **D1-Datenbank (EU-Gerichtsbarkeit)**.
-Bestätigungsmails (Double-Opt-In) über **Brevo** (Frankreich, EU-Server).
+Statische Seite (Design „Aurora Steel“) + kleines PHP-Backend mit SQLite. Läuft auf normalem Webspace (Timme Hosting, Deutschland), ohne Zusatzdienste.
+
+## Aufbau
+```
+web/        → Inhalt des Web-Ordners (Document Root von vialnote.de)
+  api/      → subscribe.php, confirm.php, unsubscribe.php, feedback.php, admin/export.php
+private/    → liegt NEBEN dem Web-Ordner, nicht darin (lib.php, config.php, data/vialnote.sqlite)
+```
+Die PHP-Dateien in `web/api/` laden `../../private/lib.php`. Auf dem Server also z. B.:
+`…/vialnote.de/web/` und `…/vialnote.de/private/`.
 
 ## Was die Seite kann
-- Früh-Zugang-Anmeldung mit Einwilligungs-Checkbox und Double-Opt-In (`/api/subscribe` → Mail → `/bestaetigen.html` → `/api/confirm`)
-- Abmelden löscht die Adresse vollständig (`/abmelden.html` → `/api/unsubscribe`)
-- Anonyme Abstimmung (Top 3 aus 12 Funktionen), Freitext-Wunsch, „Womit dokumentierst du heute?“ (`/api/feedback`)
-- Auswertung als JSON: `GET /api/admin/export` mit Header `Authorization: Bearer <ADMIN_TOKEN>` (`?emails=1` liefert zusätzlich die bestätigten Adressen)
-- Keine Cookies, kein Tracking, Schriften selbst gehostet, Spam-Schutz per Honeypot + Limit pro gesalzenem IP-Hash
+- Früh-Zugang mit Einwilligungs-Checkbox und Double-Opt-In (Mail → `/bestaetigen.html` → Klick)
+- Abmelden löscht die Adresse vollständig (`/abmelden.html`)
+- Anonyme Abstimmung (Top 3 aus 12 Funktionen), Freitext-Wunsch, „Womit dokumentierst du heute?“
+- Auswertung als JSON: `GET /api/admin/export.php` mit Header `Authorization: Bearer <admin_token>` (`?emails=1` liefert zusätzlich die bestätigten Adressen)
+- Keine Cookies, kein Tracking, Schriften selbst gehostet; Spam-Schutz per Honeypot + Limit pro gesalzenem IP-Hash
 - Unbestätigte Anmeldungen werden nach 7 Tagen gelöscht
+- Datenbank und Tabellen legt das Backend beim ersten Aufruf selbst an
 
-## Einrichtung (einmalig)
-1. **Cloudflare-Konto** (kostenlos) anlegen.
-2. Datenbank anlegen und Tabellen erstellen:
-   ```
-   npx wrangler login
-   npx wrangler d1 create vialnote --jurisdiction eu
-   # database_id in wrangler.toml eintragen
-   npx wrangler d1 execute vialnote --remote --file=schema.sql
-   ```
-3. **Pages-Projekt**: Cloudflare-Dashboard → Workers & Pages → Erstellen → Pages → mit GitHub-Repo verbinden.
-   Build-Befehl leer lassen, Ausgabeordner `public`. Die D1-Bindung `DB` kommt aus `wrangler.toml`.
-4. **Geheimnisse** (Pages-Projekt → Einstellungen → Variablen und Geheimnisse, Typ „Secret“):
-   `BREVO_API_KEY`, `ADMIN_TOKEN` (langes Zufallspasswort), `IP_SALT` (Zufallswert).
-5. **Brevo-Konto** (kostenlos, 300 Mails/Tag): Absender-Domain `vialnote.de` hinzufügen, die angezeigten DNS-Einträge (DKIM, Brevo-Code, DMARC) setzen, API-Schlüssel erzeugen.
-6. **Domain**: Pages-Projekt → Benutzerdefinierte Domains → `vialnote.de` und `www.vialnote.de` hinzufügen.
-   Am einfachsten zieht die Domain mit ihren Nameservern zu Cloudflare um, sonst CNAME auf `<projekt>.pages.dev`.
-7. **Impressum und Datenschutz**: Platzhalter in `public/impressum.html` und `public/datenschutz.html` ersetzen (rechtlich prüfen lassen).
+## Einrichtung
+1. Im Kundenpanel: PHP ≥ 8.0 für vialnote.de aktivieren (mit `pdo_sqlite`, `mbstring`), SSL (Let's Encrypt) an, Weiterleitung auf HTTPS.
+2. Postfach `hallo@vialnote.de` anlegen; SPF/DKIM für die Domain aktivieren (damit die Bestätigungsmails nicht im Spam landen).
+3. Hochladen: `web/*` in den Web-Ordner, `private/` daneben.
+4. `private/config.sample.php` nach `private/config.php` kopieren und `admin_token` (≥ 20 Zeichen) und `ip_salt` mit Zufallswerten füllen.
+5. Prüfen: `https://vialnote.de/private/config.php` darf NICHT erreichbar sein (sollte es nicht, wenn `private/` außerhalb des Web-Ordners liegt).
+6. Impressum und Datenschutz: Platzhalter in `web/impressum.html` und `web/datenschutz.html` ersetzen und prüfen lassen.
+
+Bei nginx gelten `.htaccess`-Dateien nicht. Die wichtigsten Sicherheits-Header stehen deshalb zusätzlich als `<meta>` in jeder Seite.
+
+## Deploy per SSH
+```
+rsync -av --delete --exclude 'api/' web/ USER@HOST:PFAD/web/
+rsync -av web/api/ USER@HOST:PFAD/web/api/
+rsync -av --exclude config.php --exclude data/ private/ USER@HOST:PFAD/private/
+```
 
 ## Lokal testen
 ```
-npx wrangler d1 execute vialnote --local --file=schema.sql
-npx wrangler pages dev        # http://localhost:8788, Mails erscheinen im Terminal
+VIALNOTE_CONFIG=/pfad/zu/test-config.php php -S localhost:8790 -t web
 ```
-Für lokal eine `.dev.vars` mit `ADMIN_TOKEN=…`, `IP_SALT=…`, `SITE_URL=http://localhost:8788` anlegen (ist in `.gitignore`).
+Mit `'mail_log' => true` in der Config landen Mails in `private/data/mail.log` statt im Postfach.
 
 ## Neue Funktion zur Abstimmung hinzufügen
-In `public/index.html` im Abschnitt `#mitbestimmen` eine weitere `<label class="vote">` mit neuer `value`-ID (nur `a-z` und `_`) einfügen. Das Backend nimmt jede gültige ID an.
+In `web/index.html` im Abschnitt `#mitbestimmen` eine weitere `<label class="vote">` mit neuer `value`-ID (nur `a-z` und `_`) einfügen. Das Backend nimmt jede gültige ID an.
