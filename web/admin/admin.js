@@ -41,3 +41,11 @@ document.querySelectorAll('[data-ai]').forEach(btn => btn.addEventListener('clic
     btn.disabled = false; btn.textContent = label; btn.classList.remove('busy');
   }
 }));
+
+// Zahlen hochzählen lassen
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelectorAll('[data-count]').forEach(el => {
+  const end = +el.dataset.count; if (!end) return;
+  const t0 = performance.now(), dur = 900;
+  const step = t => { const k = Math.min(1, (t - t0) / dur); el.textContent = Math.round(end * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+});

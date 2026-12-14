@@ -101,19 +101,25 @@ function spark(array $v): string
 }
 
 /** Kennzahlen für Übersicht und App-Schnittstelle (/admin/api.php?r=stats). */
-function admin_stats(PDO $db): array
+function admin_stats(PDO $db, int $days = 30): array
 {
     $today = date('Y-m-d');
+    $days = in_array($days, [7, 30, 90], true) ? $days : 30;
     $subs = $db->query('SELECT status, COUNT(*) FROM subscribers GROUP BY status')->fetchAll(PDO::FETCH_KEY_PAIR);
     $confirmed = (int) ($subs['confirmed'] ?? 0);
     $pending = (int) ($subs['pending'] ?? 0);
-    // Tagesreihe der letzten 30 Tage (bestätigte Anmeldungen nach Bestätigungsdatum)
-    $daily = array_fill_keys(array_map(fn($i) => date('Y-m-d', strtotime("-$i days")), range(29, 0)), 0);
-    foreach ($db->query("SELECT date(confirmed_at, 'localtime') d, COUNT(*) n FROM subscribers WHERE status='confirmed' AND confirmed_at > datetime('now','-31 days') GROUP BY d") as $r) {
-        if (isset($daily[$r['d']])) $daily[$r['d']] = (int) $r['n'];
-    }
+    // Tagesreihen über Zeitraum + Vorzeitraum (bestätigte Anmeldungen nach Bestätigungsdatum, Abstimmungen nach Datum)
+    $series = function (string $sql) use ($db, $days): array {
+        $all = array_fill_keys(array_map(fn($i) => date('Y-m-d', strtotime("-$i days")), range(2 * $days - 1, 0)), 0);
+        $st = $db->prepare($sql);
+        $st->execute(['-' . (2 * $days) . ' days']);
+        foreach ($st as $r) if (isset($all[$r['d']])) $all[$r['d']] = (int) $r['n'];
+        return [array_slice($all, $days, null, true), array_slice($all, 0, $days, true)];
+    };
+    [$daily, $prevDaily] = $series("SELECT date(confirmed_at, 'localtime') d, COUNT(*) n FROM subscribers WHERE status='confirmed' AND confirmed_at > datetime('now', ?) GROUP BY d");
+    [$fbDaily, $fbPrev] = $series("SELECT date(created_at, 'localtime') d, COUNT(*) n FROM feedback WHERE created_at > datetime('now', ?) GROUP BY d");
     $last7 = array_sum(array_slice($daily, -7));
-    $prev7 = array_sum(array_slice($daily, -14, 7));
+    $prev7 = array_sum(array_slice(array_merge($prevDaily, $daily), -14, 7));
     $sources = $db->query("SELECT COALESCE(source,'sonstige'), COUNT(*) FROM subscribers WHERE status='confirmed' GROUP BY 1")->fetchAll(PDO::FETCH_KEY_PAIR);
 
     $votes = array_fill_keys(array_keys(VOTE_LABELS), 0);
@@ -152,9 +158,10 @@ function admin_stats(PDO $db): array
         'subscribers' => [
             'confirmed' => $confirmed, 'pending' => $pending,
             'confirm_rate' => $confirmed + $pending ? round($confirmed / ($confirmed + $pending) * 100) : null,
-            'last_7_days' => $last7, 'previous_7_days' => $prev7, 'daily_30' => $daily, 'sources' => $sources,
+            'last_7_days' => $last7, 'previous_7_days' => $prev7, 'sources' => $sources,
+            'period_days' => $days, 'period' => array_sum($daily), 'previous_period' => array_sum($prevDaily), 'daily' => $daily, 'previous_daily' => array_values($prevDaily),
         ],
-        'feedback' => ['count' => count($fb), 'votes' => $votes, 'current_tools' => $tools],
+        'feedback' => ['count' => count($fb), 'period' => array_sum($fbDaily), 'previous_period' => array_sum($fbPrev), 'daily' => $fbDaily, 'votes' => $votes, 'current_tools' => $tools],
         'outreach' => ['pipeline' => $pipeline, 'due' => $due],
         'content' => ['next_14_days' => $content, 'by_status' => $contentStatus],
         'reviews' => ['count' => (int) $rev['n'], 'average' => $rev['avg'] !== null ? round((float) $rev['avg'], 1) : null, 'open' => (int) $rev['offen']],
@@ -162,4 +169,95 @@ function admin_stats(PDO $db): array
         'downloads' => null, // ab App-Start (App Store Connect / Google Play / RevenueCat)
         'revenue' => null,   // ab App-Start (RevenueCat)
     ];
+}
+
+/** Zähler für die Seitenleiste. */
+function nav_counts(PDO $db): array
+{
+    $one = fn(string $sql) => (int) $db->query($sql)->fetchColumn();
+    return [
+        'subscribers' => $one("SELECT COUNT(*) FROM subscribers WHERE status='confirmed'"),
+        'feedback' => $one('SELECT COUNT(*) FROM feedback'),
+        'reviews' => $one("SELECT COUNT(*) FROM a_reviews WHERE status='offen' OR status IS NULL"),
+        'content' => $one("SELECT COUNT(*) FROM a_content WHERE datum >= date('now','localtime') AND status != 'veroeffentlicht'"),
+        'influencer' => $one("SELECT COUNT(*) FROM a_influencer WHERE status NOT IN ('absage') OR status IS NULL"),
+        'shops' => $one("SELECT COUNT(*) FROM a_shops WHERE status NOT IN ('absage') OR status IS NULL"),
+        'templates' => $one('SELECT COUNT(*) FROM a_templates'),
+        'plans' => $one('SELECT COUNT(*) FROM a_plans'),
+    ];
+}
+
+/** Trichter Outreach: wie viele Kontakte haben welche Stufe mindestens erreicht. */
+function outreach_funnel(array $pipeline): array
+{
+    $stage = ['recherche' => 0, 'entwurf' => 0, 'angeschrieben' => 1, 'nachfassen' => 1, 'pausiert' => 1, 'antwort' => 2, 'absage' => 2, 'zusage' => 3];
+    $reach = [0, 0, 0, 0];
+    foreach ($pipeline as $byStatus) foreach ($byStatus as $st => $n) for ($i = 0; $i <= ($stage[$st] ?? 0); $i++) $reach[$i] += $n;
+    return array_combine(['Kontakte', 'Angeschrieben', 'Antwort', 'Zusage'], $reach);
+}
+
+/** Automatische Hinweise für "Was auffällt". @return list<array{0:string,1:string,2:?string}> [Stufe, Text, Link] */
+function admin_insights(array $S): array
+{
+    $sub = $S['subscribers'];
+    $out = [];
+    $d = $sub['period_days'];
+    $delta = $sub['previous_period'] ? round(($sub['period'] - $sub['previous_period']) / $sub['previous_period'] * 100) : null;
+    $out[] = ['info', "Kurz gesagt: {$sub['period']} neue Anmeldungen in $d Tagen" . ($delta !== null ? ' (' . ($delta >= 0 ? '+' : '') . "$delta % zum Vorzeitraum)" : '') . ", {$S['feedback']['period']} Abstimmungen.", null];
+    if ($sub['pending'] >= 3 && ($sub['confirm_rate'] ?? 100) < 70) $out[] = ['bad', "Nur {$sub['confirm_rate']} % bestätigen ihre Anmeldung. Landet die Bestätigungsmail im Spam?", '?p=subscribers'];
+    if ($sub['last_7_days'] === 0) $out[] = ['warn', 'Keine neue Anmeldung in den letzten 7 Tagen. Zeit für einen Post mit Link auf vialnote.de.', '?p=content&edit=new'];
+    $late = array_filter($S['outreach']['due'], fn($r) => $r['naechster_schritt'] < date('Y-m-d'));
+    if ($late) $out[] = ['bad', count($late) . ' Kontakt' . (count($late) > 1 ? 'e' : '') . ' überfällig zum Nachfassen, zuerst ' . reset($late)['name'] . '.', '?p=' . reset($late)['bereich'] . '&contact=' . reset($late)['id']];
+    $next7 = array_filter($S['content']['next_14_days'], fn($r) => $r['datum'] <= date('Y-m-d', strtotime('+6 days')));
+    if (!$next7) $out[] = ['warn', 'Für die nächsten 7 Tage ist kein Beitrag geplant.', '?p=content&edit=new'];
+    if ($S['reviews']['open']) $out[] = ['warn', $S['reviews']['open'] . ' Bewertung' . ($S['reviews']['open'] > 1 ? 'en warten' : ' wartet') . ' auf eine Antwort.', '?p=reviews'];
+    $top = array_key_first(array_filter($S['feedback']['votes']));
+    if ($top) $out[] = ['info', 'Meistgewünscht ist „' . (VOTE_LABELS[$top] ?? $top) . '“ mit ' . $S['feedback']['votes'][$top] . ' Stimmen.', '?p=feedback'];
+    if (!cfg('anthropic_api_key')) $out[] = ['info', 'KI-Assistent wartet noch auf den API-Schlüssel.', '?p=ai'];
+    return $out;
+}
+
+/** Strich-Icons für die Seitenleiste (24er Raster). */
+function icon(string $k): string
+{
+    $d = [
+        'overview' => 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+        'subscribers' => 'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8',
+        'feedback' => 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+        'reviews' => 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z',
+        'content' => 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2',
+        'influencer' => 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0M19 3l1 2 2 .5-1.5 1.5.5 2-2-1-2 1 .5-2L16 5.5l2-.5z',
+        'shops' => 'M3 9l1.5-5h15L21 9M3 9h18M3 9v11h18V9M9 20v-6h6v6',
+        'templates' => 'M4 6h16v12H4zM4 7l8 6 8-6',
+        'ai' => 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
+        'downloads' => 'M12 3v12M7 10l5 5 5-5M4 21h16',
+        'plans' => 'M3 7h18v12H3zM3 11h18M7 15h4',
+        'payments' => 'M17 7a5 5 0 1 0 0 10M4 10h9M4 14h9',
+        'theme' => 'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10',
+        'logout' => 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11',
+        'calendar' => 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2',
+    ][$k] ?? '';
+    return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="' . $d . '"/></svg>';
+}
+
+/** Flächendiagramm als SVG mit Vorzeitraum gestrichelt. */
+function area_chart(array $vals, array $prev): string
+{
+    $n = count($vals);
+    $max = max(1, ...$vals, ...$prev);
+    $max = $max <= 4 ? 4 : (int) ceil($max / 4) * 4;
+    $pt = fn($i, $v) => round($i / max(1, $n - 1) * 600, 1) . ',' . round(190 - $v / $max * 175, 1);
+    $line = implode(' ', array_map($pt, array_keys(array_values($vals)), array_values($vals)));
+    $pline = implode(' ', array_map($pt, array_keys($prev), $prev));
+    $grid = '';
+    foreach ([0, .25, .5, .75, 1] as $g) {
+        $y = round(190 - $g * 175, 1);
+        $grid .= "<line x1=\"0\" x2=\"600\" y1=\"$y\" y2=\"$y\"/><text x=\"-6\" y=\"" . ($y + 3) . '">' . round($max * $g) . '</text>';
+    }
+    return '<svg class="area" viewBox="-24 0 630 200" preserveAspectRatio="none" role="img" aria-label="Verlauf pro Tag">'
+        . '<defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--blue)" stop-opacity=".45"/><stop offset="1" stop-color="var(--blue)" stop-opacity="0"/></linearGradient></defs>'
+        . '<g class="grid">' . $grid . '</g>'
+        . ($prev && array_sum($prev) ? '<polyline class="prev" points="' . $pline . '"/>' : '')
+        . '<polygon class="fill" points="0,190 ' . $line . ' 600,190"/>'
+        . '<polyline class="line" points="' . $line . '"/></svg>';
 }

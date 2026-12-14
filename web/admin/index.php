@@ -105,8 +105,8 @@ if (isset($_GET['csv'])) {
 // ---------- Ansicht ----------
 $NAV = [
     'Start' => ['overview' => 'Übersicht'],
-    'Community' => ['subscribers' => 'Anmeldungen', 'feedback' => 'Wünsche & Abstimmung', 'reviews' => 'Bewertungen'],
-    'Marketing' => ['content' => 'Redaktionsplan', 'influencer' => 'Influencer', 'shops' => 'Shop-Kooperationen', 'templates' => 'Mail-Vorlagen', 'ai' => 'KI-Assistent'],
+    'Community' => ['subscribers' => 'Anmeldungen', 'feedback' => 'Wünsche', 'reviews' => 'Bewertungen'],
+    'Marketing' => ['content' => 'Redaktionsplan', 'influencer' => 'Influencer', 'shops' => 'Shops', 'templates' => 'Mail-Vorlagen', 'ai' => 'KI-Assistent'],
     'App & Umsatz' => ['downloads' => 'Downloads', 'plans' => 'Abo-Pläne', 'payments' => 'Zahlungen'],
 ];
 $flash = $_SESSION['flash'] ?? '';
@@ -124,94 +124,109 @@ function del_form(string $p, int $id, string $csrf): string
 <title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js" defer></script></head>
 <body data-csrf="<?= h($csrf) ?>"><div class="bg" aria-hidden="true"></div><div class="shell">
 <nav class="side">
-  <div class="brand"><span class="dot"></span>Vialnote <small>Admin</small></div>
-  <?php foreach ($NAV as $group => $items): ?><div class="group"><?= h($group) ?></div>
-    <?php foreach ($items as $k => $label): ?><a href="?p=<?= $k ?>"<?= $k === $p ? ' class="on"' : '' ?>><?= h($label) ?></a><?php endforeach; ?>
+  <div class="brand"><span class="logo"><img src="/favicon.svg" alt=""></span>Vialnote <small>Admin</small></div>
+  <?php $NC = nav_counts($db); foreach ($NAV as $group => $items): ?><div class="group"><?= h($group) ?></div>
+    <?php foreach ($items as $k => $label): ?><a href="?p=<?= $k ?>"<?= $k === $p ? ' class="on"' : '' ?>><?= icon($k) ?><span><?= h($label) ?></span><?php if (!empty($NC[$k])): ?><em class="<?= $k === 'reviews' ? 'hot' : '' ?>"><?= $NC[$k] ?></em><?php endif; ?></a><?php endforeach; ?>
   <?php endforeach; ?>
-  <div class="sidefoot"><button type="button" class="link" data-theme-toggle>Hell / Dunkel</button>
-  <form method="post" class="logout"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><button name="action" value="logout" class="link">Abmelden</button></form></div>
+  <div class="sidefoot"><span class="avatar">C</span><span class="who">Cetin<small>LuminexSolutions GbR</small></span>
+  <form method="post" class="logout"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><button name="action" value="logout" class="iconbtn" title="Abmelden" aria-label="Abmelden"><?= icon('logout') ?></button></form></div>
 </nav>
 <main>
+<header class="topbar card">
+  <div><h1><?= h($titles[$p] ?? 'Admin') ?></h1><p class="muted small"><?= $p === 'overview' ? h(strftime_de()) . ' · ' . (int) ($_GET['range'] ?? 30) . ' Tage · Vergleich mit dem Zeitraum davor' : 'Vialnote Steuerzentrale' ?></p></div>
+  <div class="topright">
+    <span class="muted small hide-sm">Stand <?= date('d.m. H:i') ?></span>
+    <?php if ($p === 'overview'): $rg = (int) ($_GET['range'] ?? 30); ?><div class="seg"><?php foreach ([7, 30, 90] as $r): ?><a href="?range=<?= $r ?>"<?= $rg === $r ? ' class="on"' : '' ?>><?= $r ?> T</a><?php endforeach; ?></div><?php endif; ?>
+    <button type="button" class="iconbtn" data-theme-toggle title="Hell / Dunkel" aria-label="Hell / Dunkel umschalten"><?= icon('theme') ?></button>
+  </div>
+</header>
 <?php if ($flash): ?><div class="flash"><?= h($flash) ?></div><?php endif; ?>
 <?php
 // ===== Übersicht =====
 if ($p === 'overview'):
-    $S = admin_stats($db);
+    $S = admin_stats($db, (int) ($_GET['range'] ?? 30));
     $sub = $S['subscribers'];
-    $trend = $sub['previous_7_days'] ? round(($sub['last_7_days'] - $sub['previous_7_days']) / $sub['previous_7_days'] * 100) : null;
-    $topVotes = array_slice(array_filter($S['feedback']['votes']), 0, 5, true);
+    $fbs = $S['feedback'];
+    $pct = fn($a, $b) => $b ? (int) round(($a - $b) / $b * 100) : null;
+    $badge = function (?int $d, int $now): string {
+        if ($d === null) return $now ? '<span class="badge new">neu</span>' : '';
+        return '<span class="badge ' . ($d >= 0 ? 'up' : 'down') . '">' . ($d >= 0 ? '▲' : '▼') . ' ' . abs($d) . ' %</span>';
+    };
+    $topVotes = array_slice(array_filter($fbs['votes']), 0, 6, true);
     $vmax = max(1, ...array_values($topVotes ?: [0]));
     $pipe = $S['outreach']['pipeline'];
-    $active = fn($k) => array_sum($pipe[$k]) - ($pipe[$k]['absage'] ?? 0);
-    $wishes = $db->query("SELECT wish, created_at FROM feedback WHERE wish IS NOT NULL ORDER BY id DESC LIMIT 4")->fetchAll();
-    $days = $sub['daily_30'];
-    $dmax = max(1, ...array_values($days));
+    $funnel = outreach_funnel($pipe);
+    $zusagen = ($pipe['influencer']['zusage'] ?? 0) + ($pipe['shops']['zusage'] ?? 0);
+    $days = $sub['daily'];
+    $plans = $db->query("SELECT name, art, preis FROM a_plans WHERE status IS NULL OR status != 'archiv' ORDER BY sortierung, id")->fetchAll();
+    $i = 0;
 ?>
-  <div class="head"><div><h1>Guten <?= (int) date('G') < 12 ? 'Morgen' : ((int) date('G') < 18 ? 'Tag' : 'Abend') ?>, Cetin</h1><p class="muted"><?= h(strftime_de()) ?> · Stand <?= date('H:i') ?> Uhr</p></div>
-    <span class="actions"><a class="btn ghost" href="?p=ai">KI-Assistent</a><a class="btn" href="?p=content&amp;edit=new">+ Beitrag</a></span></div>
-
   <div class="kpis">
-    <a class="card kpi" href="?p=subscribers"><span>Früh-Zugang bestätigt</span><b><?= $sub['confirmed'] ?></b>
-      <em><?= $sub['last_7_days'] ?> in 7 Tagen<?php if ($trend !== null): ?> · <i class="<?= $trend >= 0 ? 'up' : 'down' ?>"><?= $trend >= 0 ? '▲' : '▼' ?> <?= abs($trend) ?> %</i><?php endif; ?></em>
-      <?= spark(array_values($days)) ?></a>
-    <a class="card kpi" href="?p=subscribers"><span>Bestätigungsquote</span><b><?= $sub['confirm_rate'] ?? '–' ?><small><?= $sub['confirm_rate'] !== null ? ' %' : '' ?></small></b>
-      <em><?= $sub['pending'] ?> warten auf Bestätigung</em><div class="meter"><i style="--w:<?= (int) ($sub['confirm_rate'] ?? 0) ?>%"></i></div></a>
-    <a class="card kpi" href="?p=feedback"><span>Abstimmungen</span><b><?= $S['feedback']['count'] ?></b><em><?= $topVotes ? 'Vorne: ' . h(VOTE_LABELS[array_key_first($topVotes)] ?? '') : 'noch keine' ?></em></a>
-    <a class="card kpi" href="?p=influencer"><span>Outreach aktiv</span><b><?= $active('influencer') + $active('shops') ?></b>
-      <em><?= $active('influencer') ?> Influencer · <?= $active('shops') ?> Shops · <?= ($pipe['influencer']['zusage'] ?? 0) + ($pipe['shops']['zusage'] ?? 0) ?> Zusagen</em></a>
-    <a class="card kpi" href="?p=reviews"><span>Bewertungen</span><b><?= $S['reviews']['average'] ?? '–' ?><small><?= $S['reviews']['average'] !== null ? ' ★' : '' ?></small></b><em><?= $S['reviews']['count'] ?> gesamt · <?= $S['reviews']['open'] ?> offen</em></a>
-    <a class="card kpi soon" href="?p=downloads"><span>Downloads</span><b>–</b><em>ab App-Start</em></a>
+    <a class="card kpi hero" href="?p=subscribers" style="--d:<?= $i++ ?>"><span>Neue Anmeldungen</span><div class="kv"><b data-count="<?= $sub['period'] ?>"><?= $sub['period'] ?></b><?= $badge($pct($sub['period'], $sub['previous_period']), $sub['period']) ?></div><em><?= $sub['confirmed'] ?> bestätigt insgesamt</em><?= spark(array_values($days)) ?></a>
+    <a class="card kpi" href="?p=subscribers" style="--d:<?= $i++ ?>"><span>Bestätigungsquote</span><div class="kv"><b data-count="<?= (int) $sub['confirm_rate'] ?>"><?= $sub['confirm_rate'] ?? '–' ?></b><small>%</small></div><em><?= $sub['pending'] ?> warten auf Klick</em><div class="meter"><i style="--w:<?= (int) ($sub['confirm_rate'] ?? 0) ?>%"></i></div></a>
+    <a class="card kpi" href="?p=feedback" style="--d:<?= $i++ ?>"><span>Abstimmungen</span><div class="kv"><b data-count="<?= $fbs['period'] ?>"><?= $fbs['period'] ?></b><?= $badge($pct($fbs['period'], $fbs['previous_period']), $fbs['period']) ?></div><em><?= $fbs['count'] ?> insgesamt</em><?= spark(array_values($fbs['daily'])) ?></a>
+    <a class="card kpi" href="?p=influencer" style="--d:<?= $i++ ?>"><span>Kooperationen</span><div class="kv"><b data-count="<?= $zusagen ?>"><?= $zusagen ?></b><small>Zusagen</small></div><em><?= $funnel['Angeschrieben'] ?> angeschrieben · <?= $funnel['Kontakte'] ?> Kontakte</em></a>
+    <a class="card kpi" href="?p=reviews" style="--d:<?= $i++ ?>"><span>Bewertungen</span><div class="kv"><b><?= $S['reviews']['average'] !== null ? number_format($S['reviews']['average'], 1, ',', '') : '–' ?></b><small>★</small></div><em><?= $S['reviews']['count'] ?> gesamt · <?= $S['reviews']['open'] ?> offen</em></a>
   </div>
 
   <div class="cols wide2">
-    <section class="card"><div class="cardhead"><h2>Anmeldungen, letzte 30 Tage</h2><span class="muted mono"><?= array_sum($days) ?> gesamt</span></div>
-      <div class="chart" role="img" aria-label="Bestätigte Anmeldungen pro Tag">
-        <?php foreach ($days as $d => $n): ?><i style="--h:<?= max(2, round($n / $dmax * 100)) ?>%" title="<?= h(date('d.m.', strtotime($d))) ?>: <?= $n ?>"><?php if ($n): ?><b><?= $n ?></b><?php endif; ?></i><?php endforeach; ?>
-      </div>
-      <div class="axis mono"><span><?= h(date('d.m.', strtotime(array_key_first($days)))) ?></span><span>heute</span></div>
-      <?php if ($sub['sources']): ?><p class="muted small">Quelle: <?php foreach ($sub['sources'] as $k => $n): ?><span class="tag"><?= h(['hero' => 'Oben auf der Seite', 'footer' => 'Seitenende'][$k] ?? $k) ?> · <?= (int) $n ?></span> <?php endforeach; ?></p><?php endif; ?>
+    <section class="card" style="--d:5"><div class="cardhead"><h2>Anmeldungen je Tag</h2><span class="legend small"><span><i class="lg-now"></i>Zeitraum</span><span><i class="lg-prev"></i>Vorzeitraum<?= $sub['previous_period'] ? '' : ': keine Daten' ?></span></span></div>
+      <?= area_chart(array_values($days), $sub['previous_daily']) ?>
+      <div class="axis mono"><?php $keys = array_keys($days); foreach ([0, .25, .5, .75, 1] as $f): ?><span><?= h(date('d.m.', strtotime($keys[(int) round($f * (count($keys) - 1))]))) ?></span><?php endforeach; ?></div>
     </section>
-    <section class="card"><div class="cardhead"><h2>Meistgewünscht</h2><a href="?p=feedback" class="small">Alle</a></div>
-      <?php if (!$topVotes): ?><p class="muted">Noch keine Stimmen.</p><?php endif; ?>
-      <?php foreach ($topVotes as $id => $n): ?><div class="bar"><span><?= h(VOTE_LABELS[$id] ?? $id) ?></span><i style="--w:<?= round($n / $vmax * 100) ?>%"></i><b class="mono"><?= $n ?></b></div><?php endforeach; ?>
-      <?php if ($wishes): ?><h3>Neueste Wünsche</h3><ul class="plain quotes"><?php foreach ($wishes as $w): ?><li>„<?= h(mb_strimwidth($w['wish'], 0, 110, '…')) ?>“</li><?php endforeach; ?></ul><?php endif; ?>
+    <section class="card" style="--d:6"><div class="cardhead"><h2>Weg zur Kooperation</h2><span class="muted small">Influencer + Shops</span></div>
+      <?php $prevN = null; $first = max(1, $funnel['Kontakte']); foreach ($funnel as $stage => $n): $rate = $prevN ? round($n / $prevN * 100) : null; ?>
+        <?php if ($prevN !== null && $prevN - $n > 0): ?><p class="lost small">− <?= $prevN - $n ?> unterwegs verloren</p><?php endif; ?>
+        <div class="fstep"><span class="fl"><?= h($stage) ?></span><div class="fbar"><i style="--w:<?= max(4, $n / $first * 100) ?>%"><b><?= $n ?></b></i></div>
+          <span class="fr <?= $rate !== null && $rate < 30 ? 'late' : '' ?>"><?= $rate === null ? '100 %' : $rate . ' %' ?><small><?= $rate === null ? 'Start' : 'weiter' ?></small></span></div>
+      <?php $prevN = $n; endforeach; ?>
+      <p class="fsum small"><span class="muted">Kontakt → Zusage</span><b><?= $funnel['Kontakte'] ? round($funnel['Zusage'] / $funnel['Kontakte'] * 100, 1) : 0 ?> %</b></p>
     </section>
   </div>
 
   <div class="cols three">
-    <section class="card"><div class="cardhead"><h2>Fällig: Nachfassen</h2><span class="tag"><?= count($S['outreach']['due']) ?></span></div>
+    <section class="card" style="--d:7"><div class="cardhead"><h2>Was auffällt</h2><span class="muted small">aus dem Zeitraum berechnet</span></div>
+      <ul class="plain insights"><?php foreach (admin_insights($S) as [$lvl, $txt, $link]): ?>
+        <li class="i-<?= $lvl ?>"><span class="pin"></span><?php if ($link): ?><a href="<?= h($link) ?>"><?= h($txt) ?><span class="chev">›</span></a><?php else: ?><span><?= h($txt) ?></span><?php endif; ?></li>
+      <?php endforeach; ?></ul></section>
+    <section class="card" style="--d:8"><div class="cardhead"><h2>Meistgewünscht</h2><a href="?p=feedback" class="small">Alle</a></div>
+      <?php if (!$topVotes): ?><p class="muted">Noch keine Stimmen.</p><?php endif; ?>
+      <?php foreach ($topVotes as $id => $n): ?><div class="bar"><span><?= h(VOTE_LABELS[$id] ?? $id) ?></span><i style="--w:<?= round($n / $vmax * 100) ?>%"></i><b class="mono"><?= $n ?></b></div><?php endforeach; ?>
+    </section>
+    <section class="card money" style="--d:9"><h2>Umsatz im Monat</h2>
+      <div class="kv"><b>0,00 €</b></div>
+      <p class="muted">Abos laufen ab App-Start über Apple und Google, die Zahlen kommen dann über RevenueCat.</p>
+      <p class="small"><?php if ($plans): ?><?= h(implode(' · ', array_map(fn($pl) => $pl['name'] . ($pl['preis'] ? ' ' . $pl['preis'] . ' €' : ''), $plans))) ?><?php else: ?><a href="?p=plans&amp;edit=new">Abo-Pläne anlegen</a><?php endif; ?></p>
+    </section>
+  </div>
+
+  <div class="cols three">
+    <section class="card" style="--d:10"><div class="cardhead"><h2>Fällig: Nachfassen</h2><span class="tag"><?= count($S['outreach']['due']) ?></span></div>
       <?php if (!$S['outreach']['due']): ?><p class="muted">Nichts fällig in den nächsten 3 Tagen.</p><?php endif; ?>
       <ul class="plain"><?php foreach ($S['outreach']['due'] as $r): ?>
         <li><a href="?p=<?= $r['bereich'] ?>&amp;contact=<?= (int) $r['id'] ?>"><?= h($r['name']) ?></a>
         <span class="tag"><?= $r['bereich'] === 'shops' ? 'Shop' : 'Influencer' ?></span>
         <span class="mono push <?= $r['naechster_schritt'] < date('Y-m-d') ? 'late' : '' ?>"><?= h(date('d.m.', strtotime($r['naechster_schritt']))) ?></span></li>
       <?php endforeach; ?></ul></section>
-    <section class="card"><div class="cardhead"><h2>Pipeline</h2><a href="?p=influencer" class="small">Öffnen</a></div>
-      <?php foreach (['influencer' => 'Influencer', 'shops' => 'Shops'] as $k => $label): $tot = max(1, array_sum($pipe[$k])); ?>
-        <p class="small muted"><?= $label ?></p>
-        <div class="stack"><?php foreach (OUTREACH_STATUS as $st => $l): if (empty($pipe[$k][$st])) continue; ?><i class="s-<?= $st ?>" style="--w:<?= $pipe[$k][$st] / $tot * 100 ?>%" title="<?= h($l) ?>: <?= $pipe[$k][$st] ?>"></i><?php endforeach; ?></div>
-        <p class="legend small"><?php foreach (OUTREACH_STATUS as $st => $l): if (empty($pipe[$k][$st])) continue; ?><span><i class="s-<?= $st ?>"></i><?= h($l) ?> <?= $pipe[$k][$st] ?></span><?php endforeach; ?><?php if (!$pipe[$k]): ?><span class="muted">Noch keine Kontakte</span><?php endif; ?></p>
-      <?php endforeach; ?></section>
-    <section class="card"><div class="cardhead"><h2>Redaktionsplan, 14 Tage</h2><a href="?p=content" class="small">Plan</a></div>
+    <section class="card" style="--d:11"><div class="cardhead"><h2>Redaktionsplan</h2><a href="?p=content" class="small">Plan</a></div>
       <?php if (!$S['content']['next_14_days']): ?><p class="muted">Nichts geplant. <a href="?p=content&amp;edit=new">Beitrag anlegen</a></p><?php endif; ?>
       <ul class="plain"><?php foreach ($S['content']['next_14_days'] as $r): ?>
         <li><span class="date mono"><?= h(date('d.m.', strtotime($r['datum']))) ?></span>
-        <a href="?p=content&amp;edit=<?= (int) $r['id'] ?>"><?= h($r['titel'] ?: '(ohne Titel)') ?></a>
-        <span class="tag s-<?= h($r['status']) ?> push"><?= h(opt_label($SCHEMA['content']['fields']['status'], $r['status'])) ?></span></li>
+        <a class="grow" href="?p=content&amp;edit=<?= (int) $r['id'] ?>"><?= h($r['titel'] ?: '(ohne Titel)') ?></a>
+        <span class="tag s-<?= h($r['status']) ?>"><?= h(opt_label($SCHEMA['content']['fields']['status'], $r['status'])) ?></span></li>
       <?php endforeach; ?></ul></section>
+    <section class="card" style="--d:12"><h2>Letzte Aktivität</h2>
+      <?php if (!$S['recent']): ?><p class="muted">Noch nichts passiert.</p><?php endif; ?>
+      <ul class="plain feed"><?php foreach ($S['recent'] as $r): ?><li><span class="grow"><?= h(['subscribers' => 'Anmeldung bestätigt', 'feedback' => 'Neue Abstimmung', 'influencer' => 'Influencer', 'shops' => 'Shop', 'content' => 'Beitrag'][$r['bereich']]) ?><?= $r['name'] ? ' <b>' . h($r['name']) . '</b>' : '' ?></span><?php if ($r['status'] && isset($SCHEMA[$r['bereich']])): ?><span class="tag s-<?= h($r['status']) ?>"><?= h(opt_label($SCHEMA[$r['bereich']]['fields']['status'], $r['status'])) ?></span><?php endif; ?><span class="mono muted small"><?= h(date('d.m. H:i', strtotime($r['t'] . ' UTC'))) ?></span></li><?php endforeach; ?></ul>
+    </section>
   </div>
-
-  <section class="card"><h2>Letzte Aktivität</h2>
-    <?php if (!$S['recent']): ?><p class="muted">Noch nichts passiert.</p><?php endif; ?>
-    <ul class="plain feed"><?php foreach ($S['recent'] as $r): ?><li><span class="dot sm"></span><?= h(['subscribers' => 'Anmeldung bestätigt', 'feedback' => 'Neue Abstimmung', 'influencer' => 'Influencer', 'shops' => 'Shop', 'content' => 'Beitrag'][$r['bereich']]) ?><?php if ($r['status'] && isset($SCHEMA[$r['bereich']])): ?> <span class="tag s-<?= h($r['status']) ?>"><?= h(opt_label($SCHEMA[$r['bereich']]['fields']['status'], $r['status'])) ?></span><?php endif; ?><?= $r['name'] ? '<b>' . h($r['name']) . '</b>' : '' ?><span class="mono muted push"><?= h(date('d.m. H:i', strtotime($r['t'] . ' UTC'))) ?></span></li><?php endforeach; ?></ul>
-  </section>
 
 <?php
 // ===== Anmeldungen =====
 elseif ($p === 'subscribers'):
     $rows = $db->query('SELECT id, email, status, source, created_at, confirmed_at FROM subscribers ORDER BY id DESC')->fetchAll();
 ?>
-  <div class="head"><h1>Anmeldungen</h1><a class="btn ghost" href="?p=subscribers&amp;csv=1">CSV-Export</a></div>
+  <div class="head"><span></span><a class="btn ghost" href="?p=subscribers&amp;csv=1">CSV-Export</a></div>
   <p class="intro">Früh-Zugang von vialnote.de mit Double-Opt-In. Unbestätigte Adressen löscht das System nach 7 Tagen. Löschen hier entfernt die Adresse vollständig (z. B. bei Auskunfts- oder Löschanfrage).</p>
   <div class="card tablewrap"><table><thead><tr><th>E-Mail</th><th>Status</th><th>Quelle</th><th>Angemeldet</th><th>Bestätigt</th><th></th></tr></thead><tbody>
   <?php foreach ($rows as $r): ?><tr><td><?= h($r['email']) ?></td>
@@ -235,7 +250,7 @@ elseif ($p === 'feedback'):
     arsort($tools);
     $max = max(1, ...array_values($votes));
 ?>
-  <h1>Wünsche & Abstimmung</h1>
+
   <p class="intro"><?= count($rows) ?> Teilnahmen. Jede Person wählt bis zu 3 Funktionen.</p>
   <div class="cols">
     <section class="card"><h2>Ranking der Funktionen</h2>
@@ -256,7 +271,7 @@ elseif ($p === 'feedback'):
 <?php
 // ===== KI-Assistent =====
 elseif ($p === 'ai'): ?>
-  <h1>KI-Assistent</h1>
+
   <p class="intro">Schreibt Mails, Captions, Skripte, Antworten und Ideen im Vialnote-Ton. Feste Regeln: keine Heilversprechen, keine Dosierangaben, keine Werbung für Substanzen oder Shops. Ergebnisse immer gegenlesen.</p>
   <?php if (!cfg('anthropic_api_key')): ?><div class="card warn">Noch kein KI-Schlüssel hinterlegt. Sobald <code>anthropic_api_key</code> in der Server-Konfiguration steht, ist der Assistent aktiv.</div><?php endif; ?>
   <div class="card form ai">
@@ -272,7 +287,7 @@ elseif ($p === 'ai'): ?>
 <?php
 // ===== Downloads (vorbereitet) =====
 elseif ($p === 'downloads'): ?>
-  <h1>Downloads</h1>
+
   <div class="card prep"><span class="tag">Vorbereitet</span>
     <p>Hier erscheinen Downloads, aktive Nutzer und Länder, sobald die App in den Stores ist. Quellen dafür:</p>
     <ul><li><b>App Store Connect API</b> (Sales and Trends Reports) mit einem API-Schlüssel aus App Store Connect</li>
@@ -283,7 +298,7 @@ elseif ($p === 'downloads'): ?>
 <?php
 // ===== Zahlungen (vorbereitet) =====
 elseif ($p === 'payments'): ?>
-  <h1>Zahlungen</h1>
+
   <div class="card prep"><span class="tag">Vorbereitet</span>
     <p><b>In der App</b> müssen Abos und Lifetime über Apple und Google abgerechnet werden (In-App-Kauf, 15 % Provision im Small Business Program bzw. bei Abos). Eigene Zahlarten in der App sind dort nicht erlaubt.</p>
     <p><b>Für die Übersicht hier</b> bietet sich RevenueCat an: bündelt beide Stores, liefert Umsatz, aktive Abos, Kündigungen und meldet jede Änderung per Webhook an dieses Dashboard.</p>
@@ -306,7 +321,7 @@ elseif ($def && isset($def['outreach']) && isset($_GET['contact'])):
     $subject = $sel ? fill((string) $sel['betreff'], $vars) : '';
     $body = $sel ? fill((string) $sel['text'], $vars) : '';
 ?>
-  <div class="head"><h1>Kontakt: <?= h($row['name']) ?></h1><a class="btn ghost" href="?p=<?= $p ?>&amp;edit=<?= (int) $row['id'] ?>">Daten bearbeiten</a></div>
+  <div class="head"><h2 class="pagetitle">Kontakt: <?= h($row['name']) ?></h2><a class="btn ghost" href="?p=<?= $p ?>&amp;edit=<?= (int) $row['id'] ?>">Daten bearbeiten</a></div>
   <p class="intro">Status: <span class="tag"><?= h(OUTREACH_STATUS[$row['status']] ?? 'ohne') ?></span>
     <?php if ($row['letzter_kontakt']): ?> · Letzter Kontakt <?= h(date('d.m.Y', strtotime($row['letzter_kontakt']))) ?><?php endif; ?>
     <?php if ($row['email']): ?> · <?= h($row['email']) ?><?php else: ?> · <span class="late">keine E-Mail hinterlegt</span><?php endif; ?></p>
@@ -343,7 +358,7 @@ elseif ($def && isset($_GET['edit'])):
         $row = $st->fetch() ?: go("p=$p");
     }
 ?>
-  <div class="head"><h1><?= $row ? h($def['one']) . ' bearbeiten' : 'Neu: ' . h($def['one']) ?></h1><a class="btn ghost" href="?p=<?= $p ?>">Zurück</a></div>
+  <div class="head"><h2 class="pagetitle"><?= $row ? h($def['one']) . ' bearbeiten' : 'Neu: ' . h($def['one']) ?></h2><a class="btn ghost" href="?p=<?= $p ?>">Zurück</a></div>
   <form method="post" class="card form grid">
     <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="<?= $p ?>"><input type="hidden" name="id" value="<?= (int) ($row['id'] ?? 0) ?>">
     <?php foreach ($def['fields'] as $f => $fd): $v = $row[$f] ?? ''; ?>
@@ -364,7 +379,7 @@ elseif ($def && isset($_GET['edit'])):
 elseif ($def):
     $rows = $db->query('SELECT * FROM ' . tbl($p) . ' ORDER BY ' . $def['order'])->fetchAll();
 ?>
-  <div class="head"><h1><?= h($def['title']) ?></h1><span><a class="btn ghost" href="?p=<?= $p ?>&amp;csv=1">CSV</a> <a class="btn" href="?p=<?= $p ?>&amp;edit=new">+ <?= h($def['one']) ?></a></span></div>
+  <div class="head"><span></span><span><a class="btn ghost" href="?p=<?= $p ?>&amp;csv=1">CSV</a> <a class="btn" href="?p=<?= $p ?>&amp;edit=new">+ <?= h($def['one']) ?></a></span></div>
   <p class="intro"><?= h($def['intro']) ?></p>
   <div class="card tablewrap"><table><thead><tr><?php foreach ($def['list'] as $c): ?><th><?= h($def['fields'][$c][0]) ?></th><?php endforeach; ?><th></th></tr></thead><tbody>
   <?php foreach ($rows as $r): ?><tr>
