@@ -125,9 +125,15 @@ function del_form(string $p, int $id, string $csrf): string
 <body data-csrf="<?= h($csrf) ?>"><div class="bg" aria-hidden="true"></div><div class="shell">
 <nav class="side">
   <div class="brand"><span class="logo"><img src="/favicon.svg" alt=""></span><span class="bt">Vialnote <small>Admin</small></span><button type="button" class="iconbtn sm" data-rail title="Leiste ein-/ausklappen" aria-label="Leiste ein- oder ausklappen"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 4v16"/></svg></button></div>
-  <?php $NC = nav_counts($db); foreach ($NAV as $group => $items): ?><div class="group"><?= h($group) ?></div>
-    <?php foreach ($items as $k => $label): ?><a href="?p=<?= $k ?>"<?= $k === $p ? ' class="on"' : '' ?>><?= icon($k) ?><span data-tip="<?= h($label) ?>"><?= h($label) ?></span><?php if (!empty($NC[$k])): ?><em class="<?= $k === 'reviews' ? 'hot' : '' ?>"><?= $NC[$k] ?></em><?php endif; ?></a><?php endforeach; ?>
-  <?php endforeach; ?>
+  <div class="navtools"><label class="navsearch"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Suche" aria-label="Menü durchsuchen" data-navsearch><kbd>Strg K</kbd></label>
+    <details class="newmenu"><summary class="iconbtn" title="Neu anlegen" aria-label="Neu anlegen"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></summary>
+      <div><a href="?p=content&amp;edit=new"><?= icon('content') ?>Beitrag</a><a href="?p=influencer&amp;edit=new"><?= icon('influencer') ?>Influencer</a><a href="?p=shops&amp;edit=new"><?= icon('shops') ?>Shop</a><a href="?p=templates&amp;edit=new"><?= icon('templates') ?>Mail-Vorlage</a></div></details></div>
+  <div class="navlist"><i class="glide" aria-hidden="true"></i>
+  <?php $NC = nav_counts($db); $GC = ['Start' => 'blue', 'Community' => 'green', 'Marketing' => 'violet', 'App & Umsatz' => 'amber'];
+  foreach ($NAV as $group => $items): ?><div class="group"><?= h($group) ?></div>
+    <?php foreach ($items as $k => $label): ?><a href="?p=<?= $k ?>" class="t-<?= $GC[$group] ?><?= $k === $p ? ' on' : '' ?>"<?= $k === $p ? ' aria-current="page"' : '' ?>><span class="tile"><?= icon($k) ?></span><span class="lbl" data-tip="<?= h($label) ?>"><?= h($label) ?></span><?php if (!empty($NC[$k])): ?><em class="<?= $k === 'reviews' ? 'hot' : '' ?>"><?= $NC[$k] ?></em><?php endif; ?></a><?php endforeach; ?>
+  <?php endforeach; ?></div>
+  <a class="aicard" href="?p=ai"><b>KI-Assistent</b><small>Mails, Posts und Antworten entwerfen lassen</small><span>Öffnen →</span></a>
   <div class="sidefoot"><span class="avatar">C</span><span class="who">Cetin<small>LuminexSolutions GbR</small></span>
   <form method="post" class="logout"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><button name="action" value="logout" class="iconbtn" title="Abmelden" aria-label="Abmelden"><?= icon('logout') ?></button></form></div>
 </nav>

@@ -59,3 +59,32 @@ document.addEventListener('pointermove', e => {
   const c = e.target.closest?.('.card'); if (!c) return;
   const r = c.getBoundingClientRect(); c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
 }, { passive: true });
+
+// Menü: gleitende Markierung
+const list = document.querySelector('.navlist'), glide = list?.querySelector('.glide');
+const moveGlide = a => {
+  if (!glide) return;
+  if (!a || a.classList.contains('hide')) { glide.classList.remove('show'); return; }
+  glide.style.transform = `translateY(${a.offsetTop}px)`; glide.style.height = a.offsetHeight + 'px';
+  glide.style.setProperty('--tc', getComputedStyle(a).getPropertyValue('--tc')); glide.classList.add('show');
+};
+const active = () => list?.querySelector('a.on');
+if (list) {
+  moveGlide(active());
+  list.addEventListener('pointerover', e => { const a = e.target.closest('a'); if (a) moveGlide(a); });
+  list.addEventListener('pointerleave', () => moveGlide(active()));
+  addEventListener('resize', () => moveGlide(active()));
+  new MutationObserver(() => setTimeout(() => moveGlide(active()), 50)).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+}
+// Menü durchsuchen, Strg+K fokussiert, Enter öffnet den ersten Treffer
+const ns = document.querySelector('[data-navsearch]');
+ns?.addEventListener('input', () => {
+  const q = ns.value.trim().toLowerCase();
+  list.querySelectorAll('a').forEach(a => a.classList.toggle('hide', !!q && !a.textContent.toLowerCase().includes(q)));
+  list.querySelectorAll('.group').forEach(g => { let n = g.nextElementSibling, any = false; while (n && n.tagName === 'A') { any ||= !n.classList.contains('hide'); n = n.nextElementSibling; } g.classList.toggle('hide', !any); });
+  moveGlide(list.querySelector('a:not(.hide)') && q ? list.querySelector('a:not(.hide)') : active());
+});
+ns?.addEventListener('keydown', e => { if (e.key === 'Enter') { const a = list.querySelector('a:not(.hide)'); if (a) location.href = a.href; } if (e.key === 'Escape') { ns.value = ''; ns.dispatchEvent(new Event('input')); ns.blur(); } });
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && ns) { e.preventDefault(); if (document.documentElement.classList.contains('rail')) document.querySelector('[data-rail]').click(); ns.focus(); } });
+// Neu-Menü bei Klick daneben schließen
+addEventListener('click', e => document.querySelectorAll('.newmenu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
