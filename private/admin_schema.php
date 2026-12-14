@@ -6,7 +6,7 @@ const OUTREACH_STATUS = ['recherche' => 'Recherche', 'entwurf' => 'Entwurf ferti
 
 return [
     'content' => [
-        'title' => 'Redaktionsplan', 'one' => 'Beitrag', 'order' => 'datum ASC, id ASC',
+        'title' => 'Redaktionsplan', 'one' => 'Beitrag', 'order' => 'datum ASC, id ASC', 'ai' => 'text',
         'intro' => 'Posts für Instagram, TikTok, YouTube & Co. planen. Hinweis: keine Heilversprechen, keine Dosierangaben, keine Werbung für Peptide als Arzneimittel.',
         'fields' => [
             'datum' => ['Datum', 'date'],
@@ -74,7 +74,7 @@ return [
         ],
     ],
     'reviews' => [
-        'title' => 'Bewertungen', 'one' => 'Bewertung', 'order' => 'datum DESC, id DESC',
+        'title' => 'Bewertungen', 'one' => 'Bewertung', 'order' => 'datum DESC, id DESC', 'ai' => 'antwort',
         'intro' => 'Bis die App in den Stores ist, von Hand pflegen (z. B. Feedback von Testern). Später kommen sie automatisch aus App Store Connect und Google Play.',
         'fields' => [
             'datum' => ['Datum', 'date'],
