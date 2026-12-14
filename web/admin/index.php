@@ -133,8 +133,8 @@ function del_form(string $p, int $id, string $csrf): string
   foreach ($NAV as $group => $items): ?><div class="group"><?= h($group) ?></div>
     <?php foreach ($items as $k => $label): ?><a href="?p=<?= $k ?>" class="t-<?= $GC[$group] ?><?= $k === $p ? ' on' : '' ?>"<?= $k === $p ? ' aria-current="page"' : '' ?>><span class="tile"><?= icon($k) ?></span><span class="lbl" data-tip="<?= h($label) ?>"><?= h($label) ?></span><?php if (!empty($NC[$k])): ?><em class="<?= $k === 'reviews' ? 'hot' : '' ?>"><?= $NC[$k] ?></em><?php endif; ?></a><?php endforeach; ?>
   <?php endforeach; ?></div>
-  <a class="aicard" href="?p=ai"><b>KI-Assistent</b><small>Mails, Posts und Antworten entwerfen lassen</small><span>Öffnen →</span></a>
-  <div class="sidefoot"><span class="avatar">C</span><span class="who">Cetin<small>LuminexSolutions GbR</small></span>
+  <a class="aicard" href="?p=ai"><i class="orb" aria-hidden="true"></i><b>KI-Assistent</b><small>Mails, Posts und Antworten entwerfen lassen</small><span>Öffnen →</span></a>
+  <div class="sidefoot"><span class="avatar">C<i class="online"></i></span><span class="who">Cetin<small>LuminexSolutions GbR</small></span>
   <form method="post" class="logout"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><button name="action" value="logout" class="iconbtn" title="Abmelden" aria-label="Abmelden"><?= icon('logout') ?></button></form></div>
 </nav>
 <main>
