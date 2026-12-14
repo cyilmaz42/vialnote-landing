@@ -1,0 +1,58 @@
+/* Fonts self-hosted (keine Verbindung zu Google, DSGVO) – SIL Open Font License */
+@font-face{font-family:'Unbounded';src:url(/fonts/unbounded-latin-wght-normal.woff2) format('woff2');font-weight:200 900;font-display:swap}
+@font-face{font-family:'Inter';src:url(/fonts/inter-latin-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'JetBrains Mono';src:url(/fonts/jetbrains-mono-latin-wght-normal.woff2) format('woff2');font-weight:100 800;font-display:swap}
+html{scroll-behavior:smooth;background:#05060F}
+body{margin:0;background:#05060F;color:#F2F3FA;font-family:'Inter',sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#4C82FF}a:hover{opacity:.85}
+button{cursor:pointer}
+:focus-visible{outline:2px solid #22D3EE;outline-offset:3px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes drift{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(60px,-40px) scale(1.12)}}
+@keyframes pulse{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.06);filter:brightness(1.15)}}
+.spin{animation:spin 10s linear infinite}.spinr{animation:spin 16s linear infinite reverse}
+.drift{animation:drift 16s ease-in-out infinite}.drift2{animation:drift 20s ease-in-out infinite reverse}
+.pulse{animation:pulse 4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
+
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.wrap{position:relative;width:100%;max-width:1200px;margin:0 auto;padding-left:24px;padding-right:24px;box-sizing:border-box}
+.eyebrow{font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#22D3EE}
+.h2{margin:0;font-family:'Unbounded',sans-serif;font-size:clamp(30px,4vw,44px);font-weight:600;line-height:1.1;letter-spacing:-.02em}
+.glass{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.label{display:block;font-weight:600;font-size:15px;margin-bottom:12px}
+
+.field{height:52px;padding:0 20px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(5,6,15,.55);color:#F2F3FA;font-size:16px;font-family:inherit;box-sizing:border-box;width:100%}
+.field::placeholder{color:#7E84A3}
+.field.area{height:auto;min-height:110px;padding:14px 18px;border-radius:18px;resize:vertical;line-height:1.5}
+select.field{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#A3A8C3 50%),linear-gradient(135deg,#A3A8C3 50%,transparent 50%);background-position:calc(100% - 22px) 22px,calc(100% - 16px) 22px;background-size:6px 6px;background-repeat:no-repeat}
+select.field option{background:#0B0D1C}
+.btn{height:52px;padding:0 26px;border:0;border-radius:999px;background:linear-gradient(90deg,#4C82FF,#22D3EE);color:#05060F;font-weight:600;font-size:16px;font-family:inherit}
+.btn[disabled]{opacity:.6;cursor:wait}
+.consent{flex:1 1 100%;display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.5;color:#A3A8C3}
+.consent input{margin-top:3px;width:16px;height:16px;accent-color:#4C82FF;flex-shrink:0}
+.msg{flex:1 1 100%;font-size:14px;line-height:1.5;min-height:0}
+.msg.ok{color:#10E0A0}.msg.err{color:#FFB547}
+
+.votes{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.vote{position:relative;cursor:pointer}
+.vote input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.vote-box{display:flex;flex-direction:column;gap:4px;height:100%;box-sizing:border-box;padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(5,6,15,.35);transition:border-color .15s,background .15s}
+.vote-title{font-weight:600;font-size:15px}
+.vote-sub{font-size:13px;color:#A3A8C3;line-height:1.4}
+.vote input:checked+.vote-box{border-color:#22D3EE;background:rgba(34,211,238,.12);box-shadow:0 0 0 1px #22D3EE inset}
+.vote input:focus-visible+.vote-box{outline:2px solid #22D3EE;outline-offset:2px}
+.vote input:disabled+.vote-box{opacity:.45;cursor:not-allowed}
+
+/* Unterseiten */
+.page{max-width:760px;margin:0 auto;padding:40px 24px 80px;line-height:1.65;color:#D6D9EA}
+.page h1{font-family:'Unbounded',sans-serif;font-weight:600;font-size:30px;color:#F2F3FA;margin:24px 0}
+.page h2{font-family:'Unbounded',sans-serif;font-weight:600;font-size:19px;color:#F2F3FA;margin-top:36px}
+.page .note{border:1px solid rgba(255,181,71,.5);background:rgba(255,181,71,.08);border-radius:14px;padding:14px 18px;color:#FFD9A0;font-size:14px}
+.page .back{color:#A3A8C3;text-decoration:none;font-size:14px}
+.center-card{max-width:520px;margin:12vh auto;padding:40px 28px;border-radius:24px;text-align:center}
+@media (max-width:720px){
+  nav a:not(:last-child){display:none}
+  form.signup .btn{flex:1 1 100%}
+}

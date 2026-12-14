@@ -1,0 +1,22 @@
+name = "vialnote"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "public"
+
+[vars]
+SITE_URL = "https://vialnote.de"
+MAIL_FROM = "hallo@vialnote.de"
+MAIL_FROM_NAME = "Vialnote"
+
+# Datenbank mit EU-Gerichtsbarkeit anlegen:
+#   npx wrangler d1 create vialnote --jurisdiction eu
+# und die ausgegebene database_id hier eintragen.
+[[d1_databases]]
+binding = "DB"
+database_name = "vialnote"
+database_id = "REPLACE_WITH_D1_ID"
+
+# Geheimnisse (nicht hier eintragen, sondern im Cloudflare-Dashboard oder per
+#   npx wrangler pages secret put NAME):
+#   BREVO_API_KEY  – API-Schlüssel von Brevo (Versand der Bestätigungsmails)
+#   ADMIN_TOKEN    – langes Zufallspasswort für /api/admin/export
+#   IP_SALT        – Zufallswert für den Missbrauchsschutz
