@@ -80,6 +80,19 @@ if ($method === 'POST') {
         go("p=$p");
     }
 
+    if (($action === 'suggest' || $action === 'suggest_hide') && $def) {
+        $n = 0;
+        if ($action === 'suggest') foreach (open_suggestions($db, $p, $SUGGEST) as $r) {
+            foreach ($r as $f => $v) if (($def['fields'][$f][1] ?? '') === 'date' && preg_match('/^\+(\d+)$/', (string) $v, $m)) $r[$f] = date('Y-m-d', strtotime("+{$m[1]} days"));
+            $r = array_intersect_key($r, $def['fields']);
+            $db->prepare('INSERT INTO ' . tbl($p) . ' (' . implode(',', array_keys($r)) . ') VALUES (' . implode(',', array_fill(0, count($r), '?')) . ')')->execute(array_values($r));
+            $n++;
+        }
+        $db->prepare('INSERT OR IGNORE INTO a_flags (k) VALUES (?)')->execute(["suggest:$p"]);
+        flash($n ? "$n Vorschläge übernommen. Du kannst jeden einzeln bearbeiten oder löschen." : 'Vorschläge ausgeblendet.');
+        go("p=$p");
+    }
+
     if ($action === 'contacted' && $def && isset($def['outreach'])) {
         $db->prepare("UPDATE " . tbl($p) . " SET status='angeschrieben', letzter_kontakt=date('now','localtime'), naechster_schritt=date('now','localtime','+7 days'), updated_at=datetime('now') WHERE id=?")
             ->execute([(int) ($_POST['id'] ?? 0)]);
@@ -380,7 +393,7 @@ elseif ($def && isset($_GET['edit'])):
   <div class="head"><h2 class="pagetitle"><?= $row ? h($def['one']) . ' bearbeiten' : 'Neu: ' . h($def['one']) ?></h2><a class="btn ghost" href="?p=<?= $p ?>">Zurück</a></div>
   <form method="post" class="card form grid">
     <input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="<?= $p ?>"><input type="hidden" name="id" value="<?= (int) ($row['id'] ?? 0) ?>">
-    <?php foreach ($def['fields'] as $f => $fd): $v = $row[$f] ?? ''; ?>
+    <?php foreach ($def['fields'] as $f => $fd): $v = $row[$f] ?? ($f === 'datum' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['datum'] ?? '') ? $_GET['datum'] : ''); ?>
       <label class="<?= $fd[1] === 'textarea' ? 'wide' : '' ?>"><?= h($fd[0]) ?>
       <?php if ($fd[1] === 'textarea'): ?><textarea name="<?= $f ?>" id="f-<?= $f ?>" rows="<?= in_array($f, ['text', 'antwort'], true) ? 10 : 4 ?>"><?= h($v) ?></textarea>
         <?php if (($def['ai'] ?? '') === $f): ?><span class="row"><input id="ai-extra" placeholder="Optional: Wunsch an die KI"><button type="button" class="btn ghost" data-ai="<?= $p ?>" data-ai-id="<?= (int) ($row['id'] ?? 0) ?>" data-ai-extra="ai-extra" data-ai-out="f-<?= $f ?>" data-ai-form>Mit KI schreiben</button></span><span class="muted small" data-ai-status></span><?php endif; ?>
@@ -400,6 +413,24 @@ elseif ($def):
 ?>
   <div class="head"><span></span><span><a class="btn ghost" href="?p=<?= $p ?>&amp;csv=1">CSV</a> <a class="btn" href="?p=<?= $p ?>&amp;edit=new">+ <?= h($def['one']) ?></a></span></div>
   <p class="intro"><?= h($def['intro']) ?></p>
+  <?php $sug = open_suggestions($db, $p, $SUGGEST); if ($sug): $sk = $SUGGEST[$p]['key']; ?>
+  <div class="card suggest"><div><span class="eyebrow">Vorschlag von Claude</span><h3><?= h($SUGGEST[$p]['label']) ?> · <?= count($sug) ?> Einträge</h3>
+    <p class="small muted"><?= h(implode(' · ', array_slice(array_column($sug, $sk), 0, 6))) ?><?= count($sug) > 6 ? ' …' : '' ?></p></div>
+    <form method="post" class="suggest-actions"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="<?= h($p) ?>">
+    <button name="action" value="suggest" class="btn">Alle übernehmen</button><button name="action" value="suggest_hide" class="btn ghost">Ausblenden</button></form></div>
+  <?php endif; ?>
+  <?php if ($p === 'content'): $cm = preg_match('/^\d{4}-\d{2}$/', $_GET['m'] ?? '') ? $_GET['m'] : date('Y-m'); $first = strtotime("$cm-01");
+    $byDay = []; foreach ($rows as $r) if ($r['datum']) $byDay[$r['datum']][] = $r;
+    $mn = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']; ?>
+  <div class="card cal"><div class="cal-head"><a class="iconbtn sm" href="?p=content&amp;m=<?= date('Y-m', strtotime('-1 month', $first)) ?>" aria-label="Voriger Monat">‹</a>
+    <h3><?= $mn[(int) date('n', $first) - 1] ?> <?= date('Y', $first) ?></h3><a class="iconbtn sm" href="?p=content&amp;m=<?= date('Y-m', strtotime('+1 month', $first)) ?>" aria-label="Nächster Monat">›</a></div>
+    <div class="cal-grid"><?php foreach (['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as $wd): ?><b><?= $wd ?></b><?php endforeach; ?>
+    <?php for ($i = 1; $i < (int) date('N', $first); $i++): ?><span class="cal-day off"></span><?php endfor;
+    for ($d = 1, $dim = (int) date('t', $first); $d <= $dim; $d++): $ds = date('Y-m-', $first) . sprintf('%02d', $d); ?>
+      <div class="cal-day<?= $ds === $today ? ' today' : '' ?>"><a class="cal-n" href="?p=content&amp;edit=new&amp;datum=<?= $ds ?>" title="Beitrag an diesem Tag anlegen"><?= $d ?></a>
+      <?php foreach ($byDay[$ds] ?? [] as $r): ?><a class="cal-item k-<?= h($r['kanal']) ?> s-<?= h($r['status']) ?>" href="?p=content&amp;edit=<?= (int) $r['id'] ?>"><?= h(opt_label($def['fields']['kanal'], $r['kanal'])) ?> · <?= h($r['titel'] ?: '(ohne Titel)') ?></a><?php endforeach; ?></div>
+    <?php endfor; ?></div></div>
+  <?php endif; ?>
   <div class="card tablewrap"><table><thead><tr><?php foreach ($def['list'] as $c): ?><th><?= h($def['fields'][$c][0]) ?></th><?php endforeach; ?><th></th></tr></thead><tbody>
   <?php foreach ($rows as $r): ?><tr>
     <?php foreach ($def['list'] as $i => $c): $fd = $def['fields'][$c]; $v = $r[$c]; ?><td class="<?= in_array($fd[1], ['date', 'number'], true) ? 'mono' : '' ?>">

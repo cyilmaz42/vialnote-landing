@@ -80,6 +80,18 @@ function csv_out(string $name, array $head, array $rows): void
 
 $db = admin_db($SCHEMA);
 require __DIR__ . '/admin_ai.php';
+$SUGGEST = require __DIR__ . '/admin_suggest.php';
+
+// Vorschläge, die noch nicht übernommen oder verworfen wurden
+function open_suggestions(PDO $db, string $p, array $SUGGEST): array
+{
+    if (empty($SUGGEST[$p])) return [];
+    $db->exec('CREATE TABLE IF NOT EXISTS a_flags (k TEXT PRIMARY KEY)');
+    if ($db->query("SELECT 1 FROM a_flags WHERE k=" . $db->quote("suggest:$p"))->fetchColumn()) return [];
+    $key = $SUGGEST[$p]['key'];
+    $have = array_flip($db->query("SELECT $key FROM " . tbl($p))->fetchAll(PDO::FETCH_COLUMN));
+    return array_values(array_filter($SUGGEST[$p]['rows'], fn($r) => !isset($have[$r[$key]])));
+}
 
 function strftime_de(): string
 {
