@@ -80,6 +80,21 @@ function csv_out(string $name, array $head, array $rows): void
 
 $db = admin_db($SCHEMA);
 require __DIR__ . '/admin_ai.php';
+
+// API-Schlüssel: aus config.php oder im Dashboard hinterlegt (liegt in der SQLite-Datei außerhalb des Web-Ordners)
+function setting(string $k, ?string $set = null): string
+{
+    global $db;
+    $db->exec('CREATE TABLE IF NOT EXISTS a_settings (k TEXT PRIMARY KEY, v TEXT)');
+    if ($set !== null) {
+        if ($set === '') $db->prepare('DELETE FROM a_settings WHERE k=?')->execute([$k]);
+        else $db->prepare('INSERT OR REPLACE INTO a_settings (k, v) VALUES (?, ?)')->execute([$k, $set]);
+        return $set;
+    }
+    $st = $db->prepare('SELECT v FROM a_settings WHERE k=?'); $st->execute([$k]);
+    return (string) $st->fetchColumn();
+}
+function ai_key(): string { return (string) cfg('anthropic_api_key') ?: setting('anthropic_api_key'); }
 $SUGGEST = require __DIR__ . '/admin_suggest.php';
 
 // Vorschläge, die noch nicht übernommen oder verworfen wurden
@@ -225,7 +240,7 @@ function admin_insights(array $S): array
     if ($S['reviews']['open']) $out[] = ['warn', $S['reviews']['open'] . ' Bewertung' . ($S['reviews']['open'] > 1 ? 'en warten' : ' wartet') . ' auf eine Antwort.', '?p=reviews'];
     $top = array_key_first(array_filter($S['feedback']['votes']));
     if ($top) $out[] = ['info', 'Meistgewünscht ist „' . (VOTE_LABELS[$top] ?? $top) . '“ mit ' . $S['feedback']['votes'][$top] . ' Stimmen.', '?p=feedback'];
-    if (!cfg('anthropic_api_key')) $out[] = ['info', 'KI-Assistent wartet noch auf den API-Schlüssel.', '?p=ai'];
+    if (!ai_key()) $out[] = ['info', 'KI-Assistent wartet noch auf den API-Schlüssel.', '?p=ai'];
     return $out;
 }
 

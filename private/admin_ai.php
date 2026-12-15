@@ -18,8 +18,8 @@ TXT;
 /** @return array{ok:bool,text?:string,error?:string} */
 function ai_generate(string $prompt): array
 {
-    $key = (string) cfg('anthropic_api_key');
-    if ($key === '') return ['ok' => false, 'error' => 'Kein API-Schlüssel hinterlegt (anthropic_api_key in private/config.php).'];
+    $key = ai_key();
+    if ($key === '') return ['ok' => false, 'error' => 'Kein API-Schlüssel hinterlegt. Unter KI-Assistent eintragen.'];
 
     $ch = curl_init('https://api.anthropic.com/v1/messages');
     curl_setopt_array($ch, [

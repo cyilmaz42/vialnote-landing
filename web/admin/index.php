@@ -93,6 +93,19 @@ if ($method === 'POST') {
         go("p=$p");
     }
 
+    if ($action === 'save_key' || $action === 'delete_key') {
+        $k = $action === 'save_key' ? trim((string) ($_POST['api_key'] ?? '')) : '';
+        if ($action === 'save_key' && !preg_match('/^sk-ant-[A-Za-z0-9_\-]{20,200}$/', $k)) { flash('Das sieht nicht nach einem Anthropic-Schlüssel aus (beginnt mit sk-ant-).'); go('p=ai'); }
+        setting('anthropic_api_key', $k);
+        if ($k) {
+            $t = ai_generate('Antworte nur mit: OK');
+            if (!$t['ok'] && stripos($t['error'], 'api-key') !== false) { setting('anthropic_api_key', ''); flash('Anthropic lehnt diesen Schlüssel ab. Er wurde nicht gespeichert.'); }
+            else flash($t['ok'] ? 'Schlüssel gespeichert und getestet: KI-Assistent ist aktiv.' : 'Schlüssel gespeichert, aber der Test schlug fehl: ' . $t['error']);
+        }
+        else flash('Schlüssel entfernt.');
+        go('p=ai');
+    }
+
     if ($action === 'contacted' && $def && isset($def['outreach'])) {
         $db->prepare("UPDATE " . tbl($p) . " SET status='angeschrieben', letzter_kontakt=date('now','localtime'), naechster_schritt=date('now','localtime','+7 days'), updated_at=datetime('now') WHERE id=?")
             ->execute([(int) ($_POST['id'] ?? 0)]);
@@ -305,7 +318,11 @@ elseif ($p === 'feedback'):
 elseif ($p === 'ai'): ?>
 
   <p class="intro">Schreibt Mails, Captions, Skripte, Antworten und Ideen im Vialnote-Ton. Feste Regeln: keine Heilversprechen, keine Dosierangaben, keine Werbung für Substanzen oder Shops. Ergebnisse immer gegenlesen.</p>
-  <?php if (!cfg('anthropic_api_key')): ?><div class="card warn">Noch kein KI-Schlüssel hinterlegt. Sobald <code>anthropic_api_key</code> in der Server-Konfiguration steht, ist der Assistent aktiv.</div><?php endif; ?>
+  <?php $fromCfg = (bool) cfg('anthropic_api_key'); $k = ai_key(); ?>
+  <form method="post" class="card form keybox<?= $k ? '' : ' warn' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="ai">
+    <div><b>API-Schlüssel</b><p class="small muted"><?php if ($fromCfg): ?>Steht in der Server-Konfiguration und ist aktiv (endet auf …<?= h(substr($k, -4)) ?>).<?php elseif ($k): ?>Hinterlegt und aktiv (endet auf …<?= h(substr($k, -4)) ?>). Der Schlüssel wird nie wieder angezeigt.<?php else: ?>Noch keiner hinterlegt. Schlüssel aus console.anthropic.com → API Keys hier einfügen. Er wird geschützt auf dem Server gespeichert und nie wieder angezeigt.<?php endif; ?></p></div>
+    <?php if (!$fromCfg): ?><span class="row"><input type="password" name="api_key" placeholder="<?= $k ? 'Neuen Schlüssel einfügen, um ihn zu ersetzen' : 'sk-ant-…' ?>" autocomplete="off" spellcheck="false"><button name="action" value="save_key" class="btn">Speichern</button><?php if ($k): ?><button name="action" value="delete_key" class="btn ghost">Entfernen</button><?php endif; ?></span><?php endif; ?>
+  </form>
   <div class="card form ai">
     <div class="chips">
       <?php foreach (['10 Ideen für Instagram-Reels über Vorrat und Nachbestellen, je mit Hook', 'Wochenplan mit 5 Posts für TikTok und Instagram zum Früh-Zugang', 'Newsletter an die Früh-Zugang-Liste: Stand der Entwicklung, Dank fürs Abstimmen', 'Nachfass-Mail an einen Influencer, der nach 7 Tagen nicht geantwortet hat', 'Antwort auf die Frage: Ist Vialnote ein Medizinprodukt?'] as $chip): ?><button type="button" class="chip" data-chip><?= h($chip) ?></button><?php endforeach; ?>
