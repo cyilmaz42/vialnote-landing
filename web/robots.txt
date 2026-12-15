@@ -1,5 +1,6 @@
 User-agent: *
 Disallow: /api/
+Disallow: /admin/
 Disallow: /bestaetigen.html
 Disallow: /abmelden.html
 Sitemap: https://vialnote.de/sitemap.xml

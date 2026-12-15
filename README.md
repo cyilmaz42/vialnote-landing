@@ -18,6 +18,7 @@ Die PHP-Dateien in `web/api/` laden `../../private/lib.php`. Auf dem Server also
 - Auswertung als JSON: `GET /api/admin/export.php` mit Header `Authorization: Bearer <admin_token>` (`?emails=1` liefert zusätzlich die bestätigten Adressen)
 - Keine Cookies, kein Tracking, Schriften selbst gehostet; Spam-Schutz per Honeypot + Limit pro gesalzenem IP-Hash
 - Unbestätigte Anmeldungen werden nach 7 Tagen gelöscht
+- Admin-Dashboard unter `/admin/` (siehe unten)
 - Datenbank und Tabellen legt das Backend beim ersten Aufruf selbst an
 
 ## Einrichtung
@@ -45,3 +46,15 @@ Mit `'mail_log' => true` in der Config landen Mails in `private/data/mail.log` s
 
 ## Neue Funktion zur Abstimmung hinzufügen
 In `web/index.html` im Abschnitt `#mitbestimmen` eine weitere `<label class="vote">` mit neuer `value`-ID (nur `a-z` und `_`) einfügen. Das Backend nimmt jede gültige ID an.
+
+## Admin-Dashboard (`/admin/`)
+Geschützte Steuerzentrale mit Login, Glass-Design hell/dunkel, als App installierbar (PWA). Bereiche: Übersicht mit Verläufen, Anmeldungen (CSV, Löschen), Wünsche & Abstimmung, Bewertungen, Redaktionsplan, Influencer, Shop-Kooperationen, Mail-Vorlagen, KI-Assistent, Abo-Pläne. Downloads und Zahlungen sind vorbereitet, bis App bzw. Zahlungsanbieter existieren.
+
+- **Login:** Passwort ist `admin_password_hash` aus `private/config.php`. Solange der fehlt, gilt der `admin_token` als Passwort.
+  Eigenes Passwort setzen: `php -r 'echo password_hash("DEIN-PASSWORT", PASSWORD_DEFAULT), "\n";'` und das Ergebnis als `'admin_password_hash' => '…'` in die Config.
+- Schutz: 8 Fehlversuche pro Stunde und IP, Session-Cookie nur für `/admin/` (HttpOnly, SameSite=Strict, Secure), CSRF-Token, Abmeldung nach 12 h Inaktivität, `noindex`.
+- **Outreach:** Mails werden aus Vorlagen mit Platzhaltern (`{name}`, `{ansprechpartner}`, `{plattform}`, `{website}`) vorbereitet und nur kopiert oder im eigenen Mail-Programm geöffnet. Nichts wird automatisch verschickt.
+- **Neue Felder:** in `private/admin_schema.php` eintragen. Fehlende Spalten legt das Dashboard beim nächsten Aufruf selbst an.
+- Deploy: `web/admin/` wird mit dem `web/`-Ordner hochgeladen, `private/admin_schema.php` mit `private/`.
+- **KI-Assistent:** schreibt Mails, Captions und Antworten über die Claude API (`anthropic_api_key` in `private/config.php`). Regeln (keine Heilversprechen, keine Dosierangaben, keine Werbung für Substanzen/Shops) stehen in `private/admin_ai.php`. E-Mail-Adressen werden nicht an die KI geschickt.
+- **Schnittstelle für eine Admin-App:** `GET /admin/api.php?r=stats` mit Header `Authorization: Bearer <admin_token>` liefert alle Kennzahlen der Übersicht als JSON.
