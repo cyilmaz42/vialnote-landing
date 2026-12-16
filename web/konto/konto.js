@@ -631,7 +631,7 @@
   }
 
   /** Still picture of the user's syringe: the same drawing as in the dose dialog, empty. */
-  const syringeIcon = (n) => { const el = syringe(n).el; el.classList.add('syr-ico'); return el; };
+  const syringeIcon = (n) => { const el = syringe(n).el; el.classList.add('syr-ico'); el.style.width = `${{ 30: 190, 50: 255, 100: 340 }[n]}px`; return el; }; // smaller syringes drawn shorter
   const syrMl = { 30: '0,3 ml', 50: '0,5 ml', 100: '1 ml' };
   /** Dropdown for the user's own syringe, each option drawn as a syringe (like the app). */
   function syringePicker(value, onChange) {
