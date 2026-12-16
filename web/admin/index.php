@@ -106,6 +106,14 @@ if ($method === 'POST') {
         go('p=ai');
     }
 
+    if ($action === 'save_rc' || $action === 'delete_rc') {
+        $k = $action === 'save_rc' ? trim((string) ($_POST['rc_key'] ?? '')) : '';
+        if ($action === 'save_rc' && !preg_match('/^sk_[A-Za-z0-9]{10,200}$/', $k)) { flash('Das sieht nicht nach einem geheimen RevenueCat-Schlüssel aus (beginnt mit sk_).'); go('p=ai'); }
+        setting('revenuecat_secret', $k);
+        flash($k ? 'RevenueCat-Schlüssel gespeichert. Käufe in der App schalten Pro jetzt frei.' : 'RevenueCat-Schlüssel entfernt.');
+        go('p=ai');
+    }
+
     if ($action === 'contacted' && $def && isset($def['outreach'])) {
         $db->prepare("UPDATE " . tbl($p) . " SET status='angeschrieben', letzter_kontakt=date('now','localtime'), naechster_schritt=date('now','localtime','+7 days'), updated_at=datetime('now') WHERE id=?")
             ->execute([(int) ($_POST['id'] ?? 0)]);
@@ -322,6 +330,14 @@ elseif ($p === 'ai'): ?>
   <form method="post" class="card form keybox<?= $k ? '' : ' warn' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="ai">
     <div><b>API-Schlüssel</b><p class="small muted"><?php if ($fromCfg): ?>Steht in der Server-Konfiguration und ist aktiv (endet auf …<?= h(substr($k, -4)) ?>).<?php elseif ($k): ?>Hinterlegt und aktiv (endet auf …<?= h(substr($k, -4)) ?>). Der Schlüssel wird nie wieder angezeigt.<?php else: ?>Noch keiner hinterlegt. Schlüssel aus console.anthropic.com → API Keys hier einfügen. Er wird geschützt auf dem Server gespeichert und nie wieder angezeigt.<?php endif; ?></p></div>
     <?php if (!$fromCfg): ?><span class="row"><input type="password" name="api_key" placeholder="<?= $k ? 'Neuen Schlüssel einfügen, um ihn zu ersetzen' : 'sk-ant-…' ?>" autocomplete="off" spellcheck="false"><button name="action" value="save_key" class="btn">Speichern</button><?php if ($k): ?><button name="action" value="delete_key" class="btn ghost">Entfernen</button><?php endif; ?></span><?php endif; ?>
+  </form>
+  <?php $rcCfg = (bool) cfg('revenuecat_secret'); $rc = $rcCfg ? 'cfg' : setting('revenuecat_secret');
+    $hasApp = (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_users'")->fetchColumn(); // created by the first app sign-up
+    $users = $hasApp ? (int) $db->query('SELECT COUNT(*) FROM app_users')->fetchColumn() : 0;
+    $paid = $hasApp ? (int) $db->query("SELECT COUNT(*) FROM app_users WHERE plan IN ('pro','lifetime')")->fetchColumn() : 0; ?>
+  <form method="post" class="card form keybox<?= $rc ? '' : ' warn' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="ai">
+    <div><b>App-Käufe (RevenueCat)</b><p class="small muted"><?= $users ?> App-Konten, davon <?= $paid ?> mit Pro oder Lifetime. <?php if ($rcCfg): ?>Schlüssel steht in der Server-Konfiguration.<?php elseif ($rc): ?>Geheimer Schlüssel hinterlegt (endet auf …<?= h(substr($rc, -4)) ?>).<?php else: ?>Noch kein Schlüssel: In RevenueCat unter Project → API keys einen geheimen Schlüssel (sk_…) anlegen und hier einfügen.<?php endif; ?></p></div>
+    <?php if (!$rcCfg): ?><span class="row"><input type="password" name="rc_key" placeholder="sk_…" autocomplete="off" spellcheck="false"><button name="action" value="save_rc" class="btn">Speichern</button><?php if ($rc): ?><button name="action" value="delete_rc" class="btn ghost">Entfernen</button><?php endif; ?></span><?php endif; ?>
   </form>
   <div class="card form ai">
     <div class="chips">

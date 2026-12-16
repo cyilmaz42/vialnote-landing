@@ -26,8 +26,11 @@ function app_db(): PDO
         verify_token TEXT,
         reset_hash TEXT, reset_until TEXT,
         ai_consent_at TEXT,
+        health_consent_at TEXT,
         plan TEXT NOT NULL DEFAULT 'free', plan_checked_at TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now')))");
+    if (!in_array('health_consent_at', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true))
+        $db->exec('ALTER TABLE app_users ADD COLUMN health_consent_at TEXT'); // Testdatenbanken von vor dieser Spalte
     $db->exec("CREATE TABLE IF NOT EXISTS app_sessions (
         token_hash TEXT PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -116,7 +119,7 @@ function check_password(string $p): void
  */
 function user_plan(array $u): string
 {
-    $secret = (string) cfg('revenuecat_secret');
+    $secret = server_secret('revenuecat_secret');
     if ($secret === '') return in_array(cfg('beta_plan'), ['pro', 'lifetime'], true) ? cfg('beta_plan') : 'free';
     if ($u['plan_checked_at'] && strtotime($u['plan_checked_at'] . ' UTC') > time() - 600) return $u['plan'];
     $ch = curl_init('https://api.revenuecat.com/v1/subscribers/' . rawurlencode('u' . $u['id']));
@@ -149,17 +152,18 @@ function ai_used(int $userId): int
     return (int) $st->fetchColumn();
 }
 
-/** API-Schlüssel: config.php, sonst der im Admin-Dashboard hinterlegte. */
-function anthropic_key(): string
+/** Geheimer Schlüssel: config.php, sonst der im Admin-Dashboard hinterlegte. */
+function server_secret(string $k): string
 {
-    $k = (string) cfg('anthropic_api_key');
-    if ($k !== '') return $k;
+    $v = (string) cfg($k);
+    if ($v !== '') return $v;
     $db = app_db();
     $db->exec('CREATE TABLE IF NOT EXISTS a_settings (k TEXT PRIMARY KEY, v TEXT)');
     $st = $db->prepare('SELECT v FROM a_settings WHERE k=?');
-    $st->execute(['anthropic_api_key']);
+    $st->execute([$k]);
     return (string) $st->fetchColumn();
 }
+function anthropic_key(): string { return server_secret('anthropic_api_key'); }
 
 /** Ein Aufruf der Claude Messages API (raw HTTP, kein Composer auf dem Webspace). */
 function claude(string $system, array $messages, int $maxTokens = 1500): array
