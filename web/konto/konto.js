@@ -445,7 +445,7 @@
     const g = s('g', { 'clip-path': `url(#${id}c)` });
     const liq = s('rect', { class: 'liq', x: 0, width: w, y: top0 + bh * (1 - fill), height: bh * fill + 2, fill: `url(#${id}l)` });
     g.append(liq);
-    svg.append(defs, s('rect', { x: w * 0.24, y: 2, width: w * 0.52, height: H * 0.11, rx: 4, fill: `hsl(${hue},30%,30%)` }),
+    svg.append(defs, s('rect', { x: w * 0.24, y: 2, width: w * 0.52, height: H * 0.11, rx: 4, fill: p.cap || `hsl(${hue},30%,30%)` }),
       s('rect', { x: w * 0.2, y: H * 0.11, width: w * 0.6, height: H * 0.08, rx: 3, fill: '#C9CEDF', opacity: 0.75 }), g,
       s('path', { d: body, fill: 'rgba(255,255,255,.06)', stroke: 'rgba(255,255,255,.35)', 'stroke-width': 1.2 }),
       s('rect', { x: w * 0.24, y: top0 + 6, width: w * 0.07, height: bh * 0.6, rx: 3, fill: '#fff', opacity: 0.22 }));
@@ -772,6 +772,9 @@
     const pur = field('Reinheit (%)', { value: val(p.purity || ''), inputmode: 'decimal', placeholder: 'z. B. 99,1' }), lab = field('Prüflabor', { value: p.lab || '', placeholder: 'z. B. Janoshik' });
     const rep = field('Link zum Prüfbericht', { value: p.reportUrl || '', type: 'url', placeholder: 'https://… (optional)' });
     const hl = h('div', { class: 'muted small hlnote' });
+    const CAPS = [['Rot', '#D9363E'], ['Orange', '#F08A24'], ['Gelb', '#F2C230'], ['Grün', '#2FA35B'], ['Türkis', '#1FB5B0'], ['Blau', '#2F6FDB'], ['Lila', '#8A4FD1'], ['Pink', '#E65A9E'], ['Weiß', '#E8EAF0'], ['Grau', '#8A8F9E'], ['Schwarz', '#22252E']];
+    const capSel = h('select', { class: 'inp', 'aria-label': 'Kappenfarbe' }, h('option', { value: '' }, 'keine Angabe'), CAPS.map(([n, col]) => h('option', { value: col, selected: p.cap === col ? true : null }, n)));
+    const capEl = h('label', {}, h('span', { class: 'lbl' }, 'Kappenfarbe'), capSel);
     const conv = h('div', { class: 'mono conv' });
     const syrChips = h('div', { style: 'margin-bottom:6px' });
     const kindChips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Art' });
@@ -822,7 +825,7 @@
     } }, 'Vial löschen');
     modal(isNew ? 'Neues Vial' : `${p.name} bearbeiten`, h('div', {},
       h('datalist', { id: 'vn-names' }, knownNames().map((n) => h('option', { value: n }))),
-      kindChips, name.el, hl, h('div', { class: 'fields', style: 'margin-top:12px' }, mg.el, ml.el, left.el), syrChips, conv,
+      kindChips, name.el, hl, h('div', { class: 'fields', style: 'margin-top:12px' }, mg.el, ml.el, left.el, capEl), syrChips, conv,
       h('div', { class: 'sec' }, 'Lager'), stockBox,
       h('div', { class: 'sec' }, 'Plan (deine eigenen Angaben, optional)'), planBox,
       h('div', { class: 'sec' }, 'Kauf, Charge & Prüfbericht'), h('div', { class: 'fields' }, re.el, price.el, lot.el, ven.el), h('div', { class: 'fields' }, bought.el, exp.el, pur.el, lab.el), rep.el,
@@ -840,7 +843,7 @@
       const rd = Math.round(num(re.inp.value)), pv = pur.inp.value.trim(), ru = rep.inp.value.trim();
       if (pv && !(num(pv) > 0 && num(pv) <= 100)) return 'Reinheit bitte als Zahl zwischen 0 und 100 eintragen.';
       if (ru && !/^https?:\/\/\S+\.\S+$/.test(ru)) return 'Der Link zum Prüfbericht muss mit https:// beginnen.';
-      const np = clean({ ...p, name: nm, mgPerVial: m, waterMl: w, syringe: pen ? p.syringe || 100 : syr, pen: pen || undefined, currentLeft: r3(lv), stock: st, reorderDays: rd >= 0 ? rd : 7,
+      const np = clean({ ...p, cap: capSel.value || undefined, name: nm, mgPerVial: m, waterMl: w, syringe: pen ? p.syringe || 100 : syr, pen: pen || undefined, currentLeft: r3(lv), stock: st, reorderDays: rd >= 0 ? rd : 7,
         price: num(price.inp.value) > 0 ? num(price.inp.value) : undefined, lot: lot.inp.value.trim() || undefined, vendor: ven.inp.value.trim() || undefined,
         boughtAt: bought.inp.value || undefined, expiresAt: exp.inp.value || undefined, purity: pv ? num(pv) : undefined, lab: lab.inp.value.trim() || undefined, reportUrl: ru || undefined,
         halfLifeH: p.halfLifeH || ((((window.VN || {}).k || {})[nm] || {}).hl || {}).h });
