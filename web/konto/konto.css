@@ -276,3 +276,8 @@ button.ok:hover{border-color:var(--emerald);color:var(--emerald)}
 .vr{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
 .vr .kv{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:14px}
 .vr .kv span:first-child{white-space:nowrap}.vorrat{align-items:start}
+/* Zufuhr + Workouts (Körperwerte) */
+.irow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.irow .bar{height:6px;width:160px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden}
+.irow .bar i{display:block;height:100%;background:var(--cyan,#22D3EE)}
+.wrow{display:grid;grid-template-columns:90px 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}

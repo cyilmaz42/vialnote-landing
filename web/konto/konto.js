@@ -77,13 +77,20 @@
       case 'bp': return `${m.sys}/${m.dia}${m.pulse ? ` · Puls ${m.pulse}` : ''}`;
       case 'mood': return `${moods[(m.mood || 3) - 1]} ${m.mood}/5${m.text ? ` · ${m.text}` : ''}`;
       case 'symptom': return `${(m.tags || []).join(', ')}${m.level ? ` (${levels[m.level]})` : ''}${m.text ? ` · ${m.text}` : ''}`;
-      case 'measure': return [m.waist ? `Taille ${de(m.waist, 1)} cm` : '', m.fat ? `Körperfett ${de(m.fat, 1)} %` : ''].filter(Boolean).join(', ');
+      case 'measure': return [m.spot ? `${(MEASURES.find((x) => x[0] === m.spot) || [0, m.spot])[1]} ${de(m.cm, 1)} cm` : '', m.waist ? `Taille ${de(m.waist, 1)} cm` : '', m.fat ? `Körperfett ${de(m.fat, 1)} %` : ''].filter(Boolean).join(', ');
+      case 'intake': return [m.water ? `${de(m.water)} ml Wasser` : '', m.protein ? `${de(m.protein)} g Eiweiß` : '', m.kcal ? `${de(m.kcal)} kcal` : ''].filter(Boolean).join(', ');
+      case 'workout': return `${m.text || 'Workout'}: ${(m.ex || []).map((e) => `${e.name} ${(e.sets || []).filter((x) => x.reps || x.kg).map((x) => [x.reps, x.kg ? `${de(x.kg, 1)} kg` : ''].filter(Boolean).join('×')).join(' ')}`).join(', ')}${m.dur ? ` (${m.dur} Min.)` : ''}`;
       case 'photo': return 'Fortschrittsfoto (nur auf dem Handy)';
       default: return m.text || '';
     }
   }
-  const kindName = { dose: 'Injektion', weight: 'Gewicht', bp: 'Blutdruck', mood: 'Befinden', note: 'Tagebuch', symptom: 'Nebenwirkung', measure: 'Körpermaße', photo: 'Foto' };
-  const kindColor = { dose: '#22D3EE', weight: '#10E0A0', bp: '#4C82FF', mood: '#22D3EE', note: '#B08CFF', photo: '#B08CFF', symptom: '#FFB547', measure: '#10E0A0' };
+  const kindName = { dose: 'Injektion', weight: 'Gewicht', bp: 'Blutdruck', mood: 'Befinden', note: 'Tagebuch', symptom: 'Nebenwirkung', measure: 'Körpermaße', photo: 'Foto', intake: 'Zufuhr', workout: 'Workout' };
+  const kindColor = { dose: '#22D3EE', weight: '#10E0A0', bp: '#4C82FF', mood: '#22D3EE', note: '#B08CFF', photo: '#B08CFF', symptom: '#FFB547', measure: '#10E0A0', intake: '#4C82FF', workout: '#FFB547' };
+  // same measuring points as the app (src/logic.ts MEASURES)
+  const MEASURES = [['hals', 'Hals'], ['schultern', 'Schultern'], ['brust', 'Brust'], ['unterbrust', 'Unterbrust'], ['taille', 'Taille'], ['bauch', 'Bauch'], ['huefte', 'Hüfte'], ['gesaess', 'Gesäß'], ['oberarm_l', 'Linker Oberarm'], ['oberarm_r', 'Rechter Oberarm'], ['unterarm_l', 'Linker Unterarm'], ['unterarm_r', 'Rechter Unterarm'], ['handgelenk', 'Handgelenk'], ['oberschenkel_l', 'Linker Oberschenkel'], ['oberschenkel_r', 'Rechter Oberschenkel'], ['wade_l', 'Linke Wade'], ['wade_r', 'Rechte Wade'], ['knoechel', 'Knöchel']];
+  const measureOf = (m, spot) => (m.kind !== 'measure' ? null : m.spot ? (m.spot === spot ? m.cm : null) : spot === 'taille' ? m.waist || null : null);
+  const intakeOn = (day) => { const k = dayKey(day), o = { water: 0, protein: 0, kcal: 0 }; for (const m of state.data.metrics) if (m.kind === 'intake' && dayKey(new Date(m.at)) === k) { o.water += m.water || 0; o.protein += m.protein || 0; o.kcal += m.kcal || 0; } return o; };
+  let spotSel = sessionStorage.getItem('vn_spot') || 'taille';
   const pepName = (id) => (state.data.peptides.find((p) => p.id === id) || {}).name || 'Peptid';
   const inRange = (iso) => Date.parse(iso) >= Date.now() - range * DAY;
   const byAt = (a, b) => a.at.localeCompare(b.at);
@@ -363,7 +370,18 @@
     const pts = (k, f) => metricsOf(k).filter((m) => inRange(m.at) && f(m) != null).map((m) => [Date.parse(m.at), f(m)]);
     const stat = (arr, unit, d1 = 1) => arr.length ? `Ø ${de(arr.reduce((n, p) => n + p[1], 0) / arr.length, d1)} ${unit} · min ${de(Math.min(...arr.map((p) => p[1])), d1)} · max ${de(Math.max(...arr.map((p) => p[1])), d1)}` : null;
     const w = pts('weight', (m) => m.kg), sys = pts('bp', (m) => m.sys), dia = pts('bp', (m) => m.dia), pulse = pts('bp', (m) => m.pulse || null);
-    const mood = pts('mood', (m) => m.mood), waist = pts('measure', (m) => m.waist || null), fat = pts('measure', (m) => m.fat || null);
+    const mood = pts('mood', (m) => m.mood), spotPts = pts('measure', (m) => measureOf(m, spotSel)), fat = pts('measure', (m) => m.fat || null);
+    const spotName = (MEASURES.find((x) => x[0] === spotSel) || MEASURES[4])[1];
+    const cmIn = h('input', { class: 'inp', inputmode: 'decimal', placeholder: 'cm', 'aria-label': `${spotName} in cm`, style: 'width:110px' }), cmErr = h('span', { class: 'err', role: 'alert' });
+    const addCm = async () => { const v = Number(cmIn.value.replace(',', '.')); if (!(v >= 5 && v <= 250)) return (cmErr.textContent = 'Bitte 5 bis 250 cm eingeben.'); await change((d) => ({ ...d, metrics: [{ id: uid(), at: new Date().toISOString(), kind: 'measure', spot: spotSel, cm: v }, ...(d.metrics || [])] })); };
+    const spotPick = h('select', { class: 'inp', 'aria-label': 'Messstelle', style: 'width:auto', onchange: (e) => { spotSel = e.target.value; sessionStorage.setItem('vn_spot', spotSel); render(); } }, MEASURES.map(([k, n]) => h('option', { value: k, selected: k === spotSel ? true : null }, n)));
+    const goals = (state.data.settings || {}).goals || {}, today = intakeOn(new Date());
+    const addIntake = (k, n) => change((d) => ({ ...d, metrics: [{ id: uid(), at: new Date().toISOString(), kind: 'intake', [k]: n }, ...(d.metrics || [])] }));
+    const intakeRow = (k, label, unit, quick) => { const own = h('input', { class: 'inp', inputmode: 'decimal', placeholder: unit, 'aria-label': `${label} in ${unit}`, style: 'width:90px' });
+      return h('div', { class: 'irow' }, h('div', {}, h('b', {}, label), h('div', { class: 'mono' }, `${de(today[k])} ${unit}${goals[k] ? ` von ${de(goals[k])}` : ''}`), goals[k] ? h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, (today[k] / goals[k]) * 100)}%` })) : null),
+        h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' }, quick.map((q) => h('button', { type: 'button', class: 'ghost sm', onclick: () => addIntake(k, q) }, `+${de(q)}`)), own, h('button', { type: 'button', class: 'ghost sm', onclick: () => { const v = Number(own.value.replace(',', '.')); if (v > 0 && v <= 10000) addIntake(k, v); } }, '+'))); };
+    const water14 = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return { label: `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.`, value: intakeOn(d).water }; });
+    const workouts = state.data.metrics.filter((m) => m.kind === 'workout' && !m.open).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
     const sym = {}; state.data.metrics.filter((m) => m.kind === 'symptom' && inRange(m.at)).forEach((m) => (m.tags || []).forEach((x) => (sym[x] = (sym[x] || 0) + 1)));
     const addBtn = (k) => h('button', { class: 'ghost sm', onclick: () => openAdd(k) }, '+ Eintragen');
     return h('div', {},
@@ -375,8 +393,12 @@
         card('c6', 'Puls', stat(pulse, '', 0), lineChart([{ name: 'Puls', color: '#B08CFF', points: pulse }], { fmt: (v) => String(Math.round(v)), empty: 'Noch kein Puls im Zeitraum (wird beim Blutdruck mit eingetragen).' })),
         card('c6', 'Befinden', stat(mood, '/5'), lineChart([{ name: 'Befinden', color: '#22D3EE', points: mood }], { min: 1, max: 5, fmt: (v) => de(v, 1) }), addBtn('mood')),
         card('c6', 'Nebenwirkungen', `${range} Tage`, bars(Object.entries(sym).sort((a, b) => b[1] - a[1]).map(([t, n]) => ({ label: t, value: n, color: 'var(--warn)', text: `${n}×` })), { empty: 'Keine Nebenwirkungen im Zeitraum.' }), addBtn('symptom')),
-        card('c6', 'Taille', stat(waist, 'cm'), lineChart([{ name: 'Taille', color: '#10E0A0', points: waist }], { unit: 'cm', h: 180 }), addBtn('measure')),
-        card('c6', 'Körperfett', stat(fat, '%'), lineChart([{ name: 'Körperfett', color: '#FFB547', points: fat }], { unit: '%', h: 180 }), addBtn('measure'))));
+        card('c6', 'Körpermaße', stat(spotPts, 'cm'), h('div', { class: 'row', style: 'gap:8px;margin-bottom:10px;flex-wrap:wrap' }, spotPick, cmIn, h('button', { type: 'button', class: 'ghost sm', onclick: addCm }, '+ Messung'), cmErr),
+          lineChart([{ name: spotName, color: '#10E0A0', points: spotPts }], { unit: 'cm', h: 180 })),
+        card('c6', 'Körperfett', stat(fat, '%'), lineChart([{ name: 'Körperfett', color: '#FFB547', points: fat }], { unit: '%', h: 180 }), addBtn('measure')),
+        card('c6', 'Zufuhr heute', 'Ziele legst du in der App fest', intakeRow('water', 'Wasser', 'ml', [250, 500]), intakeRow('protein', 'Eiweiß', 'g', [10, 20, 30]), intakeRow('kcal', 'Kalorien', 'kcal', []),
+          h('div', { class: 'muted small', style: 'margin:12px 0 6px' }, 'Wasser, letzte 7 Tage'), bars(water14.map((x) => ({ label: x.label, value: x.value, color: '#4C82FF', text: x.value ? `${de(x.value)} ml` : '–' })), { empty: 'Noch nichts eingetragen.' })),
+        card('c6', 'Workouts', 'eintragen in der App', workouts.length ? h('div', {}, workouts.map((m) => h('div', { class: 'wrow' }, h('span', { class: 'mono small muted' }, new Date(m.at).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })), h('div', {}, h('b', {}, m.text || 'Workout'), h('div', { class: 'muted small' }, metricText(m).replace(/^[^:]*: ?/, '') || '–'))))) : empty('Noch keine Workouts. Starte eins in der App unter „Ich“ → „Workout“.'))));
   }
 
   // --- Vials & Plan ---------------------------------------------------------
@@ -488,7 +510,7 @@
       const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })), download: `vialnote-verlauf-${dayKey(new Date())}.csv` });
       document.body.append(a); a.click(); a.remove();
     };
-    const kinds = ['all', 'dose', 'weight', 'bp', 'mood', 'note', 'symptom', 'measure'];
+    const kinds = ['all', 'dose', 'weight', 'bp', 'mood', 'note', 'symptom', 'measure', 'intake', 'workout'];
     const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Art filtern' }, kinds.map((k) => h('button', { type: 'button', class: 'chip', 'aria-pressed': logKind === k ? 'true' : 'false', onclick: (ev) => {
       logKind = k; chips.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', 'false')); ev.currentTarget.setAttribute('aria-pressed', 'true'); draw();
     } }, k === 'all' ? 'Alle' : kindName[k])));
@@ -1068,7 +1090,7 @@
     mood: [],
     note: [],
     symptom: [],
-    measure: [['waist', 'Taille (cm)', '88'], ['fat', 'Körperfett % (optional)', '18']],
+    measure: [['waist', 'Taille (cm)', '88'], ['fat', 'Körperfett % (optional)', '18']], // Taille is stored as spot 'taille' like in the app
   };
   const symptomTags = ['Übelkeit', 'Kopfschmerzen', 'Müdigkeit', 'Rötung an der Stelle', 'Schlaf schlecht', 'Weniger Hunger', 'Wassereinlagerung', 'Sonstiges'];
 
@@ -1104,7 +1126,7 @@
       else if (kind === 'bp') { if (!ok(num(v('sys')), 50, 260) || !ok(num(v('dia')), 30, 180)) return (err.textContent = 'Bitte oberen und unteren Wert eingeben.'); m = { sys: num(v('sys')), dia: num(v('dia')), pulse: ok(num(v('pulse')), 20, 250) ? num(v('pulse')) : undefined }; }
       else if (kind === 'mood') { if (!mood) return (err.textContent = 'Bitte ein Befinden wählen.'); m = { mood, text: v('text') || undefined }; }
       else if (kind === 'symptom') { if (!tags.size) return (err.textContent = 'Bitte mindestens ein Symptom wählen.'); m = { tags: [...tags], level: level || undefined, text: v('text') || undefined }; }
-      else if (kind === 'measure') { const w = num(v('waist')), f = num(v('fat')); if (!ok(w, 30, 250) && !ok(f, 2, 70)) return (err.textContent = 'Bitte Taille in cm oder Körperfett in % eingeben.'); m = { waist: ok(w, 30, 250) ? w : undefined, fat: ok(f, 2, 70) ? f : undefined }; }
+      else if (kind === 'measure') { const w = num(v('waist')), f = num(v('fat')); if (!ok(w, 30, 250) && !ok(f, 2, 70)) return (err.textContent = 'Bitte Taille in cm oder Körperfett in % eingeben.'); m = ok(w, 30, 250) ? { spot: 'taille', cm: w, fat: ok(f, 2, 70) ? f : undefined } : { fat: f }; }
       else { if (!v('text')) return (err.textContent = 'Bitte etwas schreiben.'); m = { text: v('text') }; }
       const entry = JSON.parse(JSON.stringify(Object.assign({ id: uid(), at: new Date().toISOString(), kind }, m))); // drops undefined
       try { await change((d) => ({ ...d, metrics: [entry, ...(d.metrics || [])] })); } catch (e) { err.textContent = e.message; }
