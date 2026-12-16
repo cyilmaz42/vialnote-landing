@@ -1,0 +1,200 @@
+<?php
+declare(strict_types=1);
+// Backend für die Vialnote-App: Konten, Sync, KI-Coach. Wird von web/api/app/*.php geladen.
+require __DIR__ . '/lib.php';
+
+// Die App schickt ein Bearer-Token, keine Cookies: offenes CORS ist daher unkritisch (nötig für die Web-Vorschau).
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Headers: Authorization, Content-Type');
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') { http_response_code(204); exit; }
+
+const AI_LIMITS = ['pro' => 300, 'lifetime' => 30, 'free' => 5]; // Nachrichten pro Monat; per config 'ai_limits' änderbar
+const MAX_BLOB = 3_000_000; // Bytes je Nutzer-Datensatz
+
+function app_db(): PDO
+{
+    static $done = false;
+    $db = db();
+    if ($done) return $db;
+    $db->exec('PRAGMA foreign_keys = ON');
+    $db->exec("CREATE TABLE IF NOT EXISTS app_users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        email TEXT NOT NULL UNIQUE,
+        pw_hash TEXT NOT NULL,
+        verified INTEGER NOT NULL DEFAULT 0,
+        verify_token TEXT,
+        reset_hash TEXT, reset_until TEXT,
+        ai_consent_at TEXT,
+        plan TEXT NOT NULL DEFAULT 'free', plan_checked_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')))");
+    $db->exec("CREATE TABLE IF NOT EXISTS app_sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        last_used TEXT NOT NULL DEFAULT (datetime('now')))");
+    $db->exec("CREATE TABLE IF NOT EXISTS app_data (
+        user_id INTEGER PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+        blob TEXT NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL)");
+    $db->exec("CREATE TABLE IF NOT EXISTS app_memory (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')))");
+    $db->exec("CREATE TABLE IF NOT EXISTS app_ai_usage (
+        user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        month TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, month))");
+    $db->exec("CREATE TABLE IF NOT EXISTS app_attempts (ip_hash TEXT NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_attempts ON app_attempts(ip_hash, kind, created_at)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_mem_user ON app_memory(user_id)');
+    $done = true;
+    return $db;
+}
+
+/** Zählt Versuche je IP (gesalzener Tages-Hash) und Art; ab $max pro Stunde: 429. */
+function limit_attempts(string $kind, int $max): void
+{
+    $db = app_db();
+    $db->exec("DELETE FROM app_attempts WHERE created_at < datetime('now','-1 day')");
+    $st = $db->prepare("SELECT COUNT(*) FROM app_attempts WHERE ip_hash=? AND kind=? AND created_at > datetime('now','-1 hour')");
+    $st->execute([ip_hash(), $kind]);
+    if ((int) $st->fetchColumn() >= $max) respond(['ok' => false, 'error' => 'Zu viele Versuche. Bitte in einer Stunde erneut probieren.'], 429);
+    $db->prepare('INSERT INTO app_attempts (ip_hash, kind) VALUES (?, ?)')->execute([ip_hash(), $kind]);
+}
+
+function new_session(int $userId): string
+{
+    $token = new_token() . new_token();
+    app_db()->prepare('INSERT INTO app_sessions (token_hash, user_id) VALUES (?, ?)')->execute([hash('sha256', $token), $userId]);
+    return $token;
+}
+
+function bearer(): string
+{
+    $h = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
+    return preg_match('/^Bearer\s+(\S+)$/', $h, $m) ? $m[1] : '';
+}
+
+/** Angemeldeter Nutzer oder 401. */
+function auth_user(): array
+{
+    $t = bearer();
+    if ($t === '') respond(['ok' => false, 'error' => 'login'], 401);
+    $db = app_db();
+    $st = $db->prepare('SELECT u.* FROM app_sessions s JOIN app_users u ON u.id = s.user_id WHERE s.token_hash = ?');
+    $st->execute([hash('sha256', $t)]);
+    $u = $st->fetch();
+    if (!$u) respond(['ok' => false, 'error' => 'login'], 401);
+    $db->prepare("UPDATE app_sessions SET last_used = datetime('now') WHERE token_hash = ?")->execute([hash('sha256', $t)]);
+    return $u;
+}
+
+function read_json(): array
+{
+    $body = json_decode((string) file_get_contents('php://input'), true);
+    if (!is_array($body)) respond(['ok' => false, 'error' => 'bad_request'], 400);
+    return $body;
+}
+
+function clean_email(string $e): string
+{
+    $e = mb_strtolower(trim($e));
+    if (!filter_var($e, FILTER_VALIDATE_EMAIL) || strlen($e) > 200) respond(['ok' => false, 'error' => 'Bitte eine gültige E-Mail-Adresse eingeben.'], 400);
+    return $e;
+}
+
+function check_password(string $p): void
+{
+    if (mb_strlen($p) < 8) respond(['ok' => false, 'error' => 'Das Passwort braucht mindestens 8 Zeichen.'], 400);
+    if (strlen($p) > 200) respond(['ok' => false, 'error' => 'Das Passwort ist zu lang.'], 400);
+}
+
+/**
+ * Tarif aus RevenueCat: 'pro' (Abo), 'lifetime' (Einmalkauf) oder 'free'. 10 Minuten zwischengespeichert.
+ * Ohne RevenueCat-Schlüssel gilt 'beta_plan' aus der Config (z. B. 'pro' für Tester), sonst 'free'.
+ */
+function user_plan(array $u): string
+{
+    $secret = (string) cfg('revenuecat_secret');
+    if ($secret === '') return in_array(cfg('beta_plan'), ['pro', 'lifetime'], true) ? cfg('beta_plan') : 'free';
+    if ($u['plan_checked_at'] && strtotime($u['plan_checked_at'] . ' UTC') > time() - 600) return $u['plan'];
+    $ch = curl_init('https://api.revenuecat.com/v1/subscribers/' . rawurlencode('u' . $u['id']));
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_HTTPHEADER => ["Authorization: Bearer $secret"]]);
+    $raw = curl_exec($ch);
+    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($raw === false || $status !== 200) return $u['plan']; // RevenueCat kurz weg: letzten bekannten Stand nehmen
+    $plan = 'free';
+    foreach (json_decode((string) $raw, true)['subscriber']['entitlements'] ?? [] as $name => $e) {
+        $active = empty($e['expires_date']) || strtotime($e['expires_date']) > time();
+        if (!$active) continue;
+        if ($name === 'pro') { $plan = 'pro'; break; }
+        if ($name === 'lifetime') $plan = 'lifetime';
+    }
+    app_db()->prepare("UPDATE app_users SET plan=?, plan_checked_at=datetime('now') WHERE id=?")->execute([$plan, $u['id']]);
+    return $plan;
+}
+
+function ai_limit(string $plan): int
+{
+    $l = cfg('ai_limits') ?: AI_LIMITS;
+    return (int) ($l[$plan] ?? 0);
+}
+
+function ai_used(int $userId): int
+{
+    $st = app_db()->prepare('SELECT count FROM app_ai_usage WHERE user_id=? AND month=?');
+    $st->execute([$userId, gmdate('Y-m')]);
+    return (int) $st->fetchColumn();
+}
+
+/** API-Schlüssel: config.php, sonst der im Admin-Dashboard hinterlegte. */
+function anthropic_key(): string
+{
+    $k = (string) cfg('anthropic_api_key');
+    if ($k !== '') return $k;
+    $db = app_db();
+    $db->exec('CREATE TABLE IF NOT EXISTS a_settings (k TEXT PRIMARY KEY, v TEXT)');
+    $st = $db->prepare('SELECT v FROM a_settings WHERE k=?');
+    $st->execute(['anthropic_api_key']);
+    return (string) $st->fetchColumn();
+}
+
+/** Ein Aufruf der Claude Messages API (raw HTTP, kein Composer auf dem Webspace). */
+function claude(string $system, array $messages, int $maxTokens = 1500): array
+{
+    $key = anthropic_key();
+    if ($key === '') return ['ok' => false, 'error' => 'Der KI-Coach ist noch nicht eingerichtet.'];
+    $ch = curl_init('https://api.anthropic.com/v1/messages');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 90,
+        CURLOPT_HTTPHEADER => ['content-type: application/json', 'x-api-key: ' . $key, 'anthropic-version: 2026-10-21', 'anthropic-beta: server-side-fallback-2026-07-01'],
+        CURLOPT_POSTFIELDS => json_encode([
+            'model' => cfg('coach_model') ?: 'claude-sonnet-5-5',
+            'max_tokens' => $maxTokens,
+            'fallbacks' => 'default',
+            'system' => $system,
+            'messages' => $messages,
+        ], JSON_UNESCAPED_UNICODE),
+    ]);
+    $raw = curl_exec($ch);
+    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($raw === false) return ['ok' => false, 'error' => 'Der Coach ist gerade nicht erreichbar. Bitte gleich nochmal versuchen.'];
+    $res = json_decode((string) $raw, true);
+    if ($status !== 200) return ['ok' => false, 'error' => 'Der Coach hatte einen Fehler. Bitte gleich nochmal versuchen.', 'detail' => $res['error']['message'] ?? "HTTP $status"];
+    if (($res['stop_reason'] ?? '') === 'refusal') return ['ok' => true, 'text' => 'Dazu kann ich leider nichts sagen. Frag mich gern etwas zu deinem Verlauf oder deinen Werten.'];
+    $text = '';
+    foreach ($res['content'] ?? [] as $b) if (($b['type'] ?? '') === 'text') $text .= $b['text'];
+    return $text === '' ? ['ok' => false, 'error' => 'Leere Antwort.'] : ['ok' => true, 'text' => trim($text)];
+}
+
+function memory_of(int $userId): array
+{
+    $st = app_db()->prepare('SELECT id, text, created_at FROM app_memory WHERE user_id=? ORDER BY id');
+    $st->execute([$userId]);
+    return $st->fetchAll();
+}

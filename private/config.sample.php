@@ -7,6 +7,11 @@ return [
     'admin_token' => 'HIER-LANGES-ZUFALLSPASSWORT',   // für /api/admin/export.php
     'admin_password_hash' => '',  // Login /admin/; leer = admin_token gilt als Passwort (siehe README)
     'anthropic_api_key' => '',     // KI-Assistent im Dashboard (console.anthropic.com → API Keys); leer = KI aus
+    // App-Backend (web/api/app): Konten, Sync, KI-Coach
+    'revenuecat_secret' => '',     // RevenueCat → Project → API Keys → Secret key (sk_…); leer = Tarif aus beta_plan
+    'beta_plan'   => 'free',       // ohne RevenueCat: 'pro' schaltet den Coach für alle Konten frei (nur für Tests!)
+    'coach_model' => 'claude-sonnet-5-5',
+    // 'ai_limits' => ['pro' => 300, 'lifetime' => 30, 'free' => 5],  // Coach-Nachrichten pro Monat
     'ip_salt'     => 'HIER-ZUFALLSWERT',
     'db_path'     => __DIR__ . '/data/vialnote.sqlite',
     'mail_log'    => false,  // true: Mails nur in private/data/mail.log schreiben (zum Testen)
