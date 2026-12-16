@@ -630,17 +630,8 @@
     return { el: svg, set: (u) => requestAnimationFrame(() => requestAnimationFrame(() => set(u))) };
   }
 
-  /** Small picture of an insulin syringe; the barrel length follows its size (0,3 / 0,5 / 1 ml). */
-  function syringeIcon(n, width = 130) {
-    const W = 150, H = 26, x0 = 22, len = n === 100 ? 96 : n === 50 ? 68 : 46;
-    const svg = s('svg', { width, height: (width / W) * H, viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
-    svg.append(s('rect', { x: 1, y: 12.3, width: 14, height: 1.4, fill: '#C9CEDF' }), s('rect', { x: 13, y: 8.5, width: 9, height: 9, rx: 1.5, fill: '#FF9F43' }),
-      s('rect', { x: x0 + 4, y: 12, width: len + 10, height: 2, fill: 'rgba(201,206,223,.7)' }), s('rect', { x: x0 + 1.5, y: 6.5, width: 3, height: 13, fill: '#3A4166' }),
-      s('rect', { x: x0, y: 5, width: len, height: 16, rx: 3, fill: 'rgba(255,255,255,.06)', stroke: 'rgba(255,255,255,.6)', 'stroke-width': 1 }));
-    for (let i = 0; i <= n / 5; i++) svg.append(s('rect', { x: x0 + (i / (n / 5)) * len - 0.3, y: 5, width: 0.6, height: i % 2 ? 3 : 5, fill: 'rgba(255,255,255,.6)' }));
-    svg.append(s('rect', { x: x0 + len, y: 2, width: 3, height: 22, rx: 1, fill: 'rgba(255,255,255,.65)' }), s('rect', { x: x0 + len + 14, y: 6, width: 3, height: 14, rx: 1, fill: '#C9CEDF' }));
-    return svg;
-  }
+  /** Still picture of the user's syringe: the same drawing as in the dose dialog, empty. */
+  const syringeIcon = (n) => { const el = syringe(n).el; el.classList.add('syr-ico'); return el; };
   const syrMl = { 30: '0,3 ml', 50: '0,5 ml', 100: '1 ml' };
   /** Dropdown for the user's own syringe, each option drawn as a syringe (like the app). */
   function syringePicker(value, onChange) {
