@@ -600,6 +600,7 @@
   function syringe(max) {
     const W = 470, H = 78, x0 = 64, len = 330, y = 18, bh = 34, id = 'syr' + ++syrN;
     const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'syr', 'aria-hidden': 'true' });
+    svg.style.maxWidth = `${{ 30: 300, 50: 400 }[max] || 520}px`; // smaller syringes drawn shorter
     const defs = s('defs'), cp = s('clipPath', { id: id + 'c' }), lg = s('linearGradient', { id: id + 'l', x1: 0, y1: 0, x2: 0, y2: 1 });
     cp.append(s('rect', { x: x0, y, width: len, height: bh, rx: 5 }));
     lg.append(s('stop', { offset: 0, 'stop-color': '#9DE8FF' }), s('stop', { offset: 1, 'stop-color': '#22D3EE' }));
