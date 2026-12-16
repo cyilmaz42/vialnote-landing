@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Mein Konto · Vialnote</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<style>
+body{background:radial-gradient(900px 600px at 10% -10%,rgba(76,130,255,.22),transparent 60%),radial-gradient(800px 600px at 100% 30%,rgba(16,224,160,.12),transparent 60%),#05060F;min-height:100vh}
+.k-wrap{max-width:1080px;margin:0 auto;padding:28px 20px 80px}
+.k-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.k-logo{display:inline-flex;gap:10px;align-items:center;color:#F2F3FA;text-decoration:none;font-family:'Unbounded',sans-serif;font-weight:600;font-size:18px}
+.k-muted{color:#A3A8C3}
+.k-card{border-radius:24px;padding:20px;margin-top:16px}
+.k-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:18px}
+.k-tile{border-radius:20px;padding:16px}
+.k-tile b{display:block;font-family:'JetBrains Mono',monospace;font-size:24px;margin-top:6px;font-weight:500}
+.k-tile small{color:#A3A8C3;font-size:12px}
+.k-cols{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}
+@media(max-width:820px){.k-cols{grid-template-columns:1fr}}
+.k-h{font-family:'Unbounded',sans-serif;font-weight:600;font-size:16px;margin:0 0 12px}
+.k-row{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid rgba(255,255,255,.08);align-items:center}
+.k-row:first-of-type{border-top:0}
+.k-dot{width:10px;height:10px;border-radius:5px;flex:none}
+.k-mono{font-family:'JetBrains Mono',monospace;font-size:13px;color:#A3A8C3}
+.k-del{background:none;border:1px solid rgba(255,138,138,.4);color:#FF8A8A;border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;cursor:pointer}
+.k-ghost{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:#F2F3FA;border-radius:999px;padding:10px 18px;font:inherit;font-size:14px;cursor:pointer}
+.k-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.k-chip{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:#F2F3FA;border-radius:999px;padding:8px 14px;font:inherit;font-size:13px;cursor:pointer}
+.k-chip[aria-pressed=true]{background:#22D3EE;color:#05060F;border-color:#22D3EE}
+.k-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:12px}
+.k-fields label{font-size:12px;color:#A3A8C3;display:block}
+.k-fields .field{margin-top:6px;height:46px}
+textarea.field{height:80px;border-radius:18px;padding:12px 18px;resize:vertical}
+.k-err{color:#FF8A8A;font-weight:600;min-height:20px;margin-top:8px}
+.k-fade{animation:kf .45s cubic-bezier(.2,.8,.2,1) both}
+@keyframes kf{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.k-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:8px}
+.k-bar i{display:block;height:100%;background:linear-gradient(90deg,#4C82FF,#22D3EE);transition:width .9s cubic-bezier(.2,.8,.2,1)}
+</style>
+</head>
+<body>
+<div class="k-wrap">
+  <div class="k-top">
+    <a href="/" class="k-logo"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4C82FF"/><stop offset="0.6" stop-color="#22D3EE"/><stop offset="1" stop-color="#10E0A0"/></linearGradient></defs><rect x="20" y="6" width="24" height="52" rx="12" fill="none" stroke="url(#lg)" stroke-width="4"/><circle cx="32" cy="40" r="7" fill="url(#lg)"/></svg>vialnote</a>
+    <div id="who" class="k-muted" style="display:flex;gap:12px;align-items:center"></div>
+  </div>
+  <main id="app" aria-live="polite"></main>
+  <p class="k-muted" style="font-size:12px;margin-top:40px">Vialnote ist ein Tagebuch, kein Medizinprodukt. Es gibt keine Dosierempfehlungen. <a href="/datenschutz.html" style="color:inherit">Datenschutz</a> · <a href="/nutzungsbedingungen.html" style="color:inherit">Nutzungsbedingungen</a> · <a href="/impressum.html" style="color:inherit">Impressum</a></p>
+</div>
+<script src="/konto/konto.js" defer></script>
+</body>
+</html>
