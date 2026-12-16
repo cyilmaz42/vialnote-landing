@@ -53,6 +53,10 @@
   const dailyUse = (p, sch) => sch.filter((x) => x.peptideId === p.id).reduce((n, x) => n + (x.units * mgPerUnit(p) * perWeek(x)) / 7, 0);
   const totalLeft = (p) => p.currentLeft + (p.stock || []).reduce((n, g) => n + g.mg * g.count, 0);
   const stockCount = (p) => (p.stock || []).reduce((n, g) => n + g.count, 0);
+  const fmtDe = (k) => (k ? k.split('-').reverse().join('.') : '');
+  /** Days until the batch expires (negative = expired), null without a date. */
+  const expiryDays = (p) => { if (!p.expiresAt) return null; const [y, m, dd] = p.expiresAt.split('-').map(Number), n = new Date(); return Math.round((new Date(y, m - 1, dd) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5); };
+  const expiryNote = (p) => { const x = expiryDays(p); if (x === null) return null; if (x < 0) return { text: `Abgelaufen seit ${fmtDe(p.expiresAt)}`, warn: true }; if (x <= 30) return { text: x === 0 ? 'Läuft heute ab' : `Läuft in ${x} ${x === 1 ? 'Tag' : 'Tagen'} ab (${fmtDe(p.expiresAt)})`, warn: true }; return { text: `Haltbar bis ${fmtDe(p.expiresAt)}`, warn: false }; };
   const daysLeft = (p, sch) => { const u = dailyUse(p, sch); return u > 0 ? Math.floor(totalLeft(p) / u) : null; };
   const monthCost = (p, sch) => { const u = dailyUse(p, sch); return p.price && p.mgPerVial > 0 && u > 0 ? (p.price / p.mgPerVial) * u * 30 : null; };
   function plannedOn(sc, day) {
@@ -390,7 +394,7 @@
         h('td', { class: 'mono', style: days !== null && days <= p.reorderDays ? 'color:var(--warn)' : '' }, days === null ? '–' : tage(days)),
         h('td', {}, plans.length ? plans.map((x) => h('div', { class: 'small' }, h('span', { class: 'mono' }, x.time), ` · ${planText(x)} · `, h('span', { class: 'mono' }, p.pen ? doseText(p, x.units) : `${de(x.units)} U = ${mgx(x.units * mgPerUnit(p))}`))) : h('span', { class: 'muted' }, 'kein Plan')),
         h('td', { class: 'mono' }, cost !== null ? `${Math.round(cost)} €` : '–'),
-        h('td', { class: 'small muted' }, [p.lot ? `Charge ${p.lot}` : '', p.vendor || ''].filter(Boolean).join(' · ') || '–'),
+        h('td', { class: 'small muted' }, [p.lot ? `Charge ${p.lot}` : '', p.vendor || ''].filter(Boolean).join(' · ') || '–', (() => { const e = expiryNote(p); return e ? h('div', { style: e.warn ? 'color:var(--warn);font-weight:600' : '' }, e.text) : null; })()),
         h('td', { class: 'nowrap' }, h('button', { class: 'ghost sm0', onclick: () => openDose({ peptideId: p.id }) }, '+ Injektion'), ' ', h('button', { class: 'ghost sm0', onclick: () => openVial(p) }, 'Bearbeiten')));
     });
     // week grid: which peptide on which weekday
@@ -405,6 +409,7 @@
         kpi('Im Lager', d.peptides.reduce((n, p) => n + stockCount(p), 0), (n) => String(Math.round(n)), 'ungeöffnete Vials/Pens', null, 1),
         kpi('Einträge pro Woche', d.schedules.reduce((n, x) => n + perWeek(x), 0), (n) => de(n, 1), 'laut Plan', null, 2),
         kpi('Kosten pro Monat', total || null, (n) => `${Math.round(n)} €`, total ? 'aus Preis je Vial' : 'Preis in der App eintragen', null, 3),
+        vorratCard(d),
         card('c12', 'Alle Vials', null, h('div', { class: 'tw' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Peptid', 'Inhalt', 'Offenes Vial', 'Lager', 'Reicht noch', 'Plan', 'Monat', 'Charge / Händler', ''].map((t) => h('th', {}, t)))), h('tbody', {}, rows)))),
         card('c12', 'Diese Woche', null, h('div', { class: 'week' }, week.map((day) => h('div', { class: 'wd' + (dayKey(day) === todayKey ? ' now' : '') },
           h('div', { class: 'muted small' }, day.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })),
@@ -524,6 +529,44 @@
     while (cur > p.mgPerVial && p.mgPerVial > 0) { stock = addVials(stock, p.mgPerVial, 1); cur -= p.mgPerVial; }
     return { ...p, currentLeft: r3(cur), stock };
   }
+  /** Everything on hand per peptide: open vial (mixed when), unmixed vials, batch, expiry. */
+  function vorratCard(d) {
+    const add = h('button', { class: 'grad sm', onclick: () => openStock() }, '+ Vorrat eintragen');
+    return card('c12', 'Vorrat', add, h('div', { class: 'vorrat' }, d.peptides.map((p) => {
+      const e = expiryNote(p), batch = [p.lot && `Charge ${p.lot}`, p.vendor, p.purity && `${de(p.purity)} %${p.lab ? ` (${p.lab})` : ''}`, !p.purity && p.lab].filter(Boolean).join(' · ');
+      return h('div', { class: 'vr' },
+        h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${hsl(p.hue || 200)}` }), h('b', {}, p.name), h('span', { class: 'muted small', style: 'margin-left:auto' }, `${stockCount(p)} ungemischt`)),
+        h('div', { class: 'kv' }, h('span', { class: 'muted' }, p.pen ? 'Offener Pen' : 'Offenes Vial'), h('span', { class: 'mono' }, `noch ${de(p.currentLeft)} von ${de(p.mgPerVial)} mg`)),
+        !p.pen && p.mixedAt ? h('div', { class: 'muted small' }, `Gemischt am ${fmtDe(p.mixedAt)}`) : null,
+        h('div', { class: 'kv' }, h('span', { class: 'muted' }, p.pen ? 'Pens im Lager' : 'Ungemischt'), h('span', { class: 'mono' }, (p.stock || []).length ? p.stock.map((g) => `${g.count} × ${de(g.mg)} mg`).join(', ') : 'keine')),
+        p.addedAt || p.boughtAt ? h('div', { class: 'muted small' }, [p.addedAt && `Eingetragen am ${fmtDe(p.addedAt)}`, p.boughtAt && `gekauft am ${fmtDe(p.boughtAt)}`].filter(Boolean).join(' · ')) : null,
+        batch ? h('div', { class: 'muted small' }, batch) : null,
+        e ? h('div', { class: 'small', style: e.warn ? 'color:var(--warn);font-weight:600' : 'color:var(--muted)' }, e.text) : null,
+        p.reportUrl && /^https?:\/\//.test(p.reportUrl) ? h('a', { class: 'small', href: p.reportUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Prüfbericht öffnen ↗') : null,
+        h('div', { class: 'row', style: 'gap:8px;margin-top:8px' }, h('button', { class: 'ghost sm0', onclick: () => openStock(p) }, p.pen ? '+ Pens' : '+ Vials'), h('button', { class: 'ghost sm0', onclick: () => openVial(p) }, 'Charge & Prüfbericht')));
+    })));
+  }
+  /** Add unopened vials to a peptide's stock; a new peptide goes to "Neues Vial". */
+  function openStock(pre) {
+    const d = state.data;
+    let p = pre || d.peptides[0];
+    const sel = h('select', { class: 'inp', 'aria-label': 'Peptid' }, d.peptides.map((x) => h('option', { value: x.id, selected: x.id === p.id ? true : null }, x.name)));
+    const mg = field('mg pro Stück', { value: val(p.mgPerVial), inputmode: 'decimal' }), n = field('Anzahl', { value: 1, inputmode: 'numeric' });
+    sel.onchange = () => { p = d.peptides.find((x) => x.id === sel.value); mg.inp.value = val(p.mgPerVial); };
+    modal('Vorrat eintragen', h('div', {},
+      pre ? h('p', { style: 'margin:0 0 12px' }, h('b', {}, p.name)) : h('label', { class: 'fld' }, h('span', { class: 'lbl' }, 'Peptid'), sel),
+      h('div', { class: 'fields' }, mg.el, n.el),
+      pre ? null : h('button', { type: 'button', class: 'ghost sm', onclick: () => openVial() }, '+ Anderes Peptid neu anlegen'),
+      h('p', { class: 'muted small' }, 'Charge, Ablaufdatum und Prüfbericht trägst du unter „Charge & Prüfbericht“ ein.')),
+    async () => {
+      const m = num(mg.inp.value), c = Math.round(num(n.inp.value));
+      if (!(m > 0)) return 'Bitte die mg pro Stück eintragen.';
+      if (!(c >= 1 && c <= 500)) return 'Bitte eine Anzahl von 1 bis 500 eintragen.';
+      await addStock(p.id, m, c);
+      toast(`${c} × ${de(m)} mg ${p.name} im Vorrat`);
+    }, { save: 'Hinzufügen' });
+  }
+
   function waterAfter(w, before, after) { if (!w || before.pen) return w; const opened = stockCount(before) - stockCount(after); return opened ? { ...w, ml: Math.max(0, r3(w.ml - opened * before.waterMl)) } : w; }
   const forget = (d, ids) => [...(d.deleted || []), ...ids].slice(-2000);
   const clean = (o) => JSON.parse(JSON.stringify(o)); // drops undefined fields
@@ -533,7 +576,9 @@
     return change((d) => {
       const before = d.peptides.find((p) => p.id === pid);
       if (!before) throw new Error('Vial nicht gefunden.');
-      const mg = r3(units * mgPerUnit(before)), after = consume(before, mg);
+      const mg = r3(units * mgPerUnit(before));
+      let after = consume(before, mg);
+      if (stockCount(after) < stockCount(before)) after = { ...after, mixedAt: dayKey(new Date(at)) }; // a stock vial was opened
       const log = clean({ id, peptideId: pid, scheduleId, units: r3(units), mg, site: site || undefined, at });
       return { ...d, peptides: d.peptides.map((p) => (p.id === pid ? after : p)), logs: [...d.logs, log], water: waterAfter(d.water, before, after) };
     });
@@ -549,7 +594,8 @@
   }
   function savePeptide(p, schedules) {
     return change((d) => {
-      const isNew = !d.peptides.some((x) => x.id === p.id);
+      const isNew = !d.peptides.some((x) => x.id === p.id), today = dayKey(new Date());
+      if (isNew) p = clean({ ...p, addedAt: p.addedAt || today, mixedAt: p.mixedAt || (p.pen ? undefined : today) });
       return {
         ...d,
         // a new vial was just mixed: its water comes out of the water stock
@@ -559,6 +605,9 @@
         deleted: forget(d, d.schedules.filter((x) => x.peptideId === p.id && !schedules.some((y) => y.id === x.id)).map((x) => x.id)),
       };
     });
+  }
+  function addStock(id, mg, count) {
+    return change((d) => ({ ...d, peptides: d.peptides.map((p) => (p.id !== id ? p : { ...p, stock: (p.stock || []).some((g) => g.mg === mg) ? p.stock.map((g) => (g.mg === mg ? { ...g, count: g.count + count } : g)) : [{ mg, count }, ...(p.stock || [])] })) }));
   }
   function deletePeptide(id) {
     return change((d) => {
@@ -717,7 +766,10 @@
     const left = field('', { value: isNew ? '' : val(p.currentLeft), inputmode: 'decimal', placeholder: 'leer = voll' });
     const re = field('Warnen ab … Tagen Vorrat', { value: p.reorderDays, inputmode: 'numeric' });
     const price = field('Preis pro Stück (€, optional)', { value: val(p.price || ''), inputmode: 'decimal' });
-    const lot = field('Charge (optional)', { value: p.lot || '' }), ven = field('Händler (optional)', { value: p.vendor || '' });
+    const lot = field('Charge / Lot', { value: p.lot || '' }), ven = field('Händler', { value: p.vendor || '' });
+    const bought = field('Gekauft am', { type: 'date', value: p.boughtAt || '' }), exp = field('Läuft ab am', { type: 'date', value: p.expiresAt || '' });
+    const pur = field('Reinheit (%)', { value: val(p.purity || ''), inputmode: 'decimal', placeholder: 'z. B. 99,1' }), lab = field('Prüflabor', { value: p.lab || '', placeholder: 'z. B. Janoshik' });
+    const rep = field('Link zum Prüfbericht', { value: p.reportUrl || '', type: 'url', placeholder: 'https://… (optional)' });
     const hl = h('div', { class: 'muted small hlnote' });
     const conv = h('div', { class: 'mono conv' });
     const syrChips = h('div', { style: 'margin-bottom:6px' });
@@ -771,7 +823,8 @@
       kindChips, name.el, hl, h('div', { class: 'fields', style: 'margin-top:12px' }, mg.el, ml.el, left.el), syrChips, conv,
       h('div', { class: 'sec' }, 'Lager'), stockBox,
       h('div', { class: 'sec' }, 'Plan (deine eigenen Angaben, optional)'), planBox,
-      h('div', { class: 'sec' }, 'Kauf & Charge'), h('div', { class: 'fields' }, re.el, price.el, lot.el, ven.el),
+      h('div', { class: 'sec' }, 'Kauf, Charge & Prüfbericht'), h('div', { class: 'fields' }, re.el, price.el, lot.el, ven.el), h('div', { class: 'fields' }, bought.el, exp.el, pur.el, lab.el), rep.el,
+      p.labPhoto ? h('p', { class: 'muted small' }, 'Das Foto vom Prüfbericht liegt nur auf deinem Handy.') : null,
       mix ? h('p', { class: 'muted small' }, 'Die Bestandteile einer Mischung änderst du in der App.') : null),
     async () => {
       const nm = name.inp.value.trim(), m = mix ? p.mgPerVial : num(mg.inp.value), w = num(ml.inp.value);
@@ -782,9 +835,12 @@
       if (!(lv >= 0) || lv > m) return `Im offenen Vial können 0 bis ${de(m)} mg sein.`;
       const st = [];
       for (const g of stock) { const c = Math.round(num(g.count)), gm = num(g.mg); if (!c) continue; if (!(c > 0) || !(gm > 0)) return 'Bitte im Lager Anzahl und mg prüfen.'; st.push({ mg: gm, count: c }); }
-      const rd = Math.round(num(re.inp.value));
+      const rd = Math.round(num(re.inp.value)), pv = pur.inp.value.trim(), ru = rep.inp.value.trim();
+      if (pv && !(num(pv) > 0 && num(pv) <= 100)) return 'Reinheit bitte als Zahl zwischen 0 und 100 eintragen.';
+      if (ru && !/^https?:\/\/\S+\.\S+/.test(ru)) return 'Der Link zum Prüfbericht muss mit https:// beginnen.';
       const np = clean({ ...p, name: nm, mgPerVial: m, waterMl: w, syringe: pen ? p.syringe || 100 : syr, pen: pen || undefined, currentLeft: r3(lv), stock: st, reorderDays: rd >= 0 ? rd : 7,
         price: num(price.inp.value) > 0 ? num(price.inp.value) : undefined, lot: lot.inp.value.trim() || undefined, vendor: ven.inp.value.trim() || undefined,
+        boughtAt: bought.inp.value || undefined, expiresAt: exp.inp.value || undefined, purity: pv ? num(pv) : undefined, lab: lab.inp.value.trim() || undefined, reportUrl: ru || undefined,
         halfLifeH: p.halfLifeH || ((((window.VN || {}).k || {})[nm] || {}).hl || {}).h });
       const per = mgPerUnit(np), sch = [];
       for (const x of plans) {

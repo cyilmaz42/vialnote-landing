@@ -271,3 +271,8 @@ button.ok:hover{border-color:var(--emerald);color:var(--emerald)}
 .spopt[aria-selected=true]{background:rgba(34,211,238,.1)}
 .spopt[aria-selected=true] b{color:var(--cyan)}
 .chk{color:var(--cyan);font-weight:700}
+
+.vorrat{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.vr{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+.vr .kv{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:14px}
+.vr .kv span:first-child{white-space:nowrap}.vorrat{align-items:start}
