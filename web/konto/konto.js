@@ -539,7 +539,7 @@
         h('div', { class: 'kv' }, h('span', { class: 'muted' }, p.pen ? 'Offener Pen' : 'Offenes Vial'), h('span', { class: 'mono' }, `noch ${de(p.currentLeft)} von ${de(p.mgPerVial)} mg`)),
         !p.pen && p.mixedAt ? h('div', { class: 'muted small' }, `Gemischt am ${fmtDe(p.mixedAt)}`) : null,
         h('div', { class: 'kv' }, h('span', { class: 'muted' }, p.pen ? 'Pens im Lager' : 'Ungemischt'), h('span', { class: 'mono' }, (p.stock || []).length ? p.stock.map((g) => `${g.count} × ${de(g.mg)} mg`).join(', ') : 'keine')),
-        p.addedAt || p.boughtAt ? h('div', { class: 'muted small' }, [p.addedAt && `Eingetragen am ${fmtDe(p.addedAt)}`, p.boughtAt && `gekauft am ${fmtDe(p.boughtAt)}`].filter(Boolean).join(' · ')) : null,
+        p.addedAt || p.boughtAt ? h('div', { class: 'muted small' }, [p.addedAt && `Angelegt am ${fmtDe(p.addedAt)}`, p.boughtAt && `gekauft am ${fmtDe(p.boughtAt)}`].filter(Boolean).join(' · ')) : null,
         batch ? h('div', { class: 'muted small' }, batch) : null,
         e ? h('div', { class: 'small', style: e.warn ? 'color:var(--warn);font-weight:600' : 'color:var(--muted)' }, e.text) : null,
         p.reportUrl && /^https?:\/\//.test(p.reportUrl) ? h('a', { class: 'small', href: p.reportUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Prüfbericht öffnen ↗') : null,
@@ -837,7 +837,7 @@
       for (const g of stock) { const c = Math.round(num(g.count)), gm = num(g.mg); if (!c) continue; if (!(c > 0) || !(gm > 0)) return 'Bitte im Lager Anzahl und mg prüfen.'; st.push({ mg: gm, count: c }); }
       const rd = Math.round(num(re.inp.value)), pv = pur.inp.value.trim(), ru = rep.inp.value.trim();
       if (pv && !(num(pv) > 0 && num(pv) <= 100)) return 'Reinheit bitte als Zahl zwischen 0 und 100 eintragen.';
-      if (ru && !/^https?:\/\/\S+\.\S+/.test(ru)) return 'Der Link zum Prüfbericht muss mit https:// beginnen.';
+      if (ru && !/^https?:\/\/\S+\.\S+$/.test(ru)) return 'Der Link zum Prüfbericht muss mit https:// beginnen.';
       const np = clean({ ...p, name: nm, mgPerVial: m, waterMl: w, syringe: pen ? p.syringe || 100 : syr, pen: pen || undefined, currentLeft: r3(lv), stock: st, reorderDays: rd >= 0 ? rd : 7,
         price: num(price.inp.value) > 0 ? num(price.inp.value) : undefined, lot: lot.inp.value.trim() || undefined, vendor: ven.inp.value.trim() || undefined,
         boughtAt: bought.inp.value || undefined, expiresAt: exp.inp.value || undefined, purity: pv ? num(pv) : undefined, lab: lab.inp.value.trim() || undefined, reportUrl: ru || undefined,
