@@ -61,7 +61,9 @@
     const diff = Math.round((new Date(day.getFullYear(), day.getMonth(), day.getDate()) - new Date(y, m - 1, dd)) / DAY);
     return diff >= 0 && diff % sc.every === 0;
   }
-  const doseText = (p, units) => (p.pen ? `${de(units * mgPerUnit(p))} mg` : `${de(units)} Units`);
+  /** mg with the mcg value next to it, e.g. "1,25 mg (1.250 mcg)". */
+  const mgx = (mg) => `${de(mg, 3)} mg (${de(mg * 1000, 1)} mcg)`;
+  const doseText = (p, units) => (p.pen ? mgx(units * mgPerUnit(p)) : `${de(units)} Units`);
   const moods = ['😣', '😕', '😐', '🙂', '😄'];
   const levels = ['', 'leicht', 'mittel', 'stark'];
   function metricText(m) {
@@ -386,7 +388,7 @@
         h('td', { class: 'mono' }, `${de(p.currentLeft)} mg`, h('div', { class: 'meter' }, h('i', { style: `width:${p.mgPerVial > 0 ? Math.min(100, (p.currentLeft / p.mgPerVial) * 100) : 0}%;background:${hsl(p.hue || 200)}` }))),
         h('td', { class: 'mono' }, String(stockCount(p)), stockCount(p) ? h('div', { class: 'muted small' }, p.stock.map((g) => `${g.count}×${de(g.mg)} mg`).join(', ')) : null),
         h('td', { class: 'mono', style: days !== null && days <= p.reorderDays ? 'color:var(--warn)' : '' }, days === null ? '–' : tage(days)),
-        h('td', {}, plans.length ? plans.map((x) => h('div', { class: 'small' }, h('span', { class: 'mono' }, x.time), ` · ${planText(x)} · `, h('span', { class: 'mono' }, p.pen ? doseText(p, x.units) : `${de(x.units)} U = ${de(x.units * mgPerUnit(p))} mg`))) : h('span', { class: 'muted' }, 'kein Plan')),
+        h('td', {}, plans.length ? plans.map((x) => h('div', { class: 'small' }, h('span', { class: 'mono' }, x.time), ` · ${planText(x)} · `, h('span', { class: 'mono' }, p.pen ? doseText(p, x.units) : `${de(x.units)} U = ${mgx(x.units * mgPerUnit(p))}`))) : h('span', { class: 'muted' }, 'kein Plan')),
         h('td', { class: 'mono' }, cost !== null ? `${Math.round(cost)} €` : '–'),
         h('td', { class: 'small muted' }, [p.lot ? `Charge ${p.lot}` : '', p.vendor || ''].filter(Boolean).join(' · ') || '–'),
         h('td', { class: 'nowrap' }, h('button', { class: 'ghost sm0', onclick: () => openDose({ peptideId: p.id }) }, '+ Injektion'), ' ', h('button', { class: 'ghost sm0', onclick: () => openVial(p) }, 'Bearbeiten')));
@@ -449,7 +451,7 @@
   function feed() {
     const d = state.data;
     return [
-      ...d.logs.map((l) => { const p = d.peptides.find((x) => x.id === l.peptideId) || {}; return { id: l.id, at: l.at, kind: 'dose', del: true, what: pepName(l.peptideId), detail: `${p.pen ? `${de(l.mg || 0)} mg` : `${de(l.units)} Units${l.mg ? ` = ${de(l.mg)} mg` : ''}`}${l.site ? ` · ${l.site}` : ''}` }; }),
+      ...d.logs.map((l) => { const p = d.peptides.find((x) => x.id === l.peptideId) || {}; return { id: l.id, at: l.at, kind: 'dose', del: true, what: pepName(l.peptideId), detail: `${p.pen ? mgx(l.mg || 0) : `${de(l.units)} Units${l.mg ? ` = ${mgx(l.mg)}` : ''}`}${l.site ? ` · ${l.site}` : ''}` }; }),
       ...d.metrics.map((m) => ({ id: m.id, at: m.at, kind: m.kind, what: kindName[m.kind] || m.kind, detail: metricText(m), del: m.kind !== 'photo' })),
     ].sort((a, b) => b.at.localeCompare(a.at));
   }
@@ -628,6 +630,35 @@
     return { el: svg, set: (u) => requestAnimationFrame(() => requestAnimationFrame(() => set(u))) };
   }
 
+  /** Small picture of an insulin syringe; the barrel length follows its size (0,3 / 0,5 / 1 ml). */
+  function syringeIcon(n, width = 130) {
+    const W = 150, H = 26, x0 = 22, len = n === 100 ? 96 : n === 50 ? 68 : 46;
+    const svg = s('svg', { width, height: (width / W) * H, viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
+    svg.append(s('rect', { x: 1, y: 12.3, width: 14, height: 1.4, fill: '#C9CEDF' }), s('rect', { x: 13, y: 8.5, width: 9, height: 9, rx: 1.5, fill: '#FF9F43' }),
+      s('rect', { x: x0 + 4, y: 12, width: len + 10, height: 2, fill: 'rgba(201,206,223,.7)' }), s('rect', { x: x0 + 1.5, y: 6.5, width: 3, height: 13, fill: '#3A4166' }),
+      s('rect', { x: x0, y: 5, width: len, height: 16, rx: 3, fill: 'rgba(255,255,255,.06)', stroke: 'rgba(255,255,255,.6)', 'stroke-width': 1 }));
+    for (let i = 0; i <= n / 5; i++) svg.append(s('rect', { x: x0 + (i / (n / 5)) * len - 0.3, y: 5, width: 0.6, height: i % 2 ? 3 : 5, fill: 'rgba(255,255,255,.6)' }));
+    svg.append(s('rect', { x: x0 + len, y: 2, width: 3, height: 22, rx: 1, fill: 'rgba(255,255,255,.65)' }), s('rect', { x: x0 + len + 14, y: 6, width: 3, height: 14, rx: 1, fill: '#C9CEDF' }));
+    return svg;
+  }
+  const syrMl = { 30: '0,3 ml', 50: '0,5 ml', 100: '1 ml' };
+  /** Dropdown for the user's own syringe, each option drawn as a syringe (like the app). */
+  function syringePicker(value, onChange) {
+    const wrap = h('div', { class: 'spick' });
+    const line = (n) => [syringeIcon(n), h('span', { class: 'st' }, h('b', {}, `${n} Units`), h('span', { class: 'muted small' }, `${syrMl[n]} · U-100`))];
+    const btn = h('button', { type: 'button', class: 'spbtn', 'aria-haspopup': 'listbox', 'aria-expanded': 'false', onclick: () => toggle() });
+    const list = h('div', { class: 'splist', role: 'listbox', hidden: true });
+    const draw = () => {
+      btn.replaceChildren(...line(value), h('span', { class: 'chev', 'aria-hidden': 'true' }, '▾'));
+      btn.setAttribute('aria-label', `Spritze: ${value} Units, ${syrMl[value]}. Ändern`);
+      list.replaceChildren(...[30, 50, 100].map((n) => h('button', { type: 'button', role: 'option', class: 'spopt', 'aria-selected': n === value ? 'true' : 'false', onclick: () => { value = n; onChange(n); toggle(false); draw(); } }, ...line(n), n === value ? h('span', { class: 'chk' }, '✓') : null)));
+    };
+    const toggle = (open = list.hidden) => { list.hidden = !open; btn.setAttribute('aria-expanded', String(open)); wrap.classList.toggle('open', open); };
+    draw();
+    wrap.append(btn, list);
+    return wrap;
+  }
+
   // --- Injektion eintragen ------------------------------------------------------
   const sites = ['Bauch links', 'Bauch rechts', 'Oberschenkel links', 'Oberschenkel rechts', 'Oberarm links', 'Oberarm rechts', 'Gesäß links', 'Gesäß rechts'];
   const localInput = (t) => { const d = new Date(t); return `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -644,7 +675,7 @@
     const units = () => { const v = num(amt.inp.value); return !(v > 0) ? 0 : p.pen ? v / (mgPerUnit(p) || 1) : v; };
     const upd = () => {
       const u = units(), max = p.syringe || 100;
-      out.textContent = u > 0 ? (p.pen ? `= ${de(u * mgPerUnit(p), 3)} mg` : `${de(u)} Units = ${de(u / 100, 3)} ml = ${de(u * mgPerUnit(p), 3)} mg`) : ' ';
+      out.textContent = u > 0 ? (p.pen ? `= ${mgx(u * mgPerUnit(p))}` : `${de(u)} Units = ${de(u / 100, 3)} ml = ${mgx(u * mgPerUnit(p))}`) : ' ';
       out.style.color = !p.pen && u > max ? 'var(--warn)' : '';
       if (syr) syr.set(u);
     };
@@ -697,7 +728,7 @@
     const lot = field('Charge (optional)', { value: p.lot || '' }), ven = field('Händler (optional)', { value: p.vendor || '' });
     const hl = h('div', { class: 'muted small hlnote' });
     const conv = h('div', { class: 'mono conv' });
-    const syrChips = h('div', { class: 'chips' });
+    const syrChips = h('div', { style: 'margin-bottom:6px' });
     const kindChips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Art' });
     const labels = () => {
       mg.lbl.textContent = pen ? 'mg pro Pen' : mix ? 'mg pro Vial (Mischung)' : 'mg pro Vial';
@@ -705,9 +736,9 @@
       left.lbl.textContent = pen ? 'Im angebrochenen Pen noch (mg)' : 'Im offenen Vial noch (mg)';
       kindChips.replaceChildren(...[['Vial + Spritze', false], ['Fertigpen', true]].map(([l, v]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': pen === v ? 'true' : 'false', onclick: () => { pen = v; labels(); drawPlans(); } }, l)));
       syrChips.hidden = pen;
-      syrChips.replaceChildren(h('span', { class: 'lbl', style: 'width:100%' }, 'Deine Spritze (U-100)'), ...[30, 50, 100].map((n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': syr === n ? 'true' : 'false', onclick: () => { syr = n; labels(); } }, `${n} Units`)));
+      if (!syrChips.firstChild) syrChips.append(h('span', { class: 'lbl' }, 'Deine Spritze'), syringePicker(syr, (n) => (syr = n)));
       const per = num(ml.inp.value) > 0 ? num(mg.inp.value) / (num(ml.inp.value) * 100) : 0;
-      conv.textContent = per > 0 && !pen ? `Aus deinen Angaben: 10 Units = ${de(10 * per, 3)} mg` : ' ';
+      conv.textContent = per > 0 && !pen ? `Aus deinen Angaben: 10 Units = ${mgx(10 * per)}` : ' ';
       const k = (window.VN || {}).k || {}, info = k[name.inp.value.trim()];
       hl.textContent = info && info.hl ? `Halbwertszeit für die Kurve: ${fmtHL(info.hl.h)} (${window.VN.srcLabel[info.hl.src]})` : '';
     };
@@ -886,7 +917,7 @@
     return h('div', {}, top('Umrechnen ohne Speichern', 'Rechner'),
       h('div', { class: 'grid' },
         card('c6', 'Deine Angaben', null, h('div', { class: 'fields' }, mg.el, ml.el),
-          h('span', { class: 'lbl' }, 'Spritze'), chipsRow([[100, '100 Units (1 ml)'], [50, '50 Units (0,5 ml)'], [30, '30 Units (0,3 ml)']], calc.size, (k) => (calc.size = k)),
+          h('span', { class: 'lbl' }, 'Spritze'), syringePicker(calc.size, (k) => { calc.size = k; render(true); }),
           chipsRow([['units', 'Ich kenne die Units'], ['amount', 'Ich kenne die Menge']], calc.mode, (k) => { calc.mode = k; calc.v = ''; }),
           h('div', { class: 'row', style: 'align-items:flex-end' }, h('div', { style: 'flex:1' }, v.el), calc.mode === 'amount' ? chipsRow([['mg', 'mg'], ['mcg', 'mcg']], calc.unit, (k) => (calc.unit = k)) : null)),
         card('c6', 'Ergebnis', null, res, h('p', { class: 'muted small', style: 'margin:12px 0 0' }, 'U-100-Skala: 100 Units = 1 ml. Rechnet nur deine eigenen Angaben um. Keine Dosierempfehlung.'))));
@@ -963,9 +994,9 @@
     const doc = h('div', { id: 'print' },
       h('h1', {}, 'Vialnote – Bericht'), h('p', { class: 'm' }, `Zeitraum: letzte ${days} Tage · erstellt am ${when(new Date().toISOString())}`),
       h('h2', {}, 'Vials und Plan (vom Nutzer festgelegt)'),
-      tbl(['Peptid', 'Vial', 'Plan', 'Charge'], d.peptides.map((p) => [p.name + (p.pen ? ' (Pen)' : ''), `${de(p.mgPerVial)} mg in ${de(p.waterMl)} ml`, d.schedules.filter((x) => x.peptideId === p.id).map((x) => `${x.time} Uhr, ${p.pen ? '' : `${de(x.units)} Units = `}${de(x.units * mgPerUnit(p), 3)} mg, ${planText(x)}`).join('; ') || 'kein Plan', p.lot ? `Charge ${p.lot}` : ''])),
+      tbl(['Peptid', 'Vial', 'Plan', 'Charge'], d.peptides.map((p) => [p.name + (p.pen ? ' (Pen)' : ''), `${de(p.mgPerVial)} mg in ${de(p.waterMl)} ml`, d.schedules.filter((x) => x.peptideId === p.id).map((x) => `${x.time} Uhr, ${p.pen ? '' : `${de(x.units)} Units = `}${mgx(x.units * mgPerUnit(p))}, ${planText(x)}`).join('; ') || 'kein Plan', p.lot ? `Charge ${p.lot}` : ''])),
       h('h2', {}, `Einträge (${logs.length})`),
-      tbl(['Zeit', 'Peptid', 'Menge', 'Stelle'], logs.map((l) => [when(l.at), (pep(l.peptideId) || {}).name || '?', (pep(l.peptideId) || {}).pen ? `${de(l.mg, 3)} mg` : `${de(l.units)} Units = ${de(l.mg, 3)} mg`, l.site || ''])),
+      tbl(['Zeit', 'Peptid', 'Menge', 'Stelle'], logs.map((l) => [when(l.at), (pep(l.peptideId) || {}).name || '?', (pep(l.peptideId) || {}).pen ? mgx(l.mg) : `${de(l.units)} Units = ${mgx(l.mg)}`, l.site || ''])),
       h('h2', {}, 'Körperwerte'), tbl(['Zeit', 'Art', 'Wert'], metrics.filter((m) => ['weight', 'bp', 'measure'].includes(m.kind)).map((m) => [when(m.at), kindName[m.kind], metricText(m)])),
       h('h2', {}, 'Befinden, Nebenwirkungen, Notizen'), tbl(['Zeit', 'Art', 'Eintrag'], metrics.filter((m) => ['mood', 'symptom', 'note'].includes(m.kind)).map((m) => [when(m.at), kindName[m.kind], metricText(m)])),
       h('p', { class: 'note' }, 'Selbst geführtes Tagebuch aus der App Vialnote. Alle Angaben stammen vom Nutzer. Kein Medizinprodukt, keine Dosierempfehlung, keine Diagnose.'));
