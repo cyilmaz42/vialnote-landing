@@ -19,6 +19,8 @@
     for (const c of kids.flat(3)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
     return el;
   }
+  const fill = (el, ...k) => el.replaceChildren(...k.flat(3).filter((c) => c != null && c !== false));
+  const tage = (n) => `${n} ${n === 1 ? 'Tag' : 'Tage'}`;
   const SVG = 'http://www.w3.org/2000/svg';
   const s = (tag, attrs, ...kids) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v); for (const c of kids) if (c != null) el.append(c instanceof Node ? c : String(c)); return el; };
   const de = (n, d = 2) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString('de-DE');
@@ -155,6 +157,9 @@
     ['body', 'Körperwerte', '<path d="M3 17l5-6 4 4 8-9"/><path d="M14 6h6v6"/>'],
     ['vials', 'Vials & Plan', '<rect x="8" y="3" width="8" height="18" rx="3"/><path d="M8 13h8"/>'],
     ['log', 'Verlauf', '<path d="M4 6h16M4 12h16M4 18h10"/>'],
+    ['wissen', 'Wissen', '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><path d="M9 7h6"/>'],
+    ['calc', 'Rechner', '<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/>'],
+    ['coach', 'KI-Coach', '<path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4z"/><path d="M18 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>'],
     ['acct', 'Konto', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'],
   ];
   const svgIcon = (markup) => { const el = s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); el.innerHTML = markup; return el; }; // static markup, no user text
@@ -162,8 +167,8 @@
     side.hidden = false; shell.classList.remove('solo');
     side.replaceChildren(
       h('div', { class: 'brand' }, orb(30), h('b', {}, 'Vialnote')),
-      h('div', { class: 'nav' }, pages.map(([k, label, ic]) => h('button', { class: 'navi', 'aria-current': page === k ? 'page' : null, onclick: () => go(k) }, svgIcon(ic), h('span', {}, label)))),
-      h('button', { class: 'grad addbtn', onclick: () => openAdd() }, '+ Wert eintragen'),
+      h('div', { class: 'nav' }, pages.map(([k, label, ic]) => h('button', { class: 'navi', title: label, 'aria-current': page === k ? 'page' : null, onclick: () => go(k) }, svgIcon(ic), h('span', {}, label)))),
+      h('div', { class: 'adds' }, h('button', { class: 'grad addbtn', title: 'Injektion eintragen', 'aria-label': 'Injektion eintragen', onclick: () => openDose() }, svgIcon('<path d="M18 2l4 4M17 7l3-3M5 15l-3 3v4h4l3-3M14 4l6 6-9 9-6-6z"/><path d="M10 8l2 2M7 11l2 2"/>'), h('span', { class: 'tx' }, 'Injektion')), h('button', { class: 'ghost addbtn2', title: 'Körperwert eintragen', 'aria-label': 'Körperwert eintragen', onclick: () => openAdd() }, svgIcon('<path d="M12 5v14M5 12h14"/>'), h('span', { class: 'tx' }, 'Körperwert'))),
       h('div', { class: 'who' }, h('div', { class: 'muted small' }, 'Angemeldet als'), h('div', { class: 'small mail' }, email)));
   }
   function go(k) { page = k; sessionStorage.setItem('vn_page', k); render(); window.scrollTo({ top: 0 }); }
@@ -179,7 +184,7 @@
   function render(again) {
     if (!state) return;
     drawSide();
-    const view = { start: viewStart, body: viewBody, vials: viewVials, log: viewLog, acct: viewAcct }[page] || viewStart;
+    const view = { start: viewStart, body: viewBody, vials: viewVials, log: viewLog, wissen: viewWissen, calc: viewRechner, coach: viewCoach, acct: viewAcct }[page] || viewStart;
     app.replaceChildren(h('div', { class: again ? '' : 'in' }, view(), foot()));
   }
 
@@ -189,7 +194,7 @@
     const all = series.flatMap((x) => x.points);
     if (!all.length) return empty(o.empty || 'Noch keine Werte in diesem Zeitraum.');
     const H = o.h || 220, P = { l: 44, r: 16, t: 12, b: 26 };
-    const x1 = Date.now(), x0 = x1 - range * DAY;
+    const x1 = o.to || Date.now(), x0 = o.from || x1 - range * DAY;
     let lo = Math.min(...all.map((p) => p[1])), hi = Math.max(...all.map((p) => p[1]));
     const padv = (hi - lo) * 0.18 || Math.max(1, hi * 0.02);
     lo = o.min != null ? o.min : lo - padv; hi = o.max != null ? o.max : hi + padv;
@@ -264,12 +269,13 @@
   /** Days in range: planned vs. done per day (from the plan and the logged entries). */
   function adherence() {
     const d = state.data, today = startOfDay(Date.now());
-    const first = Math.min(...[...d.logs.map((l) => Date.parse(l.at)), ...d.schedules.map((sc) => (sc.from ? Date.parse(sc.from) : Infinity))].filter(Number.isFinite), Date.now());
+    // a plan counts from its start day, else from the first entry of that vial (plans have no creation date)
+    const since = new Map(d.schedules.map((sc) => [sc.id, startOfDay(sc.from ? new Date(sc.from + 'T00:00') : Math.min(Date.now(), ...d.logs.filter((l) => l.peptideId === sc.peptideId).map((l) => Date.parse(l.at))))]));
     const days = [];
     for (let i = range - 1; i >= 0; i--) {
       const day = new Date(today); day.setDate(day.getDate() - i);
       const key = dayKey(day);
-      const planned = day < startOfDay(first) ? [] : d.schedules.filter((sc) => plannedOn(sc, day) && d.peptides.some((p) => p.id === sc.peptideId));
+      const planned = d.schedules.filter((sc) => day >= since.get(sc.id) && plannedOn(sc, day) && d.peptides.some((p) => p.id === sc.peptideId));
       const done = planned.filter((sc) => d.logs.some((l) => l.scheduleId === sc.id && dayKey(new Date(l.at)) === key)).length;
       const doses = d.logs.filter((l) => dayKey(new Date(l.at)) === key).length;
       days.push({ day, planned: planned.length, done, doses, today: i === 0 });
@@ -324,7 +330,7 @@
     const recent = feed().slice(0, 8);
     return h('div', {},
       top(now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }), 'Übersicht', rangeSwitch()),
-      low.length ? h('div', { class: 'alert in' }, h('b', {}, 'Vorrat knapp: '), low.map((x) => `${x.p.name} (~${x.days} Tage)`).join(', ')) : null,
+      low.length ? h('div', { class: 'alert in' }, h('b', {}, 'Vorrat knapp: '), low.map((x) => `${x.p.name} (~${tage(x.days)})`).join(', ')) : null,
       h('div', { class: 'grid' },
         kpi('Plan eingehalten', planned ? (done / planned) * 100 : null, (n) => `${Math.round(n)} %`, planned ? `${done} von ${planned} geplanten Einträgen` : 'kein Plan im Zeitraum', planned && done / planned >= 0.9 ? 'var(--emerald)' : null, 0),
         kpi('Injektionen', doses.length, (n) => String(Math.round(n)), `in ${range} Tagen`, null, 1),
@@ -332,9 +338,9 @@
         kpi(cost ? 'Kosten pro Monat' : 'Befinden', cost ? cost : moodAvg, cost ? (n) => `${Math.round(n)} €` : (n) => `${de(n, 1)}/5`, cost ? 'nach deinem Plan und Preis' : 'Durchschnitt im Zeitraum', null, 3),
         card('c8', 'Gewicht', w.length ? `${w.length} Messungen` : null, lineChart([{ name: 'Gewicht', color: '#10E0A0', points: w.map((m) => [Date.parse(m.at), m.kg]) }], { unit: 'kg', empty: 'Noch kein Gewicht im Zeitraum. Trag es mit „+ Wert eintragen“ ein.' })),
         card('c4', 'Heute', todayPlan.length ? `${todayPlan.filter((x) => x.log).length} von ${todayPlan.length} erledigt` : null,
-          todayPlan.length ? todayPlan.map((x) => h('div', { class: 'plan' }, h('span', { class: 'dot', style: `background:${hsl(x.p.hue || 200)}` }), h('span', { class: 'mono muted' }, x.sc.time), h('b', { style: 'flex:1' }, x.p.name), h('span', { class: 'mono muted small' }, doseText(x.p, x.sc.units)), h('span', { class: 'ok' + (x.log ? ' done' : '') }, x.log ? '✓' : '·')))
+          todayPlan.length ? todayPlan.map((x) => h('div', { class: 'plan' }, h('span', { class: 'dot', style: `background:${hsl(x.p.hue || 200)}` }), h('span', { class: 'mono muted' }, x.sc.time), h('b', { style: 'flex:1' }, x.p.name), h('span', { class: 'mono muted small' }, doseText(x.p, x.sc.units)), x.log ? h('span', { class: 'ok done' }, '✓') : h('button', { class: 'ok', title: 'Abhaken', 'aria-label': `${x.p.name} ${x.sc.time} abhaken`, onclick: (e) => { e.currentTarget.disabled = true; tick(x); } }, '✓')))
             : empty('Heute ist nichts geplant.'),
-          h('p', { class: 'muted small', style: 'margin:12px 0 0' }, 'Abhaken geht in der App, dann stimmt dein Vorrat.')),
+          h('button', { class: 'ghost sm', onclick: () => openDose() }, '+ Andere Injektion eintragen')),
         card('c6', 'Plan-Kalender', `${range} Tage`, heatmap(days)),
         card('c6', 'Blutdruck', bp.length ? `${bp.length} Messungen` : null, lineChart([{ name: 'Oben', color: '#4C82FF', points: bp.map((m) => [Date.parse(m.at), m.sys]) }, { name: 'Unten', color: '#22D3EE', points: bp.map((m) => [Date.parse(m.at), m.dia]) }], { noArea: true, h: 200, fmt: (v) => String(Math.round(v)), empty: 'Noch kein Blutdruck im Zeitraum.' })),
         card('c4', 'Vorrat', 'Tage bei deinem Plan', bars(d.peptides.map((p) => ({ p, days: daysLeft(p, d.schedules) })).filter((x) => x.days !== null).sort((a, b) => a.days - b.days)
@@ -354,7 +360,7 @@
     const sym = {}; state.data.metrics.filter((m) => m.kind === 'symptom' && inRange(m.at)).forEach((m) => (m.tags || []).forEach((x) => (sym[x] = (sym[x] || 0) + 1)));
     const addBtn = (k) => h('button', { class: 'ghost sm', onclick: () => openAdd(k) }, '+ Eintragen');
     return h('div', {},
-      top('Körper & Befinden', 'Körperwerte', rangeSwitch(), h('button', { class: 'grad sm', onclick: () => openAdd() }, '+ Wert eintragen')),
+      top('Körper & Befinden', 'Körperwerte', rangeSwitch(), h('button', { class: 'grad sm', onclick: () => openAdd() }, '+ Körperwert')),
       h('div', { class: 'grid' },
         card('c12', 'Gewicht', stat(w, 'kg'), lineChart([{ name: 'Gewicht', color: '#10E0A0', points: w }], { unit: 'kg', h: 240 }), addBtn('weight')),
         card('c6', 'Blutdruck', stat(sys, '', 0) && `Ø ${Math.round(sys.reduce((n, p) => n + p[1], 0) / sys.length)}/${Math.round(dia.reduce((n, p) => n + p[1], 0) / dia.length)}`,
@@ -369,7 +375,8 @@
   // --- Vials & Plan ---------------------------------------------------------
   function viewVials() {
     const d = state.data;
-    if (!d.peptides.length) return h('div', {}, top('Vorrat & Plan', 'Vials & Plan'), h('div', { class: 'grid' }, card('c12', null, null, empty('Noch keine Vials. Du legst sie in der App an, dann erscheinen sie hier.'))));
+    const newBtn = h('button', { class: 'grad sm', onclick: () => openVial() }, '+ Neues Vial');
+    if (!d.peptides.length) return h('div', {}, top('Vorrat & Plan', 'Vials & Plan', newBtn), h('div', { class: 'grid' }, card('c12', null, null, empty('Noch keine Vials. Leg dein erstes Vial an.'), newBtn.cloneNode(true)), waterCard(d)));
     const total = d.peptides.reduce((n, p) => n + (monthCost(p, d.schedules) || 0), 0);
     const rows = d.peptides.map((p) => {
       const days = daysLeft(p, d.schedules), cost = monthCost(p, d.schedules), plans = d.schedules.filter((x) => x.peptideId === p.id);
@@ -378,34 +385,71 @@
         h('td', { class: 'mono' }, `${de(p.mgPerVial)} mg`, p.pen ? null : h('div', { class: 'muted small' }, `${de(p.waterMl)} ml Wasser`)),
         h('td', { class: 'mono' }, `${de(p.currentLeft)} mg`, h('div', { class: 'meter' }, h('i', { style: `width:${p.mgPerVial > 0 ? Math.min(100, (p.currentLeft / p.mgPerVial) * 100) : 0}%;background:${hsl(p.hue || 200)}` }))),
         h('td', { class: 'mono' }, String(stockCount(p)), stockCount(p) ? h('div', { class: 'muted small' }, p.stock.map((g) => `${g.count}×${de(g.mg)} mg`).join(', ')) : null),
-        h('td', { class: 'mono', style: days !== null && days <= p.reorderDays ? 'color:var(--warn)' : '' }, days === null ? '–' : `${days} Tage`),
+        h('td', { class: 'mono', style: days !== null && days <= p.reorderDays ? 'color:var(--warn)' : '' }, days === null ? '–' : tage(days)),
         h('td', {}, plans.length ? plans.map((x) => h('div', { class: 'small' }, h('span', { class: 'mono' }, x.time), ` · ${planText(x)} · `, h('span', { class: 'mono' }, p.pen ? doseText(p, x.units) : `${de(x.units)} U = ${de(x.units * mgPerUnit(p))} mg`))) : h('span', { class: 'muted' }, 'kein Plan')),
         h('td', { class: 'mono' }, cost !== null ? `${Math.round(cost)} €` : '–'),
-        h('td', { class: 'small muted' }, [p.lot ? `Charge ${p.lot}` : '', p.vendor || ''].filter(Boolean).join(' · ') || '–'));
+        h('td', { class: 'small muted' }, [p.lot ? `Charge ${p.lot}` : '', p.vendor || ''].filter(Boolean).join(' · ') || '–'),
+        h('td', { class: 'nowrap' }, h('button', { class: 'ghost sm0', onclick: () => openDose({ peptideId: p.id }) }, '+ Injektion'), ' ', h('button', { class: 'ghost sm0', onclick: () => openVial(p) }, 'Bearbeiten')));
     });
     // week grid: which peptide on which weekday
     const monday = startOfDay(Date.now()); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
     const week = [...Array(7)].map((_, i) => { const day = new Date(monday); day.setDate(day.getDate() + i); return day; });
     const todayKey = dayKey(new Date());
     return h('div', {},
-      top('Vorrat & Plan', 'Vials & Plan'),
+      top('Vorrat & Plan', 'Vials & Plan', newBtn),
+      h('div', { class: 'shelf' }, d.peptides.map((p, i) => h('button', { class: 'vial in', style: `animation-delay:${i * 70}ms`, onclick: () => openVial(p), 'aria-label': `${p.name} bearbeiten` }, vialSvg(p, 46), h('b', {}, p.name), h('span', { class: 'mono small muted' }, `${de(p.currentLeft)} / ${de(p.mgPerVial)} mg`)))),
       h('div', { class: 'grid' },
         kpi('Aktive Vials', d.peptides.length, (n) => String(Math.round(n)), null, null, 0),
         kpi('Im Lager', d.peptides.reduce((n, p) => n + stockCount(p), 0), (n) => String(Math.round(n)), 'ungeöffnete Vials/Pens', null, 1),
         kpi('Einträge pro Woche', d.schedules.reduce((n, x) => n + perWeek(x), 0), (n) => de(n, 1), 'laut Plan', null, 2),
         kpi('Kosten pro Monat', total || null, (n) => `${Math.round(n)} €`, total ? 'aus Preis je Vial' : 'Preis in der App eintragen', null, 3),
-        card('c12', 'Alle Vials', null, h('div', { class: 'tw' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Peptid', 'Inhalt', 'Offenes Vial', 'Lager', 'Reicht noch', 'Plan', 'Monat', 'Charge / Händler'].map((t) => h('th', {}, t)))), h('tbody', {}, rows)))),
+        card('c12', 'Alle Vials', null, h('div', { class: 'tw' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Peptid', 'Inhalt', 'Offenes Vial', 'Lager', 'Reicht noch', 'Plan', 'Monat', 'Charge / Händler', ''].map((t) => h('th', {}, t)))), h('tbody', {}, rows)))),
         card('c12', 'Diese Woche', null, h('div', { class: 'week' }, week.map((day) => h('div', { class: 'wd' + (dayKey(day) === todayKey ? ' now' : '') },
           h('div', { class: 'muted small' }, day.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })),
           d.schedules.filter((sc) => plannedOn(sc, day)).sort((a, b) => a.time.localeCompare(b.time)).map((sc) => { const p = d.peptides.find((x) => x.id === sc.peptideId); return p ? h('div', { class: 'wi', style: `border-color:${hsl(p.hue || 200)}` }, h('span', { class: 'mono small' }, sc.time), h('b', {}, p.name), h('span', { class: 'mono muted small' }, doseText(p, sc.units))) : null; })))),
-          h('p', { class: 'muted small', style: 'margin:14px 0 0' }, 'Vials, Plan und Injektionen änderst du in der App, damit dein Vorrat stimmt.'))));
+          h('p', { class: 'muted small', style: 'margin:14px 0 0' }, 'Plan ändern: beim Vial auf „Bearbeiten“.')),
+        waterCard(d)));
+  }
+
+  function waterCard(d) {
+    const w = d.water, per = waterPerDay(d), days = w && per > 0 ? Math.floor(w.ml / per) : null;
+    const drop = s('svg', { width: 44, height: 56, viewBox: '0 0 44 56', 'aria-hidden': 'true' });
+    const lvl = w ? Math.min(1, w.ml / 30) : 0, id = 'dr' + uid();
+    const cp = s('clipPath', { id }); cp.append(s('path', { d: 'M22 3C22 3 5 24 5 36a17 17 0 0 0 34 0C39 24 22 3 22 3z' }));
+    const fill = s('rect', { x: 0, y: 56 - 53 * lvl, width: 44, height: 56, fill: '#22D3EE', opacity: 0.75, 'clip-path': `url(#${id})`, class: 'dropfill' });
+    drop.append(s('defs', {}, cp), fill, s('path', { d: 'M22 3C22 3 5 24 5 36a17 17 0 0 0 34 0C39 24 22 3 22 3z', fill: 'none', stroke: 'rgba(255,255,255,.5)', 'stroke-width': 1.5 }));
+    return card('c12', 'Backwasser', null, h('div', { class: 'row', style: 'gap:18px;flex-wrap:wrap' }, drop,
+      h('div', { style: 'flex:1;min-width:180px' }, h('div', { class: 'kv mono' }, w ? `${de(w.ml)} ml` : 'noch nicht eingetragen'),
+        h('div', { class: 'small', style: days !== null && w && days <= (w.reorderDays ?? 7) ? 'color:var(--warn)' : 'color:var(--muted)' }, days !== null ? `reicht bei deinem Plan ca. ${days} Tage` : 'Verbrauch ergibt sich aus deinem Plan')),
+      h('button', { class: 'ghost', onclick: openWater }, w ? 'Bearbeiten' : 'Eintragen')));
+  }
+
+  /** Vial with liquid that fills up on show, like the app's shelf. */
+  function vialSvg(p, size) {
+    const w = size, H = size * 2, top0 = H * 0.22, bh = H - top0 - 2, fill = p.mgPerVial > 0 ? Math.max(0, Math.min(1, p.currentLeft / p.mgPerVial)) : 0;
+    const body = `M${w * 0.14} ${top0} H${w * 0.86} V${H - w * 0.2} Q${w * 0.86} ${H - 2} ${w * 0.6} ${H - 2} H${w * 0.4} Q${w * 0.14} ${H - 2} ${w * 0.14} ${H - w * 0.2} Z`;
+    const id = 'v' + uid(), hue = p.hue || 200;
+    const svg = s('svg', { width: w, height: H, viewBox: `0 0 ${w} ${H}`, 'aria-hidden': 'true' });
+    const defs = s('defs'), clip = s('clipPath', { id: id + 'c' }), lg = s('linearGradient', { id: id + 'l', x1: 0, y1: 0, x2: 0, y2: 1 });
+    clip.append(s('path', { d: body }));
+    lg.append(s('stop', { offset: 0, 'stop-color': `hsl(${hue},95%,70%)`, 'stop-opacity': 0.95 }), s('stop', { offset: 1, 'stop-color': `hsl(${hue + 30},90%,45%)`, 'stop-opacity': 0.9 }));
+    defs.append(clip, lg);
+    const g = s('g', { 'clip-path': `url(#${id}c)` });
+    const liq = s('rect', { class: 'liq', x: 0, width: w, y: top0 + bh * (1 - fill), height: bh * fill + 2, fill: `url(#${id}l)` });
+    g.append(liq);
+    svg.append(defs, s('rect', { x: w * 0.24, y: 2, width: w * 0.52, height: H * 0.11, rx: 4, fill: `hsl(${hue},30%,30%)` }),
+      s('rect', { x: w * 0.2, y: H * 0.11, width: w * 0.6, height: H * 0.08, rx: 3, fill: '#C9CEDF', opacity: 0.75 }), g,
+      s('path', { d: body, fill: 'rgba(255,255,255,.06)', stroke: 'rgba(255,255,255,.35)', 'stroke-width': 1.2 }),
+      s('rect', { x: w * 0.24, y: top0 + 6, width: w * 0.07, height: bh * 0.6, rx: 3, fill: '#fff', opacity: 0.22 }));
+    requestAnimationFrame(() => requestAnimationFrame(() => { liq.style.transform = 'scaleY(1)'; }));
+    return svg;
   }
 
   // --- Verlauf: table with filter, search and CSV ---------------------------
   function feed() {
     const d = state.data;
     return [
-      ...d.logs.map((l) => { const p = d.peptides.find((x) => x.id === l.peptideId) || {}; return { id: l.id, at: l.at, kind: 'dose', what: pepName(l.peptideId), detail: `${p.pen ? `${de(l.mg || 0)} mg` : `${de(l.units)} Units${l.mg ? ` = ${de(l.mg)} mg` : ''}`}${l.site ? ` · ${l.site}` : ''}` }; }),
+      ...d.logs.map((l) => { const p = d.peptides.find((x) => x.id === l.peptideId) || {}; return { id: l.id, at: l.at, kind: 'dose', del: true, what: pepName(l.peptideId), detail: `${p.pen ? `${de(l.mg || 0)} mg` : `${de(l.units)} Units${l.mg ? ` = ${de(l.mg)} mg` : ''}`}${l.site ? ` · ${l.site}` : ''}` }; }),
       ...d.metrics.map((m) => ({ id: m.id, at: m.at, kind: m.kind, what: kindName[m.kind] || m.kind, detail: metricText(m), del: m.kind !== 'photo' })),
     ].sort((a, b) => b.at.localeCompare(a.at));
   }
@@ -421,8 +465,8 @@
           const b = ev.currentTarget;
           if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Wirklich?'; return; }
           b.disabled = true;
-          try { await removeMetric(e.id); } catch (er) { b.textContent = er.message; }
-        } }, 'Löschen') : h('span', { class: 'muted small', title: 'Injektionen löschst du in der App, damit der Vorrat stimmt.' }, 'in der App')) : null)))));
+          try { await (e.kind === 'dose' ? deleteDose(e.id) : removeMetric(e.id)); toast('Gelöscht'); } catch (er) { b.textContent = er.message; }
+        } }, 'Löschen') : h('span', { class: 'muted small' }, 'nur App')) : null)))));
   }
   let logKind = 'all', logQuery = '';
   function viewLog() {
@@ -443,7 +487,7 @@
     const search = h('input', { class: 'inp sm', type: 'search', placeholder: 'Suchen …', 'aria-label': 'Einträge durchsuchen', value: logQuery, oninput: (e) => { logQuery = e.target.value; draw(); } });
     draw();
     return h('div', {},
-      top('Alles an einem Ort', 'Verlauf', rangeSwitch(), h('button', { class: 'ghost', onclick: csv }, 'Als CSV laden'), h('button', { class: 'grad sm', onclick: () => openAdd() }, '+ Wert eintragen')),
+      top('Alles an einem Ort', 'Verlauf', rangeSwitch(), h('button', { class: 'ghost', onclick: csv }, 'Als CSV laden'), h('button', { class: 'ghost', onclick: () => openAdd() }, '+ Körperwert'), h('button', { class: 'grad sm', onclick: () => openDose() }, '+ Injektion')),
       h('div', { class: 'grid' }, card('c12', null, null, h('div', { class: 'row between', style: 'flex-wrap:wrap;gap:12px;margin-bottom:6px' }, chips, h('div', { class: 'row' }, count, search)), body)));
   }
 
@@ -458,7 +502,477 @@
           h('div', { class: 'row', style: 'margin-top:16px;gap:10px;flex-wrap:wrap' }, h('button', { class: 'ghost', onclick: () => load().catch(() => {}) }, 'Neu laden'), h('button', { class: 'ghost', onclick: signOut }, 'Abmelden'))),
         card('c6', 'Deine Daten', null, h('div', { class: 'stats' },
           h('div', {}, h('b', {}, String(d.logs.length)), h('span', {}, 'Injektionen')), h('div', {}, h('b', {}, String(d.metrics.length)), h('span', {}, 'Körperwerte & Notizen')), h('div', {}, h('b', {}, String(d.peptides.length)), h('span', {}, 'Vials')))),
-        card('c12', 'So hängt es zusammen', null, h('p', { class: 'muted', style: 'margin:0;line-height:1.6' }, 'Was du hier einträgst, holt sich die App beim nächsten Öffnen. Vials, Plan und Injektionen änderst du in der App, damit dein Vorrat stimmt. Fotos bleiben nur auf deinem Handy. Passwort und Konto-Löschung findest du in der App unter Einstellungen → Konto.'))));
+        card('c6', 'Bericht für dich oder deine Ärztin', null, h('p', { class: 'muted', style: 'margin:0 0 12px' }, 'Alle Einträge als Bericht. Im Druckfenster kannst du „Als PDF speichern“ wählen.'),
+          h('div', { class: 'row', style: 'flex-wrap:wrap' }, h('button', { class: 'ghost', onclick: () => printReport(30) }, 'Bericht 30 Tage'), h('button', { class: 'ghost', onclick: () => printReport(90) }, 'Bericht 90 Tage'))),
+        card('c6', 'So hängt es zusammen', null, h('p', { class: 'muted', style: 'margin:0;line-height:1.6' }, 'Was du hier einträgst oder änderst, holt sich die App beim nächsten Öffnen. Erinnerungen, Fotos und Apple Health bleiben auf deinem Handy. Passwort und Konto-Löschung findest du in der App unter Einstellungen → Konto.'))));
+  }
+
+  // --- stock logic (same rules as the app's logic.ts) ----------------------------
+  const r3 = (n) => Math.round(n * 1000) / 1000;
+  const num = (v) => Number(String(v).trim().replace(',', '.'));
+  function consume(p, mg) {
+    let cur = p.currentLeft - mg, per = p.mgPerVial, next;
+    const stock = (p.stock || []).map((g) => ({ ...g }));
+    while (cur < 0 && (next = stock.find((g) => g.count > 0))) { next.count -= 1; per = next.mg; cur += next.mg; }
+    return { ...p, mgPerVial: per, currentLeft: Math.max(0, r3(cur)), stock: stock.filter((g) => g.count > 0) };
+  }
+  const addVials = (stock, mg, count) => { const i = stock.findIndex((g) => g.mg === mg); return i < 0 ? [{ mg, count }, ...stock] : stock.map((g, j) => (j === i ? { ...g, count: g.count + count } : g)); };
+  function restore(p, mg) {
+    let cur = p.currentLeft + mg, stock = p.stock || [];
+    while (cur > p.mgPerVial && p.mgPerVial > 0) { stock = addVials(stock, p.mgPerVial, 1); cur -= p.mgPerVial; }
+    return { ...p, currentLeft: r3(cur), stock };
+  }
+  function waterAfter(w, before, after) { if (!w || before.pen) return w; const opened = stockCount(before) - stockCount(after); return opened ? { ...w, ml: Math.max(0, r3(w.ml - opened * before.waterMl)) } : w; }
+  const forget = (d, ids) => [...(d.deleted || []), ...ids].slice(-2000);
+  const clean = (o) => JSON.parse(JSON.stringify(o)); // drops undefined fields
+
+  function logDose(pid, units, at, site, scheduleId) {
+    const id = uid();
+    return change((d) => {
+      const before = d.peptides.find((p) => p.id === pid);
+      if (!before) throw new Error('Vial nicht gefunden.');
+      const mg = r3(units * mgPerUnit(before)), after = consume(before, mg);
+      const log = clean({ id, peptideId: pid, scheduleId, units: r3(units), mg, site: site || undefined, at });
+      return { ...d, peptides: d.peptides.map((p) => (p.id === pid ? after : p)), logs: [...d.logs, log], water: waterAfter(d.water, before, after) };
+    });
+  }
+  /** Remove an injection and give its mg back to the stock. */
+  function deleteDose(id) {
+    return change((d) => {
+      const log = d.logs.find((l) => l.id === id);
+      if (!log) return d;
+      const before = d.peptides.find((p) => p.id === log.peptideId), after = before && restore(before, log.mg);
+      return { ...d, peptides: d.peptides.map((p) => (after && p.id === after.id ? after : p)), logs: d.logs.filter((l) => l.id !== id), deleted: forget(d, [id]), water: before && after ? waterAfter(d.water, before, after) : d.water };
+    });
+  }
+  function savePeptide(p, schedules) {
+    return change((d) => {
+      const isNew = !d.peptides.some((x) => x.id === p.id);
+      return {
+        ...d,
+        // a new vial was just mixed: its water comes out of the water stock
+        water: d.water && isNew && !p.pen ? { ...d.water, ml: Math.max(0, r3(d.water.ml - p.waterMl)) } : d.water,
+        peptides: isNew ? [...d.peptides, p] : d.peptides.map((x) => (x.id === p.id ? p : x)),
+        schedules: [...d.schedules.filter((x) => x.peptideId !== p.id), ...schedules],
+        deleted: forget(d, d.schedules.filter((x) => x.peptideId === p.id && !schedules.some((y) => y.id === x.id)).map((x) => x.id)),
+      };
+    });
+  }
+  function deletePeptide(id) {
+    return change((d) => {
+      const ids = [id, ...d.schedules.filter((x) => x.peptideId === id).map((x) => x.id), ...d.logs.filter((l) => l.peptideId === id).map((l) => l.id)];
+      return { ...d, peptides: d.peptides.filter((p) => p.id !== id), schedules: d.schedules.filter((x) => x.peptideId !== id), logs: d.logs.filter((l) => l.peptideId !== id), deleted: forget(d, ids) };
+    });
+  }
+  const waterPerDay = (d) => d.peptides.reduce((n, p) => n + (p.mgPerVial > 0 && !p.pen ? (dailyUse(p, d.schedules) / p.mgPerVial) * p.waterMl : 0), 0);
+
+  // --- small UI pieces ------------------------------------------------------------
+  function toast(text) {
+    const t = h('div', { class: 'toast', role: 'status' }, h('span', { class: 'tick' }, '✓'), text);
+    document.body.append(t);
+    setTimeout(() => t.classList.add('out'), 2200); setTimeout(() => t.remove(), 2700);
+  }
+  /** Dialog with a save button; onSave returns a text to show it as an error. */
+  function modal(title, body, onSave, opts = {}) {
+    const err = h('div', { class: 'err', role: 'alert' });
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    const close = () => { sheet.replaceChildren(); document.removeEventListener('keydown', esc); };
+    document.addEventListener('keydown', esc);
+    const btn = onSave ? h('button', { class: 'grad', type: 'button', onclick: async () => {
+      err.textContent = ''; btn.disabled = true;
+      try { const m = await onSave(); if (typeof m === 'string') err.textContent = m; else document.removeEventListener('keydown', esc); } catch (e) { err.textContent = e.message; }
+      btn.disabled = false;
+    } }, opts.save || 'Speichern') : null;
+    sheet.replaceChildren(h('div', { class: 'veil', onclick: (e) => e.target === e.currentTarget && close() },
+      h('div', { class: 'panel' + (opts.wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+        h('div', { class: 'row between', style: 'margin-bottom:14px' }, h('div', { class: 'h1', style: 'font-size:20px' }, title), h('button', { class: 'ghost', onclick: close }, 'Schließen')),
+        body, btn, opts.after || null, err)));
+    const first = body.querySelector('input:not([disabled]),select,textarea'); if (first) setTimeout(() => first.focus());
+    return { close, err };
+  }
+  const field = (label, attrs = {}) => { const lbl = h('span', { class: 'lbl' }, label), inp = h(attrs.tag || 'input', Object.assign({ class: 'inp', 'aria-label': label }, attrs, { tag: null })); return { el: h('label', {}, lbl, inp), lbl, inp }; };
+  const val = (v) => (v == null || v === '' ? '' : String(v).replace('.', ','));
+
+  /** Insulin syringe (U-100) that draws up to the given units, with bubbles; like the app. */
+  let syrN = 0;
+  function syringe(max) {
+    const W = 470, H = 78, x0 = 64, len = 330, y = 18, bh = 34, id = 'syr' + ++syrN;
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'syr', 'aria-hidden': 'true' });
+    const defs = s('defs'), cp = s('clipPath', { id: id + 'c' }), lg = s('linearGradient', { id: id + 'l', x1: 0, y1: 0, x2: 0, y2: 1 });
+    cp.append(s('rect', { x: x0, y, width: len, height: bh, rx: 5 }));
+    lg.append(s('stop', { offset: 0, 'stop-color': '#9DE8FF' }), s('stop', { offset: 1, 'stop-color': '#22D3EE' }));
+    defs.append(cp, lg);
+    const liq = s('rect', { x: x0, y, width: len, height: bh, fill: `url(#${id}l)`, opacity: 0.85, class: 'syr-liq' });
+    const bubbles = s('g', { 'clip-path': `url(#${id}c)` });
+    const bub = [0.2, 0.5, 0.8].map((k, i) => { const c = s('circle', { cx: x0, cy: y + bh - 6, r: 2 + i, fill: '#fff', opacity: 0, class: 'bub', style: `animation-delay:${i * 0.7}s` }); bubbles.append(c); return [c, k]; });
+    const step = max === 30 ? 1 : 2, label = max === 30 ? 5 : 10;
+    const ticks = s('g', {});
+    for (let u = 0; u <= max; u += step) {
+      const x = x0 + (u / max) * len, big = u % label === 0;
+      ticks.append(s('line', { x1: x, x2: x, y1: y, y2: y + (big ? 12 : 6), stroke: 'rgba(255,255,255,.55)', 'stroke-width': big ? 1.4 : 0.8 }));
+      if (big) ticks.append(s('text', { x, y: y + bh + 16, 'text-anchor': 'middle', class: 'ax' }, String(u)));
+    }
+    const plunger = s('g', { class: 'syr-pl' });
+    plunger.append(s('rect', { x: x0 - 1, y: y + 2, width: 9, height: bh - 4, rx: 2, fill: '#2B3150' }), s('rect', { x: x0 + 8, y: y + bh / 2 - 3, width: len + 30, height: 6, fill: '#C9CEDF', opacity: 0.8 }), s('rect', { x: x0 + len + 36, y: y - 4, width: 8, height: bh + 8, rx: 3, fill: '#C9CEDF' }));
+    svg.append(defs,
+      s('line', { x1: 6, x2: x0 - 16, y1: y + bh / 2, y2: y + bh / 2, stroke: '#C9CEDF', 'stroke-width': 2 }), s('rect', { x: x0 - 16, y: y + bh / 2 - 6, width: 16, height: 12, rx: 2, fill: '#FF9F43', opacity: 0.85 }),
+      liq, bubbles, plunger,
+      s('rect', { x: x0, y, width: len, height: bh, rx: 5, fill: 'rgba(255,255,255,.05)', stroke: 'rgba(255,255,255,.45)', 'stroke-width': 1.4 }), ticks,
+      s('rect', { x: x0 + len, y: y - 7, width: 6, height: bh + 14, rx: 2, fill: 'rgba(255,255,255,.5)' }));
+    const set = (u) => {
+      const f = Math.max(0, Math.min(1, (u || 0) / max));
+      liq.style.transform = `scaleX(${f})`; plunger.style.transform = `translateX(${f * len}px)`;
+      bub.forEach(([c, k]) => { c.setAttribute('cx', x0 + f * len * k); c.style.display = f > 0.04 ? '' : 'none'; });
+    };
+    set(0);
+    return { el: svg, set: (u) => requestAnimationFrame(() => requestAnimationFrame(() => set(u))) };
+  }
+
+  // --- Injektion eintragen ------------------------------------------------------
+  const sites = ['Bauch links', 'Bauch rechts', 'Oberschenkel links', 'Oberschenkel rechts', 'Oberarm links', 'Oberarm rechts', 'Gesäß links', 'Gesäß rechts'];
+  const localInput = (t) => { const d = new Date(t); return `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  function openDose(pre = {}) {
+    const d = state.data;
+    if (!d.peptides.length) return modal('Injektion eintragen', h('p', { class: 'muted', style: 'margin:0 0 14px' }, 'Leg zuerst ein Vial an.'), () => openVial(), { save: '+ Neues Vial' });
+    let p = d.peptides.find((x) => x.id === pre.peptideId) || d.peptides[0];
+    const sel = h('select', { class: 'inp', 'aria-label': 'Vial' }, d.peptides.map((x) => h('option', { value: x.id, selected: x.id === p.id ? true : null }, x.name)));
+    const amt = field('Units', { inputmode: 'decimal' });
+    const at = field('Zeitpunkt', { type: 'datetime-local', value: localInput(Date.now()) });
+    const site = field('Stelle (optional)', { list: 'vn-sites', placeholder: 'z. B. Bauch links' });
+    const out = h('div', { class: 'mono conv' }), info = h('div', { class: 'muted small' }), syrBox = h('div', { class: 'syrbox' });
+    let syr = null;
+    const units = () => { const v = num(amt.inp.value); return !(v > 0) ? 0 : p.pen ? v / (mgPerUnit(p) || 1) : v; };
+    const upd = () => {
+      const u = units(), max = p.syringe || 100;
+      out.textContent = u > 0 ? (p.pen ? `= ${de(u * mgPerUnit(p), 3)} mg` : `${de(u)} Units = ${de(u / 100, 3)} ml = ${de(u * mgPerUnit(p), 3)} mg`) : ' ';
+      out.style.color = !p.pen && u > max ? 'var(--warn)' : '';
+      if (syr) syr.set(u);
+    };
+    const setP = () => {
+      amt.lbl.textContent = p.pen ? 'Menge (mg)' : `Units auf der Spritze (${p.syringe || 100}er)`;
+      info.textContent = `Offenes Vial: noch ${de(p.currentLeft)} von ${de(p.mgPerVial)} mg${stockCount(p) ? ` · ${stockCount(p)} im Lager` : ''}`;
+      syr = p.pen ? null : syringe(p.syringe || 100);
+      syrBox.replaceChildren(...(syr ? [syr.el] : []));
+      if (pre.units && pre.peptideId === p.id) amt.inp.value = val(p.pen ? r3(pre.units * mgPerUnit(p)) : pre.units);
+      upd();
+    };
+    sel.onchange = () => { p = d.peptides.find((x) => x.id === sel.value); amt.inp.value = ''; setP(); };
+    amt.inp.oninput = upd;
+    setP();
+    modal('Injektion eintragen', h('div', {}, h('datalist', { id: 'vn-sites' }, sites.map((x) => h('option', { value: x }))),
+      d.peptides.length > 1 ? h('label', {}, h('span', { class: 'lbl' }, 'Vial'), sel) : h('div', { class: 'h2' }, p.name),
+      h('div', { style: 'margin:8px 0 12px' }, info),
+      h('div', { class: 'fields' }, amt.el, at.el), syrBox, out, site.el),
+    async () => {
+      const u = units(), max = p.syringe || 100;
+      if (!(u > 0)) return p.pen ? 'Bitte die Menge in mg eintragen.' : 'Bitte die Units eintragen.';
+      if (!p.pen && u > max) return `Mehr als deine Spritze fasst (${max} Units).`;
+      const t = new Date(at.inp.value);
+      if (isNaN(t)) return 'Bitte Datum und Uhrzeit eintragen.';
+      if (t - Date.now() > 36e5) return 'Der Zeitpunkt liegt in der Zukunft.';
+      const key = dayKey(t), dd = state.data;
+      const open = dd.schedules.filter((x) => x.peptideId === p.id && plannedOn(x, t) && !dd.logs.some((l) => l.scheduleId === x.id && dayKey(new Date(l.at)) === key));
+      const sc = pre.scheduleId || (open.sort((a, b) => Math.abs(mins(a.time) - t.getHours() * 60 - t.getMinutes()) - Math.abs(mins(b.time) - t.getHours() * 60 - t.getMinutes()))[0] || {}).id;
+      await logDose(p.id, u, t.toISOString(), site.inp.value.trim(), sc);
+      toast(`${p.name} eingetragen`);
+    }, { save: 'Eintragen' });
+  }
+  const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  async function tick(x) {
+    try { await logDose(x.p.id, x.sc.units, new Date().toISOString(), '', x.sc.id); toast(`${x.p.name} abgehakt`); } catch (e) { toast(e.message); }
+  }
+
+  // --- Vial anlegen / bearbeiten ------------------------------------------------
+  const knownNames = () => Object.values((window.VN || {}).groups || {}).flat();
+  function openVial(orig) {
+    const d = state.data, isNew = !orig, mix = !!(orig && (orig.parts || []).length);
+    const p = orig ? clean(orig) : { id: uid(), name: '', mgPerVial: 0, waterMl: 0, syringe: 100, stock: [], currentLeft: 0, reorderDays: 7, hue: Math.floor(Math.random() * 360) };
+    let pen = !!p.pen, syr = p.syringe || 100;
+    const name = field('Name', { value: p.name, list: 'vn-names', placeholder: 'z. B. BPC-157', autocomplete: 'off' });
+    const mg = field('', { value: val(p.mgPerVial || ''), inputmode: 'decimal', disabled: mix ? true : null });
+    const ml = field('', { value: val(p.waterMl || ''), inputmode: 'decimal' });
+    const left = field('', { value: isNew ? '' : val(p.currentLeft), inputmode: 'decimal', placeholder: 'leer = voll' });
+    const re = field('Warnen ab … Tagen Vorrat', { value: p.reorderDays, inputmode: 'numeric' });
+    const price = field('Preis pro Stück (€, optional)', { value: val(p.price || ''), inputmode: 'decimal' });
+    const lot = field('Charge (optional)', { value: p.lot || '' }), ven = field('Händler (optional)', { value: p.vendor || '' });
+    const hl = h('div', { class: 'muted small hlnote' });
+    const conv = h('div', { class: 'mono conv' });
+    const syrChips = h('div', { class: 'chips' });
+    const kindChips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Art' });
+    const labels = () => {
+      mg.lbl.textContent = pen ? 'mg pro Pen' : mix ? 'mg pro Vial (Mischung)' : 'mg pro Vial';
+      ml.lbl.textContent = pen ? 'ml im Pen' : 'Wasser (ml)';
+      left.lbl.textContent = pen ? 'Im angebrochenen Pen noch (mg)' : 'Im offenen Vial noch (mg)';
+      kindChips.replaceChildren(...[['Vial + Spritze', false], ['Fertigpen', true]].map(([l, v]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': pen === v ? 'true' : 'false', onclick: () => { pen = v; labels(); drawPlans(); } }, l)));
+      syrChips.hidden = pen;
+      syrChips.replaceChildren(h('span', { class: 'lbl', style: 'width:100%' }, 'Deine Spritze (U-100)'), ...[30, 50, 100].map((n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': syr === n ? 'true' : 'false', onclick: () => { syr = n; labels(); } }, `${n} Units`)));
+      const per = num(ml.inp.value) > 0 ? num(mg.inp.value) / (num(ml.inp.value) * 100) : 0;
+      conv.textContent = per > 0 && !pen ? `Aus deinen Angaben: 10 Units = ${de(10 * per, 3)} mg` : ' ';
+      const k = (window.VN || {}).k || {}, info = k[name.inp.value.trim()];
+      hl.textContent = info && info.hl ? `Halbwertszeit für die Kurve: ${fmtHL(info.hl.h)} (${window.VN.srcLabel[info.hl.src]})` : '';
+    };
+    name.inp.oninput = labels; mg.inp.oninput = labels; ml.inp.oninput = labels;
+    // stock rows
+    let stock = (p.stock || []).map((g) => ({ mg: g.mg, count: g.count }));
+    const stockBox = h('div');
+    const drawStock = () => fill(stockBox, 
+      ...stock.map((g, i) => h('div', { class: 'srow' },
+        h('input', { class: 'inp', inputmode: 'numeric', value: g.count, 'aria-label': 'Anzahl', oninput: (e) => (g.count = e.target.value) }), h('span', { class: 'muted' }, pen ? 'Pens à' : 'Vials à'),
+        h('input', { class: 'inp', inputmode: 'decimal', value: val(g.mg), 'aria-label': 'mg je Stück', oninput: (e) => (g.mg = e.target.value) }), h('span', { class: 'muted' }, 'mg'),
+        h('button', { type: 'button', class: 'x', 'aria-label': 'Zeile entfernen', onclick: () => { stock.splice(i, 1); drawStock(); } }, '×'))),
+      h('button', { type: 'button', class: 'ghost sm', onclick: () => { stock.push({ count: 1, mg: num(mg.inp.value) || '' }); drawStock(); } }, '+ Ungeöffnete ins Lager'));
+    drawStock();
+    // plan rows
+    let plans = d.schedules.filter((x) => x.peptideId === p.id).map((x) => ({ ...x, amount: val(p.pen ? r3(x.units * mgPerUnit(p)) : x.units), mode: x.every ? 'e' : 'w', days: [...(x.days || [])] }));
+    const planBox = h('div');
+    const drawPlans = () => fill(planBox, 
+      ...plans.map((x, i) => h('div', { class: 'prow' },
+        h('input', { class: 'inp', type: 'time', value: x.time, 'aria-label': 'Uhrzeit', oninput: (e) => (x.time = e.target.value) }),
+        h('div', { class: 'row', style: 'gap:6px' }, h('input', { class: 'inp', inputmode: 'decimal', value: x.amount, 'aria-label': pen ? 'Menge in mg' : 'Units', style: 'width:90px', oninput: (e) => (x.amount = e.target.value) }), h('span', { class: 'muted' }, pen ? 'mg' : 'Units')),
+        h('select', { class: 'inp', 'aria-label': 'Rhythmus', onchange: (e) => { x.mode = e.target.value; drawPlans(); } }, h('option', { value: 'w', selected: x.mode === 'w' ? true : null }, 'Wochentage'), h('option', { value: 'e', selected: x.mode === 'e' ? true : null }, 'Alle X Tage')),
+        x.mode === 'w'
+          ? h('div', { class: 'chips days' }, [1, 2, 3, 4, 5, 6, 0].map((n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': x.days.includes(n) ? 'true' : 'false', onclick: (e) => { x.days = x.days.includes(n) ? x.days.filter((y) => y !== n) : [...x.days, n]; e.currentTarget.setAttribute('aria-pressed', x.days.includes(n) ? 'true' : 'false'); } }, wd[n])))
+          : h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'muted' }, 'alle'), h('input', { class: 'inp', inputmode: 'numeric', value: x.every || 2, 'aria-label': 'Abstand in Tagen', style: 'width:70px', oninput: (e) => (x.every = e.target.value) }), h('span', { class: 'muted' }, 'Tage')),
+        h('button', { type: 'button', class: 'x', 'aria-label': 'Zeit entfernen', onclick: () => { plans.splice(i, 1); drawPlans(); } }, '×'))),
+      h('button', { type: 'button', class: 'ghost sm', onclick: () => { plans.push({ id: uid(), time: '08:00', amount: '', mode: 'w', days: [0, 1, 2, 3, 4, 5, 6] }); drawPlans(); } }, '+ Zeit hinzufügen'));
+    drawPlans();
+    labels();
+    const delBtn = isNew ? null : h('button', { type: 'button', class: 'del', style: 'opacity:1;margin-top:14px', onclick: async (e) => {
+      const b = e.currentTarget;
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Wirklich löschen? Alle Injektionen dazu werden auch gelöscht.'; return; }
+      b.disabled = true;
+      try { await deletePeptide(p.id); toast(`${p.name} gelöscht`); } catch (er) { b.textContent = er.message; }
+    } }, 'Vial löschen');
+    modal(isNew ? 'Neues Vial' : `${p.name} bearbeiten`, h('div', {},
+      h('datalist', { id: 'vn-names' }, knownNames().map((n) => h('option', { value: n }))),
+      kindChips, name.el, hl, h('div', { class: 'fields', style: 'margin-top:12px' }, mg.el, ml.el, left.el), syrChips, conv,
+      h('div', { class: 'sec' }, 'Lager'), stockBox,
+      h('div', { class: 'sec' }, 'Plan (deine eigenen Angaben, optional)'), planBox,
+      h('div', { class: 'sec' }, 'Kauf & Charge'), h('div', { class: 'fields' }, re.el, price.el, lot.el, ven.el),
+      mix ? h('p', { class: 'muted small' }, 'Die Bestandteile einer Mischung änderst du in der App.') : null),
+    async () => {
+      const nm = name.inp.value.trim(), m = mix ? p.mgPerVial : num(mg.inp.value), w = num(ml.inp.value);
+      if (!nm) return 'Bitte einen Namen eintragen.';
+      if (!(m > 0) || m > 100000) return 'Bitte die mg eintragen.';
+      if (!(w > 0) || w > 100) return pen ? 'Bitte die ml im Pen eintragen.' : 'Bitte die Wassermenge in ml eintragen.';
+      const lv = left.inp.value.trim() === '' ? m : num(left.inp.value);
+      if (!(lv >= 0) || lv > m) return `Im offenen Vial können 0 bis ${de(m)} mg sein.`;
+      const st = [];
+      for (const g of stock) { const c = Math.round(num(g.count)), gm = num(g.mg); if (!c) continue; if (!(c > 0) || !(gm > 0)) return 'Bitte im Lager Anzahl und mg prüfen.'; st.push({ mg: gm, count: c }); }
+      const rd = Math.round(num(re.inp.value));
+      const np = clean({ ...p, name: nm, mgPerVial: m, waterMl: w, syringe: pen ? p.syringe || 100 : syr, pen: pen || undefined, currentLeft: r3(lv), stock: st, reorderDays: rd >= 0 ? rd : 7,
+        price: num(price.inp.value) > 0 ? num(price.inp.value) : undefined, lot: lot.inp.value.trim() || undefined, vendor: ven.inp.value.trim() || undefined,
+        halfLifeH: p.halfLifeH || ((((window.VN || {}).k || {})[nm] || {}).hl || {}).h });
+      const per = mgPerUnit(np), sch = [];
+      for (const x of plans) {
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time || '')) return 'Bitte im Plan eine Uhrzeit wie 08:00 eintragen.';
+        const a = num(x.amount);
+        if (!(a > 0)) return pen ? 'Bitte im Plan die Menge in mg eintragen.' : 'Bitte im Plan die Units eintragen.';
+        if (!pen && a > syr) return `Im Plan: mehr als deine Spritze fasst (${syr} Units).`;
+        const every = x.mode === 'e' ? Math.round(num(x.every || 2)) : undefined;
+        if (x.mode === 'e' && !(every >= 1 && every <= 60)) return 'Bitte im Plan alle 1 bis 60 Tage wählen.';
+        if (x.mode === 'w' && !x.days.length) return 'Bitte im Plan mindestens einen Tag wählen.';
+        sch.push(clean({ id: x.id || uid(), peptideId: np.id, time: x.time, units: pen ? r3(a / (per || 1)) : a, days: every ? [] : x.days.sort(), every, from: every ? x.from || dayKey(new Date()) : undefined }));
+      }
+      await savePeptide(np, sch);
+      toast(isNew ? `${nm} angelegt` : `${nm} gespeichert`);
+    }, { wide: true, save: isNew ? 'Vial anlegen' : 'Speichern', after: delBtn });
+  }
+
+  // --- Backwasser --------------------------------------------------------------
+  function openWater() {
+    const w = state.data.water || { ml: 0, reorderDays: 7 };
+    const total = field('Backwasser gesamt (ml)', { value: val(w.ml), inputmode: 'decimal' });
+    const re = field('Warnen, wenn es unter … Tagen reicht', { value: w.reorderDays ?? 7, inputmode: 'numeric' });
+    const sizes = w.sizes && w.sizes.length ? w.sizes : w.bottleMl ? [w.bottleMl] : [3, 10];
+    modal('Backwasser', h('div', {},
+      h('p', { class: 'muted', style: 'margin:0 0 12px' }, 'Neue Flasche gekauft? Einfach dazuzählen. Beim Anlegen eines Vials zieht Vialnote die Wassermenge selbst ab.'),
+      h('div', { class: 'chips' }, sizes.map((n) => h('button', { type: 'button', class: 'chip', onclick: () => { total.inp.value = val(r3(num(total.inp.value || 0) + n)); } }, `+ ${de(n)} ml`))),
+      h('div', { class: 'fields' }, total.el, re.el)),
+    async () => {
+      const t = num(total.inp.value), rd = Math.round(num(re.inp.value));
+      if (!(t >= 0) || t > 10000) return 'Bitte die ml eintragen.';
+      await change((d) => ({ ...d, water: clean({ ...(d.water || {}), sizes, ml: r3(t), reorderDays: rd >= 0 ? rd : 7 }) }));
+      toast('Backwasser gespeichert');
+    });
+  }
+
+  // --- Wissen + Halbwertszeit ----------------------------------------------------
+  const fmtHL = (hh) => (hh < 1 ? `${Math.max(1, Math.round(hh * 60))} Min.` : hh < 48 ? `${de(hh, 1)} Std.` : `${de(hh / 24, 1)} Tage`);
+  const statusName = { approved: 'In der EU zugelassen', abroad: 'Außerhalb der EU zugelassen', trial: 'In Studien', research: 'Forschungssubstanz', nutrient: 'Nährstoff' };
+  const statusColor = { approved: 'var(--emerald)', abroad: 'var(--cyan)', trial: 'var(--kobalt)', research: 'var(--warn)', nutrient: '#B08CFF' };
+  /** Knowledge for a vial name: exact entry, or the parts of a mix like "BPC-157 + TB-500". */
+  function infosFor(name, parts) {
+    const k = (window.VN || {}).k || {}, all = Object.keys(k);
+    const inner = (name.match(/\(([^)]*\+[^)]*)\)/) || [])[1] || (name.includes(' + ') ? name : '');
+    const names = parts && parts.length ? parts.map((x) => x.name) : k[name] ? [name] : inner ? inner.split('+').map((x) => x.trim()) : [name];
+    return names.map((n) => (k[n] ? [n, k[n]] : (() => { const f = all.find((a) => a.startsWith(n + ' ') || a.startsWith(n)); return f ? [f, k[f]] : null; })())).filter(Boolean);
+  }
+  let wissenSel = '', wissenQ = '';
+  function viewWissen() {
+    const VN = window.VN || { groups: {}, k: {} }, d = state.data;
+    const mine = d.peptides.map((p) => p.name);
+    const sel = wissenSel || mine[0] || Object.keys(VN.k)[0];
+    const list = h('div', { class: 'wlist' });
+    const detail = h('div');
+    const drawList = () => {
+      const q = wissenQ.toLowerCase();
+      fill(list, 
+        mine.length && !q ? h('div', { class: 'sec' }, 'Deine Vials') : null,
+        ...(!q ? mine : []).map((n) => item(n)),
+        ...Object.entries(VN.groups).map(([g, names]) => { const f = names.filter((n) => !q || n.toLowerCase().includes(q)); return f.length ? [h('div', { class: 'sec' }, g), ...f.map((n) => item(n))] : null; }).flat());
+    };
+    const item = (n) => h('button', { class: 'wi2', 'aria-current': n === sel ? 'true' : null, onclick: () => { wissenSel = n; render(true); } }, n);
+    drawList();
+    const p = d.peptides.find((x) => x.name === sel);
+    const infos = infosFor(sel, p && p.parts);
+    const hl = p && p.halfLifeH ? { h: p.halfLifeH } : (infos.map((x) => x[1].hl).filter(Boolean).sort((a, b) => b.h - a.h)[0] || null);
+    let curve = null;
+    if (p && hl) {
+      const logs = d.logs.filter((l) => l.peptideId === p.id), from = Date.now() - 14 * DAY, to = Date.now() + 2 * DAY, pts = [];
+      // grid plus points right at each entry and along its decay, so short half-lives still show the real peaks
+      const ts = new Set();
+      for (let t = from; t <= to; t += 2 * 36e5) ts.add(t);
+      for (const l of logs) { const t0 = Date.parse(l.at); if (t0 < from - 10 * hl.h * 36e5) continue; ts.add(t0 - 1); for (let k = 0; k <= 8; k++) { const t = t0 + k * hl.h * 36e5 * 0.75; if (t >= from && t <= to) ts.add(t); } }
+      for (const t of [...ts].sort((a, b) => a - b)) pts.push([t, logs.reduce((sum, l) => { const hh = (t - Date.parse(l.at)) / 36e5; return hh < 0 ? sum : sum + l.mg * 0.5 ** (hh / hl.h); }, 0)]);
+      curve = card('c12', 'Geschätzt im Körper', 'letzte 14 Tage + 2 Tage Vorschau', logs.length ? lineChart([{ name: 'geschätzt', color: hsl(p.hue || 200), points: pts }], { from, to, unit: 'mg', min: 0, fmt: (v) => de(v, v < 0.1 ? 3 : 2), h: 220 }) : empty('Noch keine Injektionen, darum keine Kurve.'),
+        h('p', { class: 'muted small', style: 'margin:10px 0 0' }, `Modell aus deinen eigenen Einträgen, Halbwertszeit ${fmtHL(hl.h)} angenommen. Keine Messung, keine Empfehlung.`));
+    }
+    detail.replaceChildren(h('div', { class: 'grid', style: 'margin-top:0' },
+      card('c12', sel, p ? 'in deinen Vials' : null,
+        infos.length ? infos.map(([n, i]) => h('div', { class: 'winfo' },
+          infos.length > 1 ? h('h3', {}, n) : null,
+          i.status ? h('span', { class: 'tag', style: `color:${statusColor[i.status]};border-color:${statusColor[i.status]}` }, statusName[i.status]) : null,
+          i.what ? h('p', {}, i.what) : null,
+          i.drug ? h('p', { class: 'muted' }, `Arzneimittel: ${i.drug}`) : null,
+          i.line ? h('p', { class: 'muted' }, i.line) : null,
+          i.hl ? h('p', { class: 'mono small' }, `Halbwertszeit: ${fmtHL(i.hl.h)} · ${VN.srcLabel[i.hl.src]}${i.hl.of ? ` (von ${i.hl.of})` : ''}`) : null,
+          (i.links || []).length ? h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px;margin-top:8px' }, i.links.map((l) => h('a', { class: 'ghost lnk', href: l.url, target: '_blank', rel: 'noopener noreferrer' }, l.label + ' ↗'))) : null))
+          : empty('Zu diesem Namen haben wir noch keine Einträge.'),
+        h('p', { class: 'muted small', style: 'margin:14px 0 0' }, VN.wadaNote || '', ' ', VN.wadaUrl ? h('a', { href: VN.wadaUrl, target: '_blank', rel: 'noopener noreferrer' }, 'WADA-Liste ↗') : null)),
+      curve));
+    const search = h('input', { class: 'inp sm', type: 'search', placeholder: 'Peptid suchen …', 'aria-label': 'Peptid suchen', value: wissenQ, oninput: (e) => { wissenQ = e.target.value; drawList(); } });
+    return h('div', {}, top('Status, Quellen, Halbwertszeit', 'Wissen'),
+      h('div', { class: 'wgrid' }, h('div', { class: 'card wside' }, search, list), detail),
+      h('p', { class: 'muted small', style: 'margin-top:14px' }, 'Neutraler Überblick mit Quellen. Keine Mengen, keine Anwendungshinweise.'));
+  }
+
+  // --- Rechner -------------------------------------------------------------------
+  let calc = { mg: '', ml: '', size: 100, mode: 'units', unit: 'mg', v: '' };
+  function viewRechner() {
+    const mg = field('Peptid im Vial (mg)', { value: calc.mg, inputmode: 'decimal', placeholder: 'z. B. 10' });
+    const ml = field('Wasser (ml)', { value: calc.ml, inputmode: 'decimal', placeholder: 'z. B. 2' });
+    const v = field('', { value: calc.v, inputmode: 'decimal' });
+    const res = h('div');
+    let syr = null;
+    const chipsRow = (items, cur, set) => h('div', { class: 'chips' }, items.map(([k, l]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': cur === k ? 'true' : 'false', onclick: () => { set(k); render(true); } }, l)));
+    const upd = () => {
+      calc.mg = mg.inp.value; calc.ml = ml.inp.value; calc.v = v.inp.value;
+      const conc = num(calc.mg) > 0 && num(calc.ml) > 0 ? num(calc.mg) / num(calc.ml) : 0, x = num(calc.v) > 0 ? num(calc.v) : 0;
+      const units = !conc ? 0 : calc.mode === 'units' ? x : ((calc.unit === 'mcg' ? x / 1000 : x) / conc) * 100, out = (units / 100) * conc, over = units > calc.size;
+      if (!syr || syr.max !== calc.size) { syr = syringe(calc.size); syr.max = calc.size; }
+      syr.set(Math.min(units, calc.size));
+      fill(res, ...(!conc ? [h('p', { class: 'muted', style: 'margin:0' }, 'Trag mg und ml ein, dann rechnet Vialnote.')] : [
+        h('div', { class: 'big', style: over ? 'color:var(--warn)' : '' }, `${de(units)} Units`),
+        h('div', { class: 'mono' }, `= ${de(units / 100, 3)} ml = ${de(out, 3)} mg (${de(out * 1000, 1)} mcg)`),
+        h('div', { class: 'syrbox' }, syr.el),
+        over ? h('p', { class: 'warnp' }, `Mehr als deine Spritze fasst (${calc.size} Units).`) : null,
+        units > 0 && units < 2 ? h('p', { class: 'warnp' }, 'Sehr kleine Menge: unter 2 Units lässt sich kaum genau ablesen.') : null,
+        h('div', { class: 'mono muted small', style: 'margin-top:10px' }, `Konzentration ${de(conc, 3)} mg/ml · 1 Unit = ${de(conc * 10, 2)} mcg${out > 0 ? ` · aus einem Vial ${Math.floor(num(calc.mg) / out)}×` : ''}`)]));
+    };
+    v.lbl.textContent = calc.mode === 'units' ? 'Units auf der Spritze' : `Menge (${calc.unit})`;
+    [mg, ml, v].forEach((f) => (f.inp.oninput = upd));
+    upd();
+    return h('div', {}, top('Umrechnen ohne Speichern', 'Rechner'),
+      h('div', { class: 'grid' },
+        card('c6', 'Deine Angaben', null, h('div', { class: 'fields' }, mg.el, ml.el),
+          h('span', { class: 'lbl' }, 'Spritze'), chipsRow([[100, '100 Units (1 ml)'], [50, '50 Units (0,5 ml)'], [30, '30 Units (0,3 ml)']], calc.size, (k) => (calc.size = k)),
+          chipsRow([['units', 'Ich kenne die Units'], ['amount', 'Ich kenne die Menge']], calc.mode, (k) => { calc.mode = k; calc.v = ''; }),
+          h('div', { class: 'row', style: 'align-items:flex-end' }, h('div', { style: 'flex:1' }, v.el), calc.mode === 'amount' ? chipsRow([['mg', 'mg'], ['mcg', 'mcg']], calc.unit, (k) => (calc.unit = k)) : null)),
+        card('c6', 'Ergebnis', null, res, h('p', { class: 'muted small', style: 'margin:12px 0 0' }, 'U-100-Skala: 100 Units = 1 ml. Rechnet nur deine eigenen Angaben um. Keine Dosierempfehlung.'))));
+  }
+
+  // --- KI-Coach --------------------------------------------------------------------
+  let chat = JSON.parse(sessionStorage.getItem('vn_chat') || '[]'), coachMe = null, coachMem = null, coachBusy = false;
+  function coachContext(d) {
+    const now = new Date(), day = (iso) => iso.slice(0, 16).replace('T', ' '), recent = (a, n) => [...a].sort((x, y) => y.at.localeCompare(x.at)).slice(0, n);
+    const lines = [`Heute: ${dayKey(now)} (${wd[now.getDay()]})`, 'Vials:'];
+    for (const p of d.peptides) { const left = daysLeft(p, d.schedules); lines.push(`- ${p.name}${(p.parts || []).length ? ` (Mischung: ${p.parts.map((x) => `${x.name} ${x.mg} mg`).join(', ')})` : ''}: ${p.mgPerVial} mg in ${p.waterMl} ml, offen noch ${p.currentLeft} mg, Vorrat ${stockCount(p)} Vials${left !== null ? `, reicht ca. ${left} Tage` : ''}${p.pen ? ', Fertigpen' : ''}`); }
+    lines.push('Plan (vom Nutzer festgelegt):');
+    for (const x of d.schedules) lines.push(`- ${pepName(x.peptideId)} ${x.time} Uhr, ${x.units} Units, ${planText(x)}`);
+    lines.push('Letzte Einträge:');
+    for (const l of recent(d.logs, 60)) lines.push(`- ${day(l.at)} ${pepName(l.peptideId)} ${l.units} Units = ${l.mg} mg${l.site ? `, ${l.site}` : ''}`);
+    lines.push('Körperwerte:');
+    for (const m of recent(d.metrics, 40)) if (m.kind !== 'photo') lines.push(`- ${day(m.at)} ${kindName[m.kind]} ${metricText(m)}`);
+    if (d.water) lines.push(`Backwasser: ${d.water.ml} ml`);
+    return lines.join('\n').slice(0, 12000);
+  }
+  function viewCoach() {
+    if (!coachMe) {
+      api('me.php').then((r) => { coachMe = r; return api('memory.php'); }).then((r) => { coachMem = r.memory; if (page === 'coach') render(true); }).catch((e) => { coachMe = { error: e.message }; if (page === 'coach') render(true); });
+      return h('div', {}, top('Fragen zu deinem Verlauf', 'KI-Coach'), h('div', { class: 'grid' }, card('c12', null, null, h('div', { class: 'typing' }, h('i'), h('i'), h('i')))));
+    }
+    if (coachMe.error) return h('div', {}, top('Fragen zu deinem Verlauf', 'KI-Coach'), h('div', { class: 'grid' }, card('c12', null, null, h('p', { class: 'err' }, coachMe.error))));
+    const ai = coachMe.ai || {};
+    if (!ai.consent) {
+      return h('div', {}, top('Fragen zu deinem Verlauf', 'KI-Coach'), h('div', { class: 'grid' }, card('c8', 'Bevor du startest', null,
+        h('p', { style: 'line-height:1.6' }, 'Der Coach liest deinen Verlauf (Vials, Plan, Einträge, Körperwerte) und beantwortet Fragen dazu. Dafür werden diese Daten bei jeder Frage an unseren KI-Anbieter Anthropic übertragen (Server in den USA). Fotos werden nie übertragen.'),
+        h('p', { class: 'muted', style: 'line-height:1.6' }, 'Der Coach gibt keine Dosierempfehlungen und stellt keine Diagnosen. Du kannst die Einwilligung jederzeit in der App widerrufen.'),
+        h('button', { class: 'grad', style: 'max-width:320px', onclick: async (e) => { e.currentTarget.disabled = true; try { await api('consent.php', { ai: true }); coachMe = null; render(true); } catch (er) { toast(er.message); } } }, 'Einverstanden'))));
+    }
+    const box = h('div', { class: 'chat' });
+    const drawChat = () => {
+      fill(box, ...(chat.length ? chat.map((m) => h('div', { class: 'msg ' + m.role }, m.content)) : [h('div', { class: 'muted', style: 'padding:20px 0' }, 'Frag zum Beispiel: „Wie hat sich mein Gewicht seit Beginn entwickelt?“ oder „An welchen Tagen habe ich Einträge ausgelassen?“')]),
+        coachBusy ? h('div', { class: 'msg assistant' }, h('div', { class: 'typing' }, h('i'), h('i'), h('i'))) : null);
+      box.scrollTop = box.scrollHeight;
+    };
+    const ta = h('textarea', { class: 'inp', placeholder: 'Deine Frage …', 'aria-label': 'Frage an den Coach', rows: 2, onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } } });
+    const info = h('div', { class: 'muted small' }, `${ai.used ?? 0} von ${ai.limit ?? '–'} Fragen diesen Monat`);
+    const send = async () => {
+      const q = ta.value.trim();
+      if (!q || coachBusy) return;
+      chat.push({ role: 'user', content: q }); ta.value = ''; coachBusy = true; drawChat();
+      try {
+        const r = await api('coach.php', { messages: chat.slice(-20), context: coachContext(state.data) });
+        chat.push({ role: 'assistant', content: r.reply }); ai.used = r.used; ai.limit = r.limit;
+        if ((r.remembered || []).length) api('memory.php').then((m) => { coachMem = m.memory; drawMem(); }).catch(() => {});
+      } catch (e) {
+        chat.push({ role: 'assistant', content: e.body && e.body.error === 'limit' ? 'Dein Fragen-Kontingent für diesen Monat ist aufgebraucht.' : e.body && e.body.error === 'consent' ? 'Bitte zuerst einwilligen.' : e.message });
+      }
+      coachBusy = false; sessionStorage.setItem('vn_chat', JSON.stringify(chat.slice(-40)));
+      info.textContent = `${ai.used ?? 0} von ${ai.limit ?? '–'} Fragen diesen Monat`;
+      drawChat(); ta.focus();
+    };
+    const memBox = h('div');
+    const drawMem = () => fill(memBox, ...((coachMem || []).length ? coachMem.map((m) => h('div', { class: 'mem' }, h('span', {}, m.text), h('button', { class: 'x', 'aria-label': 'Vergessen', onclick: async () => { try { coachMem = (await api('memory.php', { delete: m.id })).memory; drawMem(); } catch (e) { toast(e.message); } } }, '×'))) : [h('p', { class: 'muted small', style: 'margin:0' }, 'Noch nichts. Erzählst du dem Coach etwas Dauerhaftes (z. B. ein Ziel), merkt er es sich hier.')]));
+    drawChat(); drawMem();
+    return h('div', {}, top('Fragen zu deinem Verlauf', 'KI-Coach', info, chat.length ? h('button', { class: 'ghost', onclick: () => { chat = []; sessionStorage.removeItem('vn_chat'); render(true); } }, 'Neues Gespräch') : null),
+      h('div', { class: 'grid' },
+        card('c8', null, null, box, h('div', { class: 'row', style: 'margin-top:12px;align-items:flex-end' }, h('div', { style: 'flex:1' }, ta), h('button', { class: 'grad sm', onclick: send }, 'Senden')),
+          h('p', { class: 'muted small', style: 'margin:10px 0 0' }, 'KI, kein Medizinprodukt. Keine Dosierempfehlungen.')),
+        card('c4', 'Das merkt sich der Coach', null, memBox)));
+  }
+
+  // --- PDF-Bericht (Drucken / als PDF speichern) -----------------------------------
+  function printReport(days) {
+    const d = state.data, since = new Date(Date.now() - days * DAY).toISOString();
+    const pick = (a) => a.filter((x) => x.at >= since).sort((x, y) => y.at.localeCompare(x.at));
+    const logs = pick(d.logs), metrics = pick(d.metrics).filter((m) => m.kind !== 'photo');
+    const tbl = (head, rows) => (rows.length ? h('table', {}, h('tr', {}, head.map((x) => h('th', {}, x))), rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c))))) : h('p', { class: 'm' }, 'Keine Einträge in diesem Zeitraum.'));
+    const pep = (id) => d.peptides.find((p) => p.id === id);
+    const doc = h('div', { id: 'print' },
+      h('h1', {}, 'Vialnote – Bericht'), h('p', { class: 'm' }, `Zeitraum: letzte ${days} Tage · erstellt am ${when(new Date().toISOString())}`),
+      h('h2', {}, 'Vials und Plan (vom Nutzer festgelegt)'),
+      tbl(['Peptid', 'Vial', 'Plan', 'Charge'], d.peptides.map((p) => [p.name + (p.pen ? ' (Pen)' : ''), `${de(p.mgPerVial)} mg in ${de(p.waterMl)} ml`, d.schedules.filter((x) => x.peptideId === p.id).map((x) => `${x.time} Uhr, ${p.pen ? '' : `${de(x.units)} Units = `}${de(x.units * mgPerUnit(p), 3)} mg, ${planText(x)}`).join('; ') || 'kein Plan', p.lot ? `Charge ${p.lot}` : ''])),
+      h('h2', {}, `Einträge (${logs.length})`),
+      tbl(['Zeit', 'Peptid', 'Menge', 'Stelle'], logs.map((l) => [when(l.at), (pep(l.peptideId) || {}).name || '?', (pep(l.peptideId) || {}).pen ? `${de(l.mg, 3)} mg` : `${de(l.units)} Units = ${de(l.mg, 3)} mg`, l.site || ''])),
+      h('h2', {}, 'Körperwerte'), tbl(['Zeit', 'Art', 'Wert'], metrics.filter((m) => ['weight', 'bp', 'measure'].includes(m.kind)).map((m) => [when(m.at), kindName[m.kind], metricText(m)])),
+      h('h2', {}, 'Befinden, Nebenwirkungen, Notizen'), tbl(['Zeit', 'Art', 'Eintrag'], metrics.filter((m) => ['mood', 'symptom', 'note'].includes(m.kind)).map((m) => [when(m.at), kindName[m.kind], metricText(m)])),
+      h('p', { class: 'note' }, 'Selbst geführtes Tagebuch aus der App Vialnote. Alle Angaben stammen vom Nutzer. Kein Medizinprodukt, keine Dosierempfehlung, keine Diagnose.'));
+    document.body.append(doc);
+    const done = () => { doc.remove(); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    window.print();
   }
 
   // --- add dialog -------------------------------------------------------------
