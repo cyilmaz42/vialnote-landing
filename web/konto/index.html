@@ -10,13 +10,15 @@
 <title>Mein Vialnote</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="/konto/konto.css">
+<link rel="stylesheet" href="/konto/konto.css?v=3">
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i></div>
-<main id="app" class="col" aria-live="polite"></main>
-<nav id="tabs" class="tabbar" hidden></nav>
+<div id="shell" class="shell solo">
+  <nav id="side" class="side" aria-label="Bereiche" hidden></nav>
+  <main id="app" class="main" aria-live="polite"></main>
+</div>
 <div id="sheet"></div>
-<script src="/konto/konto.js" defer></script>
+<script src="/konto/konto.js?v=3" defer></script>
 </body>
 </html>
