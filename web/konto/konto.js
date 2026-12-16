@@ -60,6 +60,7 @@
   const daysLeft = (p, sch) => { const u = dailyUse(p, sch); return u > 0 ? Math.floor(totalLeft(p) / u) : null; };
   const monthCost = (p, sch) => { const u = dailyUse(p, sch); return p.price && p.mgPerVial > 0 && u > 0 ? (p.price / p.mgPerVial) * u * 30 : null; };
   function plannedOn(sc, day) {
+    if (sc.from && dayKey(day) < sc.from) return false; // plan hasn't started yet
     if (!sc.every) return sc.days.includes(day.getDay());
     const [y, m, dd] = (sc.from || dayKey(day)).split('-').map(Number);
     const diff = Math.round((new Date(day.getFullYear(), day.getMonth(), day.getDate()) - new Date(y, m - 1, dd)) / DAY);
@@ -808,8 +809,9 @@
         x.mode === 'w'
           ? h('div', { class: 'chips days' }, [1, 2, 3, 4, 5, 6, 0].map((n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': x.days.includes(n) ? 'true' : 'false', onclick: (e) => { x.days = x.days.includes(n) ? x.days.filter((y) => y !== n) : [...x.days, n]; e.currentTarget.setAttribute('aria-pressed', x.days.includes(n) ? 'true' : 'false'); } }, wd[n])))
           : h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'muted' }, 'alle'), h('input', { class: 'inp', inputmode: 'numeric', value: x.every || 2, 'aria-label': 'Abstand in Tagen', style: 'width:70px', oninput: (e) => (x.every = e.target.value) }), h('span', { class: 'muted' }, 'Tage')),
+        h('label', { class: 'row', style: 'gap:6px' }, h('span', { class: 'muted' }, 'ab'), h('input', { class: 'inp', type: 'date', value: x.from || '', 'aria-label': 'Beginnt am', title: 'Beginnt am: erst ab diesem Tag in der Übersicht', oninput: (e) => (x.from = e.target.value) })),
         h('button', { type: 'button', class: 'x', 'aria-label': 'Zeit entfernen', onclick: () => { plans.splice(i, 1); drawPlans(); } }, '×'))),
-      h('button', { type: 'button', class: 'ghost sm', onclick: () => { plans.push({ id: uid(), time: '08:00', amount: '', mode: 'w', days: [0, 1, 2, 3, 4, 5, 6] }); drawPlans(); } }, '+ Zeit hinzufügen'));
+      h('button', { type: 'button', class: 'ghost sm', onclick: () => { plans.push({ id: uid(), time: '08:00', amount: '', mode: 'w', days: [0, 1, 2, 3, 4, 5, 6], from: dayKey(new Date()) }); drawPlans(); } }, '+ Zeit hinzufügen'));
     drawPlans();
     labels();
     const delBtn = isNew ? null : h('button', { type: 'button', class: 'del', style: 'opacity:1;margin-top:14px', onclick: async (e) => {
@@ -851,7 +853,8 @@
         const every = x.mode === 'e' ? Math.round(num(x.every || 2)) : undefined;
         if (x.mode === 'e' && !(every >= 1 && every <= 60)) return 'Bitte im Plan alle 1 bis 60 Tage wählen.';
         if (x.mode === 'w' && !x.days.length) return 'Bitte im Plan mindestens einen Tag wählen.';
-        sch.push(clean({ id: x.id || uid(), peptideId: np.id, time: x.time, units: pen ? r3(a / (per || 1)) : a, days: every ? [] : x.days.sort(), every, from: every ? x.from || dayKey(new Date()) : undefined }));
+        if (x.from && !/^\d{4}-\d{2}-\d{2}$/.test(x.from)) return 'Bitte im Plan ein gültiges Beginndatum wählen.';
+        sch.push(clean({ id: x.id || uid(), peptideId: np.id, time: x.time, units: pen ? r3(a / (per || 1)) : a, days: every ? [] : x.days.sort(), every, from: x.from || (every ? dayKey(new Date()) : undefined) }));
       }
       await savePeptide(np, sch);
       toast(isNew ? `${nm} angelegt` : `${nm} gespeichert`);
