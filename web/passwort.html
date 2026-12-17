@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Neues Passwort · Vialnote</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css?v=2">
+</head>
+<body>
+<main class="wrap"><form id="pw-form" class="glass center-card">
+<a href="/" style="display:inline-flex;gap:10px;align-items:center;color:#F2F3FA;text-decoration:none;font-family:'Unbounded',sans-serif;font-weight:600">vialnote</a>
+<h1 class="h2" style="font-size:26px;margin:28px 0 12px">Neues Passwort</h1>
+<p style="color:#A3A8C3;line-height:1.6">Für dein Vialnote-Konto. Mindestens 8 Zeichen. Danach in der App neu anmelden.</p>
+<label for="pw" class="sr-only">Neues Passwort</label>
+<input id="pw" type="password" autocomplete="new-password" minlength="8" required placeholder="Neues Passwort" class="field" style="width:100%;box-sizing:border-box">
+<button type="submit" class="btn" style="margin-top:12px">Passwort speichern</button>
+<div class="msg" role="status" aria-live="polite" style="margin-top:16px"></div>
+</form></main>
+<script src="/passwort.js" defer></script>
+</body>
+</html>

@@ -3,3 +3,5 @@ node_modules/
 .dev.vars
 /private/config.php
 /private/data/
+/private/deploy_key.sha256
+/private/deploy-backups/
