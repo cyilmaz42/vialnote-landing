@@ -311,3 +311,30 @@ html[data-theme] .navi[aria-current=page]{background:linear-gradient(90deg,color
 .irow .inp,.row>.inp,.irow .ghost.sm,.row>.ghost.sm{height:40px;margin-top:0;border-radius:14px}
 .irow .ghost.sm,.row>.ghost.sm{border-radius:999px;padding:0 14px;min-width:40px}
 .photos .empty{grid-column:1/-1}
+/* usability 2026-12-17: bigger touch targets, phone cards, labelled phone nav */
+.heat{grid-template-rows:repeat(7,26px)}
+.ok{width:36px;height:36px;border-radius:18px}
+.ghost.sm0,.ghost.sm,.del{min-height:36px}
+.tbl th{font-size:12px}
+@media (max-width:760px){
+  .navi{flex-direction:column;justify-content:center;gap:2px;height:52px;min-width:60px;padding:0 6px}
+  .navi span,.navi[aria-current=page] span{display:inline;font-size:12px;white-space:nowrap}
+  .navi svg{width:18px;height:18px}
+  .navi[aria-current=page]{box-shadow:inset 0 -2px 0 var(--cyan)}
+  .addbtn,.addbtn2{height:44px!important}
+  .hist thead{display:none}
+  .hist,.hist tbody{display:block}
+  .hist tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .hist tr:last-child{border-bottom:0}
+  .hist td{border:0;padding:0}
+  .hist td:nth-child(1){grid-column:1;grid-row:1}
+  .hist td:nth-child(2){grid-column:2;grid-row:1}
+  .hist td:nth-child(3){grid-column:1;grid-row:2}
+  .hist td:nth-child(4){grid-column:1;grid-row:3}
+  .hist td:nth-child(5){grid-column:2;grid-row:2/4;align-self:center}
+  .foot a{display:inline-block;padding:8px 0}
+}
+.hl{font-size:12px;line-height:26px}
+.sec{font-size:12px}
+@media (max-width:1100px){.wi2{min-height:40px}}
+@media (max-width:760px){.side .nav{gap:2px;flex:none}.side .navi{flex:none;min-width:0;padding:0 8px}}

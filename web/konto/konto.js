@@ -329,7 +329,7 @@
     const firstDow = (days[0].day.getDay() + 6) % 7; // Monday first
     const cells = [...Array(firstDow).fill(null), ...days];
     return h('div', {},
-      h('div', { class: 'heat', style: `grid-template-columns:24px repeat(${Math.ceil(cells.length / 7)},minmax(8px,22px))` },
+      h('div', { class: 'heat', style: `grid-template-columns:24px repeat(${Math.ceil(cells.length / 7)},minmax(10px,30px))` },
         ['Mo', '', 'Mi', '', 'Fr', '', 'So'].map((l, i) => h('span', { class: 'hl', style: `grid-row:${i + 1};grid-column:1` }, l)),
         cells.map((c, i) => {
           if (!c) return h('span', { style: `grid-row:${(i % 7) + 1};grid-column:${Math.floor(i / 7) + 2}` });
@@ -587,7 +587,7 @@
     ].sort((a, b) => b.at.localeCompare(a.at));
   }
   function table(rows, withDelete) {
-    return h('div', { class: 'tw' }, h('table', { class: 'tbl' },
+    return h('div', { class: 'tw' }, h('table', { class: 'tbl hist' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Datum'), h('th', {}, 'Art'), h('th', {}, 'Eintrag'), h('th', {}, 'Details'), withDelete ? h('th', {}, '') : null)),
       h('tbody', {}, rows.map((e) => h('tr', {},
         h('td', { class: 'mono small nowrap' }, when(e.at)),
