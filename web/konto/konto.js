@@ -124,7 +124,7 @@
   // --- login / load ----------------------------------------------------
   function signOut() {
     if (token) fetch('/api/app/logout.php', { method: 'POST', headers: { Authorization: 'Bearer ' + token } }).catch(() => {});
-    token = ''; state = null; sessionStorage.clear(); loginView();
+    token = ''; state = null; sessionStorage.clear(); photoList = null; for (const k of Object.keys(photoUrls)) { URL.revokeObjectURL(photoUrls[k]); delete photoUrls[k]; } loginView();
   }
 
   function orb(size) {
@@ -212,7 +212,7 @@
 
   // --- 3D body (lazy: three.js only loads when a figure is shown) ----------
   let body3d = null;
-  const loadBody = () => (body3d ||= import('/konto/body3d.js?v=1'));
+  const loadBody = () => (body3d ||= import('/konto/body3d.js?v=2'));
   /** Figure with Mann/Frau and Vorne/Hinten switches. opts as body3d.mountBody; returns { el, ready }. */
   function bodyBox(opts) {
     let sex = (state.data.settings || {}).body === 'female' ? 'female' : 'male', back = false, view = null, mod = null;
@@ -220,8 +220,8 @@
     const seg = (items, get, setv) => { const el = h('div', { class: 'seg', role: 'group' }); const draw = () => el.replaceChildren(...items.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': get() === k ? 'true' : 'false', onclick: () => { setv(k); draw(); } }, l))); draw(); return el; };
     const el = h('div', { class: 'bodybox' }, h('div', { class: 'row between', style: 'gap:8px;flex-wrap:wrap' },
       seg([[false, 'Vorne'], [true, 'Hinten']], () => back, (k) => { back = k; view && view.set({ back }); }),
-      seg([['male', 'Mann'], ['female', 'Frau']], () => sex, (k) => { sex = k; view && view.set({ sex, dots: opts.dots ? opts.dots(sex, mod) : [], picked: null }); })), stage);
-    const ready = loadBody().then((m) => { mod = m; view = m.mountBody(stage, { ...opts, sex, dots: opts.dots ? opts.dots(sex, m) : [] }); return m; })
+      seg([['male', 'Mann'], ['female', 'Frau']], () => sex, (k) => { sex = k; view && view.set({ sex, dots: opts.dots ? opts.dots(sex, mod) : [], picked: null }); opts.onSex && opts.onSex(sex); })), stage);
+    const ready = loadBody().then((m) => { mod = m; view = m.mountBody(stage, { ...opts, sex, back, dots: opts.dots ? opts.dots(sex, m) : [] }); return m; })
       .catch(() => { stage.replaceChildren(h('div', { class: 'muted small', style: 'padding:24px 0' }, 'Die 3D-Figur braucht WebGL. Dein Browser hat es gerade nicht.')); return null; });
     return { el, ready };
   }
@@ -454,7 +454,7 @@
     img.onload = () => {
       const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
       c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
       ok(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
     };
     img.onerror = () => bad(new Error('Das Bild lässt sich nicht öffnen.'));
@@ -888,7 +888,7 @@
     const at = field('Zeitpunkt', { type: 'datetime-local', value: localInput(Date.now()) });
     const site = field('Stelle (optional)', { list: 'vn-sites', placeholder: 'z. B. Bauch links' });
     let pt = null;
-    const fig = bodyBox({ pick: true, height: 320, onPick: (p, name) => { pt = p; site.inp.value = name; } });
+    const fig = bodyBox({ pick: true, height: 320, onPick: (p, name) => { pt = p; site.inp.value = name; }, onSex: () => { if (pt) { pt = null; site.inp.value = ''; } } });
     site.inp.addEventListener('input', () => { pt = null; });
     const out = h('div', { class: 'mono conv' }), info = h('div', { class: 'muted small' }), syrBox = h('div', { class: 'syrbox' });
     let syr = null;

@@ -31,6 +31,7 @@ export const anchor = (sex, name) => (models[sex].sites.find((s) => s.name === n
  */
 export function mountBody(host, opts) {
   let o = { sex: 'male', back: false, dots: [], ...opts };
+  if (!host.isConnected) return { set() {}, destroy() {} }; // view closed before three.js finished loading
   const canvas = document.createElement('canvas');
   canvas.className = 'body3d';
   canvas.setAttribute('role', 'img');
@@ -117,7 +118,7 @@ export function mountBody(host, opts) {
       if (next.picked !== undefined) st.picked = next.picked;
       build();
     },
-    destroy() { cancelAnimationFrame(st.raf); ro.disconnect(); clearMarks(); renderer.dispose(); },
+    destroy() { cancelAnimationFrame(st.raf); ro.disconnect(); clearMarks(); body.material.dispose(); halo.geometry.dispose(); halo.material.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
   return api;
 }
