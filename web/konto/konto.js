@@ -119,6 +119,11 @@
     }
     throw new Error('Speichern hat nicht geklappt. Bitte neu laden.');
   }
+  /** Saves a setting without re-rendering (an open dialog stays open). Best effort: a conflict is skipped. */
+  function saveSettingQuiet(patch) {
+    const next = { ...state.data, settings: { ...(state.data.settings || {}), ...patch } };
+    api('sync.php', { data: next, baseVersion: state.version }).then((r) => { state = { data: next, version: r.version, updatedAt: new Date().toISOString() }; }, () => {});
+  }
   const removeMetric = (id) => change((x) => ({ ...x, metrics: x.metrics.filter((m) => m.id !== id), deleted: [...(x.deleted || []), id].slice(-2000) }));
 
   // --- login / load ----------------------------------------------------
@@ -220,7 +225,7 @@
     const seg = (items, get, setv) => { const el = h('div', { class: 'seg', role: 'group' }); const draw = () => el.replaceChildren(...items.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': get() === k ? 'true' : 'false', onclick: () => { setv(k); draw(); } }, l))); draw(); return el; };
     const el = h('div', { class: 'bodybox' }, h('div', { class: 'row between', style: 'gap:8px;flex-wrap:wrap' },
       seg([[false, 'Vorne'], [true, 'Hinten']], () => back, (k) => { back = k; view && view.set({ back }); }),
-      seg([['male', 'Mann'], ['female', 'Frau']], () => sex, (k) => { sex = k; view && view.set({ sex, dots: opts.dots ? opts.dots(sex, mod) : [], picked: null }); opts.onSex && opts.onSex(sex); })), stage);
+      seg([['male', 'Mann'], ['female', 'Frau']], () => sex, (k) => { sex = k; view && view.set({ sex, dots: opts.dots ? opts.dots(sex, mod) : [], picked: null }); opts.onSex && opts.onSex(sex); saveSettingQuiet({ body: sex }); })), stage);
     const ready = loadBody().then((m) => { mod = m; view = m.mountBody(stage, { ...opts, sex, back, dots: opts.dots ? opts.dots(sex, m) : [] }); return m; })
       .catch(() => { stage.replaceChildren(h('div', { class: 'muted small', style: 'padding:24px 0' }, 'Die 3D-Figur braucht WebGL. Dein Browser hat es gerade nicht.')); return null; });
     return { el, ready };
