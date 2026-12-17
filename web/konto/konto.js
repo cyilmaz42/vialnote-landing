@@ -86,11 +86,11 @@
       case 'measure': return [m.spot ? `${(MEASURES.find((x) => x[0] === m.spot) || [0, m.spot])[1]} ${de(m.cm, 1)} cm` : '', m.waist ? `Taille ${de(m.waist, 1)} cm` : '', m.fat ? `Körperfett ${de(m.fat, 1)} %` : ''].filter(Boolean).join(', ');
       case 'intake': return [m.water ? `${de(m.water)} ml Wasser` : '', m.protein ? `${de(m.protein)} g Eiweiß` : '', m.kcal ? `${de(m.kcal)} kcal` : ''].filter(Boolean).join(', ');
       case 'workout': return `${m.text || 'Workout'}: ${(m.ex || []).map((e) => `${e.name} ${(e.sets || []).filter((x) => x.reps || x.kg).map((x) => [x.reps, x.kg ? `${de(x.kg, 1)} kg` : ''].filter(Boolean).join('×')).join(' ')}`).join(', ')}${m.dur ? ` (${m.dur} Min.)` : ''}`;
-      case 'photo': return 'Fortschrittsfoto (nur auf dem Handy)';
+      case 'photo': return m.cloud ? 'Fortschrittsfoto (im Konto)' : 'Fortschrittsfoto (nur auf dem Handy)';
       default: return m.text || '';
     }
   }
-  const kindName = { dose: 'Injektion', weight: 'Gewicht', bp: 'Blutdruck', mood: 'Befinden', note: 'Tagebuch', symptom: 'Nebenwirkung', measure: 'Körpermaße', photo: 'Foto', intake: 'Zufuhr', workout: 'Workout' };
+  const kindName = { dose: 'Injektion', weight: 'Gewicht', bp: 'Blutdruck', mood: 'Befinden', note: 'Tagebuch', symptom: 'Nebenwirkung', measure: 'Körpermaße', photo: 'Foto', intake: 'Zufuhr', workout: 'Training' };
   const kindColor = { dose: '#22D3EE', weight: '#10E0A0', bp: '#4C82FF', mood: '#22D3EE', note: '#B08CFF', photo: '#B08CFF', symptom: '#FFB547', measure: '#10E0A0', intake: '#4C82FF', workout: '#FFB547' };
   // same measuring points as the app (src/logic.ts MEASURES)
   const MEASURES = [['hals', 'Hals'], ['schultern', 'Schultern'], ['brust', 'Brust'], ['unterbrust', 'Unterbrust'], ['taille', 'Taille'], ['bauch', 'Bauch'], ['huefte', 'Hüfte'], ['gesaess', 'Gesäß'], ['oberarm_l', 'Linker Oberarm'], ['oberarm_r', 'Rechter Oberarm'], ['unterarm_l', 'Linker Unterarm'], ['unterarm_r', 'Rechter Unterarm'], ['handgelenk', 'Handgelenk'], ['oberschenkel_l', 'Linker Oberschenkel'], ['oberschenkel_r', 'Rechter Oberschenkel'], ['wade_l', 'Linke Wade'], ['wade_r', 'Rechte Wade'], ['knoechel', 'Knöchel']];

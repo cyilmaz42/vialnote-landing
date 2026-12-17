@@ -307,3 +307,7 @@ html[data-theme=warm]{--bg:#0A1019;--kobalt:#E35F29;--cyan:#F58A3A;--emerald:#3F
 html[data-theme] .aurora .b1{background:radial-gradient(circle,var(--kobalt),transparent 68%)}
 html[data-theme] .aurora .b2{background:radial-gradient(circle,var(--cyan),transparent 68%)}
 html[data-theme] .navi[aria-current=page]{background:linear-gradient(90deg,color-mix(in srgb,var(--kobalt) 22%,transparent),color-mix(in srgb,var(--cyan) 8%,transparent))}
+/* inline controls in one row: same 40 px height, no extra top margin (v=16) */
+.irow .inp,.row>.inp,.irow .ghost.sm,.row>.ghost.sm{height:40px;margin-top:0;border-radius:14px}
+.irow .ghost.sm,.row>.ghost.sm{border-radius:999px;padding:0 14px;min-width:40px}
+.photos .empty{grid-column:1/-1}
