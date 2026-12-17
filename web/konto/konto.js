@@ -6,6 +6,9 @@
   let range = +sessionStorage.getItem('vn_range') || 30;
   let token = sessionStorage.getItem('vn_token') || '', email = sessionStorage.getItem('vn_email') || '';
   let state = null; // { data, version, updatedAt }
+  const THEMES = [['', 'Kobalt', '#4C82FF', '#22D3EE'], ['ember', 'Glut', '#FF7A1A', '#3BA4FF'], ['volt', 'Volt', '#14F1D9', '#B6FF3B'], ['nacht', 'Nacht', '#8B6BFF', '#4FD8FF'], ['warm', 'Warm', '#E35F29', '#3FA89C']];
+  const setTheme = (k) => { if (k) document.documentElement.setAttribute('data-theme', k); else document.documentElement.removeAttribute('data-theme'); try { localStorage.setItem('vn_theme', k); } catch (e) {} };
+  try { setTheme(localStorage.getItem('vn_theme') || ''); } catch (e) {}
 
   // --- helpers ---------------------------------------------------------
   function h(tag, attrs, ...kids) {
@@ -67,6 +70,9 @@
     return diff >= 0 && diff % sc.every === 0;
   }
   /** mg with the mcg value next to it, e.g. "1,25 mg (1.250 mcg)". */
+  const SYM = { EUR: '€', CHF: 'CHF', USD: '$', GBP: '£', PLN: 'zł', TRY: '₺' };
+  const cur = () => (state && state.data.settings && state.data.settings.currency) || 'EUR';
+  const money = (n, digits = 0) => `${n.toFixed(digits).replace('.', ',')} ${SYM[cur()] || cur()}`;
   const mgx = (mg) => `${de(mg, 3)} mg (${de(mg * 1000, 1)} mcg)`;
   const doseText = (p, units) => (p.pen ? mgx(units * mgPerUnit(p)) : `${de(units)} Units`);
   const moods = ['😣', '😕', '😐', '🙂', '😄'];
@@ -104,6 +110,7 @@
         const r = await api('sync.php', { data: next, baseVersion: state.version });
         state = { data: next, version: r.version, updatedAt: new Date().toISOString() };
         sheet.replaceChildren();
+        webReminders();
         return render(true);
       } catch (e) {
         if (e.status !== 409) throw e;
@@ -163,6 +170,7 @@
     const r = await api('sync.php');
     state = { data: Object.assign({ peptides: [], schedules: [], logs: [], metrics: [] }, r.data || {}), version: r.version, updatedAt: r.updatedAt };
     render();
+    webReminders();
   }
 
   // --- shell -------------------------------------------------------------
@@ -200,6 +208,22 @@
     drawSide();
     const view = { start: viewStart, body: viewBody, vials: viewVials, log: viewLog, wissen: viewWissen, calc: viewRechner, coach: viewCoach, acct: viewAcct }[page] || viewStart;
     app.replaceChildren(h('div', { class: again ? '' : 'in' }, view(), foot()));
+  }
+
+  // --- 3D body (lazy: three.js only loads when a figure is shown) ----------
+  let body3d = null;
+  const loadBody = () => (body3d ||= import('/konto/body3d.js?v=1'));
+  /** Figure with Mann/Frau and Vorne/Hinten switches. opts as body3d.mountBody; returns { el, ready }. */
+  function bodyBox(opts) {
+    let sex = (state.data.settings || {}).body === 'female' ? 'female' : 'male', back = false, view = null, mod = null;
+    const stage = h('div', { class: 'bodystage' }, h('div', { class: 'muted small', style: 'padding:40px 0;text-align:center' }, 'Lade 3D-Figur …'));
+    const seg = (items, get, setv) => { const el = h('div', { class: 'seg', role: 'group' }); const draw = () => el.replaceChildren(...items.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': get() === k ? 'true' : 'false', onclick: () => { setv(k); draw(); } }, l))); draw(); return el; };
+    const el = h('div', { class: 'bodybox' }, h('div', { class: 'row between', style: 'gap:8px;flex-wrap:wrap' },
+      seg([[false, 'Vorne'], [true, 'Hinten']], () => back, (k) => { back = k; view && view.set({ back }); }),
+      seg([['male', 'Mann'], ['female', 'Frau']], () => sex, (k) => { sex = k; view && view.set({ sex, dots: opts.dots ? opts.dots(sex, mod) : [], picked: null }); })), stage);
+    const ready = loadBody().then((m) => { mod = m; view = m.mountBody(stage, { ...opts, sex, dots: opts.dots ? opts.dots(sex, m) : [] }); return m; })
+      .catch(() => { stage.replaceChildren(h('div', { class: 'muted small', style: 'padding:24px 0' }, 'Die 3D-Figur braucht WebGL. Dein Browser hat es gerade nicht.')); return null; });
+    return { el, ready };
   }
 
   // --- charts ------------------------------------------------------------
@@ -349,7 +373,7 @@
         kpi('Plan eingehalten', planned ? (done / planned) * 100 : null, (n) => `${Math.round(n)} %`, planned ? `${done} von ${planned} geplanten Einträgen` : 'kein Plan im Zeitraum', planned && done / planned >= 0.9 ? 'var(--emerald)' : null, 0),
         kpi('Injektionen', doses.length, (n) => String(Math.round(n)), `in ${range} Tagen`, null, 1),
         kpi('Gewicht', wAll.length ? wAll.at(-1).kg : null, (n) => `${de(n, 1)} kg`, delta != null ? `${delta <= 0 ? '−' : '+'}${de(Math.abs(delta), 1)} kg im Zeitraum` : 'noch kein Verlauf', delta != null && delta < 0 ? 'var(--emerald)' : null, 2),
-        kpi(cost ? 'Kosten pro Monat' : 'Befinden', cost ? cost : moodAvg, cost ? (n) => `${Math.round(n)} €` : (n) => `${de(n, 1)}/5`, cost ? 'nach deinem Plan und Preis' : 'Durchschnitt im Zeitraum', null, 3),
+        kpi(cost ? 'Kosten pro Monat' : 'Befinden', cost ? cost : moodAvg, cost ? (n) => money(n) : (n) => `${de(n, 1)}/5`, cost ? 'nach deinem Plan und Preis' : 'Durchschnitt im Zeitraum', null, 3),
         card('c8', 'Gewicht', w.length ? `${w.length} Messungen` : null, lineChart([{ name: 'Gewicht', color: '#10E0A0', points: w.map((m) => [Date.parse(m.at), m.kg]) }], { unit: 'kg', empty: 'Noch kein Gewicht im Zeitraum. Trag es mit „+ Wert eintragen“ ein.' })),
         card('c4', 'Heute', todayPlan.length ? `${todayPlan.filter((x) => x.log).length} von ${todayPlan.length} erledigt` : null,
           todayPlan.length ? todayPlan.map((x) => h('div', { class: 'plan' }, h('span', { class: 'dot', style: `background:${hsl(x.p.hue || 200)}` }), h('span', { class: 'mono muted' }, x.sc.time), h('b', { style: 'flex:1' }, x.p.name), h('span', { class: 'mono muted small' }, doseText(x.p, x.sc.units)), x.log ? h('span', { class: 'ok done' }, '✓') : h('button', { class: 'ok', title: 'Abhaken', 'aria-label': `${x.p.name} ${x.sc.time} abhaken`, onclick: (e) => { e.currentTarget.disabled = true; tick(x); } }, '✓')))
@@ -398,7 +422,81 @@
         card('c6', 'Körperfett', stat(fat, '%'), lineChart([{ name: 'Körperfett', color: '#FFB547', points: fat }], { unit: '%', h: 180 }), addBtn('measure')),
         card('c6', 'Zufuhr heute', 'Ziele legst du in der App fest', intakeRow('water', 'Wasser', 'ml', [250, 500]), intakeRow('protein', 'Eiweiß', 'g', [10, 20, 30]), intakeRow('kcal', 'Kalorien', 'kcal', []),
           h('div', { class: 'muted small', style: 'margin:12px 0 6px' }, 'Wasser, letzte 7 Tage'), bars(water14.map((x) => ({ label: x.label, value: x.value, color: '#4C82FF', text: x.value ? `${de(x.value)} ml` : '–' })), { empty: 'Noch nichts eingetragen.' })),
-        card('c6', 'Workouts', 'eintragen in der App', workouts.length ? h('div', {}, workouts.map((m) => h('div', { class: 'wrow' }, h('span', { class: 'mono small muted' }, new Date(m.at).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })), h('div', {}, h('b', {}, m.text || 'Workout'), h('div', { class: 'muted small' }, metricText(m).replace(/^[^:]*: ?/, '') || '–'))))) : empty('Noch keine Workouts. Starte eins in der App unter „Ich“ → „Workout“.'))));
+        card('c6', 'Injektionsstellen', 'letzte 30 Tage · heller = neuer', siteFigure()),
+        card('c6', 'Fortschrittsfotos', 'nur in deinem Konto, nie öffentlich', photoCard()),
+        card('c6', 'Training', 'eintragen in der App', workouts.length ? h('div', {}, workouts.map((m) => h('div', { class: 'wrow' }, h('span', { class: 'mono small muted' }, new Date(m.at).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })), h('div', {}, h('b', {}, m.text || 'Workout'), h('div', { class: 'muted small' }, metricText(m).replace(/^[^:]*: ?/, '') || '–'))))) : empty('Noch keine Workouts. Starte eins in der App unter „Ich“ → „Training“.'))));
+  }
+
+  function siteFigure() {
+    const recent = state.data.logs.filter((l) => Date.parse(l.at) >= Date.now() - 30 * DAY).sort(byAt);
+    const dots = (sex, mod) => recent.map((l, i) => {
+      const p = l.pt || (mod && mod.anchor(sex, l.site));
+      const k = recent.length > 1 ? i / (recent.length - 1) : 1; // older = dimmer
+      return p ? { p, color: k > 0.8 ? 0xffffff : k > 0.4 ? 0x22d3ee : 0x4c82ff } : null;
+    }).filter(Boolean);
+    const box = bodyBox({ dots, height: 340 });
+    const last = recent.at(-1);
+    return h('div', {}, box.el, h('div', { class: 'muted small', style: 'margin-top:8px' }, recent.length ? `${recent.length} Injektionen${last && last.site ? ` · zuletzt ${last.site}, ${when(last.at)}` : ''}` : 'Noch keine Injektion in den letzten 30 Tagen.'));
+  }
+
+  // Photos: listed from the account (photos.php), shown via blob URLs because the image needs the login token.
+  let photoList = null;
+  const photoUrls = {};
+  async function photoBlob(id) {
+    if (photoUrls[id]) return photoUrls[id];
+    const r = await fetch('/api/app/photos.php?id=' + encodeURIComponent(id), { headers: { Authorization: 'Bearer ' + token } });
+    if (!r.ok) throw new Error('Foto nicht gefunden');
+    return (photoUrls[id] = URL.createObjectURL(await r.blob()));
+  }
+  /** Shrinks a picked image to max 1600 px as JPEG, base64 without prefix. */
+  const shrink = (file) => new Promise((ok, bad) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      ok(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+    };
+    img.onerror = () => bad(new Error('Das Bild lässt sich nicht öffnen.'));
+    img.src = url;
+  });
+  function photoCard() {
+    const grid = h('div', { class: 'photos' }), msg = h('div', { class: 'muted small', role: 'status' });
+    const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true, onchange: async () => {
+      const f = file.files[0]; file.value = '';
+      if (!f) return;
+      msg.textContent = 'Lade hoch …';
+      try {
+        const id = uid(), at = new Date().toISOString();
+        await api('photos.php', { id, at, data: await shrink(f) });
+        photoList = null;
+        await change((d) => ({ ...d, metrics: [{ id, at, kind: 'photo', cloud: true }, ...(d.metrics || [])] }));
+        toast('Foto gespeichert');
+      } catch (e) { msg.textContent = e.message; }
+    } });
+    const show = (list) => {
+      const known = new Map(state.data.metrics.filter((m) => m.kind === 'photo').map((m) => [m.id, m]));
+      const items = list.filter((x) => known.has(x.id));
+      if (!items.length) return grid.replaceChildren(empty('Noch keine Fotos im Konto. Lade hier eins hoch, oder schalte in der App unter Einstellungen → Konto „Fortschrittsfotos im Konto sichern“ ein.'));
+      grid.replaceChildren(...items.map((x) => {
+        const img = h('img', { alt: `Fortschrittsfoto vom ${new Date(x.at).toLocaleDateString('de-DE')}`, loading: 'lazy' });
+        photoBlob(x.id).then((u) => (img.src = u), () => img.remove());
+        const m = known.get(x.id);
+        return h('figure', {}, h('button', { type: 'button', class: 'ph', 'aria-label': 'Foto groß ansehen', onclick: () => openPhoto(x, m) }, img), h('figcaption', { class: 'mono small muted' }, dm(x.at)));
+      }));
+    };
+    (photoList ? Promise.resolve(photoList) : api('photos.php').then((r) => (photoList = r.photos))).then(show, () => grid.replaceChildren(empty('Fotos lassen sich gerade nicht laden.')));
+    return h('div', {}, grid, h('div', { class: 'row', style: 'margin-top:12px;gap:10px;flex-wrap:wrap' }, h('button', { type: 'button', class: 'ghost sm', onclick: () => file.click() }, '+ Foto hochladen'), msg), file);
+  }
+  function openPhoto(x, m) {
+    const img = h('img', { alt: 'Fortschrittsfoto', class: 'bigphoto' });
+    photoBlob(x.id).then((u) => (img.src = u), () => {});
+    const del = h('button', { type: 'button', class: 'ghost danger', onclick: async () => {
+      if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Wirklich löschen?'; return; }
+      await api('photos.php', { delete: x.id }); photoList = null; delete photoUrls[x.id];
+      await removeMetric(x.id); toast('Foto gelöscht');
+    } }, 'Foto löschen');
+    modal(`Foto vom ${new Date(x.at).toLocaleDateString('de-DE')}`, h('div', {}, img, m && m.text ? h('p', { class: 'muted' }, m.text) : null), null, { wide: true, after: del });
   }
 
   // --- Vials & Plan ---------------------------------------------------------
@@ -416,7 +514,7 @@
         h('td', { class: 'mono' }, String(stockCount(p)), stockCount(p) ? h('div', { class: 'muted small' }, p.stock.map((g) => `${g.count}×${de(g.mg)} mg`).join(', ')) : null),
         h('td', { class: 'mono', style: days !== null && days <= p.reorderDays ? 'color:var(--warn)' : '' }, days === null ? '–' : tage(days)),
         h('td', {}, plans.length ? plans.map((x) => h('div', { class: 'small' }, h('span', { class: 'mono' }, x.time), ` · ${planText(x)} · `, h('span', { class: 'mono' }, p.pen ? doseText(p, x.units) : `${de(x.units)} U = ${mgx(x.units * mgPerUnit(p))}`))) : h('span', { class: 'muted' }, 'kein Plan')),
-        h('td', { class: 'mono' }, cost !== null ? `${Math.round(cost)} €` : '–'),
+        h('td', { class: 'mono' }, cost !== null ? money(cost) : '–'),
         h('td', { class: 'small muted' }, [p.lot ? `Charge ${p.lot}` : '', p.vendor || ''].filter(Boolean).join(' · ') || '–', (() => { const e = expiryNote(p); return e ? h('div', { style: e.warn ? 'color:var(--warn);font-weight:600' : '' }, e.text) : null; })()),
         h('td', { class: 'nowrap' }, h('button', { class: 'ghost sm0', onclick: () => openDose({ peptideId: p.id }) }, '+ Injektion'), ' ', h('button', { class: 'ghost sm0', onclick: () => openVial(p) }, 'Bearbeiten')));
     });
@@ -431,7 +529,7 @@
         kpi('Aktive Vials', d.peptides.length, (n) => String(Math.round(n)), null, null, 0),
         kpi('Im Lager', d.peptides.reduce((n, p) => n + stockCount(p), 0), (n) => String(Math.round(n)), 'ungeöffnete Vials/Pens', null, 1),
         kpi('Einträge pro Woche', d.schedules.reduce((n, x) => n + perWeek(x), 0), (n) => de(n, 1), 'laut Plan', null, 2),
-        kpi('Kosten pro Monat', total || null, (n) => `${Math.round(n)} €`, total ? 'aus Preis je Vial' : 'Preis in der App eintragen', null, 3),
+        kpi('Kosten pro Monat', total || null, (n) => money(n), total ? 'aus Preis je Vial' : 'Preis in der App eintragen', null, 3),
         vorratCard(d),
         card('c12', 'Alle Vials', null, h('div', { class: 'tw' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Peptid', 'Inhalt', 'Offenes Vial', 'Lager', 'Reicht noch', 'Plan', 'Monat', 'Charge / Händler', ''].map((t) => h('th', {}, t)))), h('tbody', {}, rows)))),
         card('c12', 'Diese Woche', null, h('div', { class: 'week' }, week.map((day) => h('div', { class: 'wd' + (dayKey(day) === todayKey ? ' now' : '') },
@@ -534,7 +632,62 @@
           h('div', {}, h('b', {}, String(d.logs.length)), h('span', {}, 'Injektionen')), h('div', {}, h('b', {}, String(d.metrics.length)), h('span', {}, 'Körperwerte & Notizen')), h('div', {}, h('b', {}, String(d.peptides.length)), h('span', {}, 'Vials')))),
         card('c6', 'Bericht für dich oder deine Ärztin', null, h('p', { class: 'muted', style: 'margin:0 0 12px' }, 'Alle Einträge als Bericht. Im Druckfenster kannst du „Als PDF speichern“ wählen.'),
           h('div', { class: 'row', style: 'flex-wrap:wrap' }, h('button', { class: 'ghost', onclick: () => printReport(30) }, 'Bericht 30 Tage'), h('button', { class: 'ghost', onclick: () => printReport(90) }, 'Bericht 90 Tage'))),
-        card('c6', 'So hängt es zusammen', null, h('p', { class: 'muted', style: 'margin:0;line-height:1.6' }, 'Was du hier einträgst oder änderst, holt sich die App beim nächsten Öffnen. Erinnerungen, Fotos und Apple Health bleiben auf deinem Handy. Passwort und Konto-Löschung findest du in der App unter Einstellungen → Konto.'))));
+        card('c6', 'Erinnerungen', 'gelten für die App auf deinem Handy', reminderCard()),
+        card('c6', 'Nächste Termine', '7 Tage', upcoming()),
+        card('c6', 'Farbthema', 'für diese Seite in diesem Browser', h('div', { class: 'themes', role: 'radiogroup', 'aria-label': 'Farbthema' }, THEMES.map(([k, name, a, b]) => {
+          const on = (document.documentElement.getAttribute('data-theme') || '') === k;
+          return h('button', { type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', class: 'theme', onclick: () => { setTheme(k); render(true); } }, h('i', { style: `background:linear-gradient(135deg,${a} 50%,${b} 50%)` }), h('span', {}, name));
+        }))),
+        card('c6', 'Währung', 'für Preise und Kosten', h('div', { class: 'seg', role: 'group', 'aria-label': 'Währung' }, Object.keys(SYM).map((k) => h('button', { type: 'button', 'aria-pressed': cur() === k ? 'true' : 'false', onclick: () => change((x) => ({ ...x, settings: { ...(x.settings || {}), currency: k } })) }, k)))),
+        card('c6', 'So hängt es zusammen', null, h('p', { class: 'muted', style: 'margin:0;line-height:1.6' }, 'Was du hier einträgst oder änderst, holt sich die App beim nächsten Öffnen. Apple Health bleibt auf deinem Handy. Fotos sind nur im Konto, wenn du sie hier hochlädst oder in der App das Sichern einschaltest. Passwort und Konto-Löschung findest du in der App unter Einstellungen → Konto.'))));
+  }
+
+  function reminderCard() {
+    const set = state.data.settings || {};
+    const sw = (k, label, sub, dflt) => {
+      const on = dflt ? set[k] !== false : !!set[k];
+      return h('label', { class: 'swrow' }, h('div', {}, h('b', {}, label), h('div', { class: 'muted small' }, sub)),
+        h('input', { type: 'checkbox', role: 'switch', checked: on ? true : null, onchange: (e) => change((x) => ({ ...x, settings: { ...(x.settings || {}), [k]: e.target.checked } })) }));
+    };
+    const perm = typeof Notification === 'undefined' ? 'none' : Notification.permission;
+    return h('div', {},
+      sw('reminders', 'Zu jedem geplanten Eintrag', 'Zur Uhrzeit aus deinem Plan', true),
+      sw('overdue', 'Wenn ein Eintrag überfällig ist', 'Eine Stunde nach der geplanten Zeit', true),
+      sw('discreet', 'Unauffällige Mitteilungen', 'Ohne Peptidnamen und Mengen', false),
+      sw('reorder', 'Rechtzeitig nachbestellen', 'Wenn der Vorrat bald nicht mehr reicht', true),
+      h('div', { class: 'row', style: 'margin-top:12px;gap:10px;flex-wrap:wrap' },
+        perm === 'granted' ? h('span', { class: 'muted small' }, '✓ Dieser Browser erinnert dich auch, solange die Seite offen ist.')
+          : perm === 'default' ? h('button', { type: 'button', class: 'ghost sm', onclick: () => Notification.requestPermission().then(() => { webReminders(); render(true); }) }, 'Auch im Browser erinnern')
+          : h('span', { class: 'muted small' }, perm === 'denied' ? 'Browser-Mitteilungen sind für diese Seite blockiert.' : '')));
+  }
+  function upcoming() {
+    const rows = [];
+    for (let i = 0; i < 7; i++) {
+      const day = startOfDay(Date.now()); day.setDate(day.getDate() + i);
+      const key = dayKey(day);
+      for (const sc of state.data.schedules.filter((x) => plannedOn(x, day)).sort((a, b) => a.time.localeCompare(b.time))) {
+        const p = state.data.peptides.find((x) => x.id === sc.peptideId);
+        if (!p) continue;
+        const done = state.data.logs.some((l) => l.scheduleId === sc.id && dayKey(new Date(l.at)) === key);
+        rows.push(h('div', { class: 'wrow' }, h('span', { class: 'mono small muted' }, `${i === 0 ? 'Heute' : i === 1 ? 'Morgen' : day.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })} ${sc.time}`),
+          h('div', {}, h('b', {}, p.name), h('div', { class: 'muted small' }, done ? '✓ eingetragen' : doseText(p, sc.units)))));
+      }
+    }
+    return rows.length ? h('div', {}, rows.slice(0, 14)) : empty('Kein Plan in den nächsten 7 Tagen.');
+  }
+  // Browser reminders for today's open doses while this page is open (the phone app has its own).
+  let remTimers = [];
+  function webReminders() {
+    remTimers.forEach(clearTimeout); remTimers = [];
+    if (!state || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const set = state.data.settings || {}, now = Date.now(), key = dayKey(new Date());
+    if (set.reminders === false) return;
+    for (const sc of state.data.schedules.filter((x) => plannedOn(x, new Date()))) {
+      const p = state.data.peptides.find((x) => x.id === sc.peptideId);
+      const at = startOfDay(now).getTime() + mins(sc.time) * 60000;
+      if (!p || at <= now || state.data.logs.some((l) => l.scheduleId === sc.id && dayKey(new Date(l.at)) === key)) continue;
+      remTimers.push(setTimeout(() => new Notification(set.discreet ? 'Vialnote' : `${p.name} · ${sc.time}`, { body: set.discreet ? 'Erinnerung zu deinem Plan' : `Eintrag fällig: ${doseText(p, sc.units)}`, tag: sc.id }), at - now));
+    }
   }
 
   // --- stock logic (same rules as the app's logic.ts) ----------------------------
@@ -594,7 +747,7 @@
   const forget = (d, ids) => [...(d.deleted || []), ...ids].slice(-2000);
   const clean = (o) => JSON.parse(JSON.stringify(o)); // drops undefined fields
 
-  function logDose(pid, units, at, site, scheduleId) {
+  function logDose(pid, units, at, site, scheduleId, pt) {
     const id = uid();
     return change((d) => {
       const before = d.peptides.find((p) => p.id === pid);
@@ -602,7 +755,7 @@
       const mg = r3(units * mgPerUnit(before));
       let after = consume(before, mg);
       if (stockCount(after) < stockCount(before)) after = { ...after, mixedAt: dayKey(new Date(at)) }; // a stock vial was opened
-      const log = clean({ id, peptideId: pid, scheduleId, units: r3(units), mg, site: site || undefined, at });
+      const log = clean({ id, peptideId: pid, scheduleId, units: r3(units), mg, site: site || undefined, pt: pt || undefined, at });
       return { ...d, peptides: d.peptides.map((p) => (p.id === pid ? after : p)), logs: [...d.logs, log], water: waterAfter(d.water, before, after) };
     });
   }
@@ -734,6 +887,9 @@
     const amt = field('Units', { inputmode: 'decimal' });
     const at = field('Zeitpunkt', { type: 'datetime-local', value: localInput(Date.now()) });
     const site = field('Stelle (optional)', { list: 'vn-sites', placeholder: 'z. B. Bauch links' });
+    let pt = null;
+    const fig = bodyBox({ pick: true, height: 320, onPick: (p, name) => { pt = p; site.inp.value = name; } });
+    site.inp.addEventListener('input', () => { pt = null; });
     const out = h('div', { class: 'mono conv' }), info = h('div', { class: 'muted small' }), syrBox = h('div', { class: 'syrbox' });
     let syr = null;
     const units = () => { const v = num(amt.inp.value); return !(v > 0) ? 0 : p.pen ? v / (mgPerUnit(p) || 1) : v; };
@@ -757,7 +913,7 @@
     modal('Injektion eintragen', h('div', {}, h('datalist', { id: 'vn-sites' }, sites.map((x) => h('option', { value: x }))),
       d.peptides.length > 1 ? h('label', {}, h('span', { class: 'lbl' }, 'Vial'), sel) : h('div', { class: 'h2' }, p.name),
       h('div', { style: 'margin:8px 0 12px' }, info),
-      h('div', { class: 'fields' }, amt.el, at.el), syrBox, out, site.el),
+      h('div', { class: 'fields' }, amt.el, at.el), syrBox, out, site.el, h('div', { class: 'muted small', style: 'margin:10px 0 6px' }, 'Oder klick die Stelle am Körper an:'), fig.el),
     async () => {
       const u = units(), max = p.syringe || 100;
       if (!(u > 0)) return p.pen ? 'Bitte die Menge in mg eintragen.' : 'Bitte die Units eintragen.';
@@ -768,7 +924,7 @@
       const key = dayKey(t), dd = state.data;
       const open = dd.schedules.filter((x) => x.peptideId === p.id && plannedOn(x, t) && !dd.logs.some((l) => l.scheduleId === x.id && dayKey(new Date(l.at)) === key));
       const sc = pre.scheduleId || (open.sort((a, b) => Math.abs(mins(a.time) - t.getHours() * 60 - t.getMinutes()) - Math.abs(mins(b.time) - t.getHours() * 60 - t.getMinutes()))[0] || {}).id;
-      await logDose(p.id, u, t.toISOString(), site.inp.value.trim(), sc);
+      await logDose(p.id, u, t.toISOString(), site.inp.value.trim(), sc, pt);
       toast(`${p.name} eingetragen`);
     }, { save: 'Eintragen' });
   }
@@ -788,7 +944,7 @@
     const ml = field('', { value: val(p.waterMl || ''), inputmode: 'decimal' });
     const left = field('', { value: isNew ? '' : val(p.currentLeft), inputmode: 'decimal', placeholder: 'leer = voll' });
     const re = field('Warnen ab … Tagen Vorrat', { value: p.reorderDays, inputmode: 'numeric' });
-    const price = field('Preis pro Stück (€, optional)', { value: val(p.price || ''), inputmode: 'decimal' });
+    const price = field(`Preis pro Stück (${cur()}, optional)`, { value: val(p.price || ''), inputmode: 'decimal' });
     const lot = field('Charge / Lot', { value: p.lot || '' }), ven = field('Händler', { value: p.vendor || '' });
     const bought = field('Gekauft am', { type: 'date', value: p.boughtAt || '' }), exp = field('Läuft ab am', { type: 'date', value: p.expiresAt || '' });
     const pur = field('Reinheit (%)', { value: val(p.purity || ''), inputmode: 'decimal', placeholder: 'z. B. 99,1' }), lab = field('Prüflabor', { value: p.lab || '', placeholder: 'z. B. Janoshik' });

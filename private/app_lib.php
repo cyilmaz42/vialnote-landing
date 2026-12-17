@@ -48,6 +48,10 @@ function app_db(): PDO
         user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
         month TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (user_id, month))");
+    $db->exec("CREATE TABLE IF NOT EXISTS app_photos (
+        id TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        at TEXT NOT NULL, mime TEXT NOT NULL, bytes INTEGER NOT NULL,
+        PRIMARY KEY (user_id, id))");
     $db->exec("CREATE TABLE IF NOT EXISTS app_attempts (ip_hash TEXT NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))");
     $db->exec('CREATE INDEX IF NOT EXISTS idx_attempts ON app_attempts(ip_hash, kind, created_at)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mem_user ON app_memory(user_id)');
@@ -77,6 +81,12 @@ function bearer(): string
 {
     $h = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
     return preg_match('/^Bearer\s+(\S+)$/', $h, $m) ? $m[1] : '';
+}
+
+/** Ordner der Fotos eines Nutzers, neben der Datenbank (außerhalb des Webroots). */
+function photo_dir(int $userId): string
+{
+    return dirname(cfg('db_path')) . '/photos/' . $userId;
 }
 
 /** Angemeldeter Nutzer oder 401. */
