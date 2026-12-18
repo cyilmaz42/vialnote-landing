@@ -9,7 +9,7 @@ header('Access-Control-Allow-Headers: Authorization, Content-Type');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') { http_response_code(204); exit; }
 
-const AI_LIMITS = ['pro' => 300, 'lifetime' => 30, 'free' => 0]; // keine Gratis-Stufe mehr (Dez. 2026): Coach nur mit Pro/Lifetime // Nachrichten pro Monat; per config 'ai_limits' änderbar
+const AI_LIMITS = ['pro' => 300, 'lifetime' => 30, 'free' => 0]; // Coach-Nachrichten pro Monat, keine Gratis-Stufe; per config 'ai_limits' änderbar
 const MAX_BLOB = 3_000_000; // Bytes je Nutzer-Datensatz
 
 function app_db(): PDO

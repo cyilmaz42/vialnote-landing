@@ -1205,7 +1205,7 @@
         chat.push({ role: 'assistant', content: r.reply }); ai.used = r.used; ai.limit = r.limit;
         if ((r.remembered || []).length) api('memory.php').then((m) => { coachMem = m.memory; drawMem(); }).catch(() => {});
       } catch (e) {
-        chat.push({ role: 'assistant', content: e.body && e.body.error === 'limit' ? 'Dein Fragen-Kontingent für diesen Monat ist aufgebraucht.' : e.body && e.body.error === 'consent' ? 'Bitte zuerst einwilligen.' : e.message });
+        chat.push({ role: 'assistant', content: e.body && (e.body.code === 'limit' || e.body.error === 'limit') ? (e.body.code ? e.body.error : 'Dein Fragen-Kontingent für diesen Monat ist aufgebraucht.') : e.body && e.body.error === 'consent' ? 'Bitte zuerst einwilligen.' : e.message });
       }
       coachBusy = false; sessionStorage.setItem('vn_chat', JSON.stringify(chat.slice(-40)));
       info.textContent = `${ai.used ?? 0} von ${ai.limit ?? '–'} Fragen diesen Monat`;
