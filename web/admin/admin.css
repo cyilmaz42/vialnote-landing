@@ -368,3 +368,4 @@ a.walink{color:#1fa855;font-weight:600}
 .steps.done{opacity:.7}.row.wrap{flex-wrap:wrap;align-items:center}.row.wrap input{flex:1 1 240px}
 .testercfg{margin-top:18px}.testercfg summary{cursor:pointer;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.testercfg form{margin-top:14px}
 .s-eingeladen{--c:var(--blue)}.s-installiert,.s-feedback{--c:var(--green)}.s-neu{--c:var(--amber)}.s-inaktiv{--c:var(--faint)}
+@media(max-width:480px){th,td{padding:10px 8px}th:first-child,td:first-child{padding-left:14px}a.walink+.tag{margin-top:4px}td.right{white-space:normal}}

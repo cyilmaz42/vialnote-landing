@@ -21,7 +21,7 @@ return [
             'eingeladen_am' => ['Eingeladen am', 'date'],
             'notiz' => ['Notiz / Feedback', 'textarea'],
         ],
-        'list' => ['name', 'geraet', 'telefon', 'status', 'eingeladen_am'],
+        'list' => ['name', 'geraet', 'status'],
     ],
     'content' => [
         'title' => 'Redaktionsplan', 'one' => 'Beitrag', 'order' => 'datum ASC, id ASC', 'ai' => 'text',

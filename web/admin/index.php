@@ -25,7 +25,7 @@ if (!logged_in()) {
     }
     $db->exec("DELETE FROM admin_logins WHERE created_at < datetime('now','-30 days')");
     ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261219t"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
+<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261219u"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
 <body class="login"><div class="bg" aria-hidden="true"></div><form method="post" class="card loginbox">
 <div class="brand"><span class="dot"></span>Vialnote <small>Admin</small></div>
 <?php if ($error): ?><p class="err"><?= h($error) ?></p><?php endif; ?>
@@ -126,12 +126,13 @@ if ($method === 'POST') {
     }
 
     if ($p === 'testers' && $action === 'tester_cfg') {
+        $bad = 0;
         foreach (TESTER_DEFAULTS as $k => $d) {
             $v = str_replace("\r\n", "\n", trim((string) ($_POST[$k] ?? '')));
-            if (str_starts_with($k, 'tester_link') || $k === 'tester_play_console') { if ($v !== '' && !preg_match('#^https://#', $v)) continue; }
+            if (str_starts_with($k, 'tester_link') || $k === 'tester_play_console') { if ($v !== '' && !preg_match('#^https://#', $v)) { $bad++; continue; } }
             setting($k, $v === $d ? '' : mb_substr($v, 0, 4000)); // leer = Startwert
         }
-        flash('Einladung gespeichert.');
+        flash($bad ? 'Gespeichert, aber ein Link ohne https:// wurde nicht übernommen.' : 'Einladung gespeichert.');
         go('p=testers');
     }
 
@@ -176,7 +177,7 @@ function del_form(string $p, int $id, string $csrf): string
         . '<button name="action" value="delete" class="link danger">Löschen</button></form>';
 }
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261219t"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261219t" defer></script></head>
+<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261219u"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261219u" defer></script></head>
 <body data-csrf="<?= h($csrf) ?>"><div class="bg" aria-hidden="true"></div><div class="shell">
 <nav class="side">
   <div class="brand"><span class="logo"><img src="/favicon.svg" alt=""></span><span class="bt">Vialnote <small>Admin</small></span><button type="button" class="iconbtn sm" data-rail title="Leiste ein-/ausklappen" aria-label="Leiste ein- oder ausklappen"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 4v16"/></svg></button></div>
@@ -468,7 +469,7 @@ elseif ($p === 'testers' && isset($_GET['invite'])):
     <label>Text<textarea id="t-msg" rows="14"><?= h($msg) ?></textarea></label>
     <?php if (preg_match('/\{\w+\}/', $msg)): ?><p class="late">Einige Platzhalter sind noch leer (z. B. Gmail). Bitte ergänzen.</p><?php endif; ?>
     <div class="actions">
-      <?php if ($num): ?><a class="btn wa" id="t-wa" data-num="<?= h($num) ?>" data-id="<?= (int) $row['id'] ?>" href="https://wa.me/<?= h($num) ?>?text=<?= h(rawurlencode($msg)) ?>" target="_blank" rel="noopener">Per WhatsApp einladen</a><?php endif; ?>
+      <?php if ($android && !$row['gmail']): ?><span class="late">Erst die Gmail-Adresse eintragen, dann kannst du einladen.</span><?php elseif ($num): ?><a class="btn wa" id="t-wa" data-num="<?= h($num) ?>" data-id="<?= (int) $row['id'] ?>" href="https://wa.me/<?= h($num) ?>?text=<?= h(rawurlencode($msg)) ?>" target="_blank" rel="noopener">Per WhatsApp einladen</a><?php endif; ?>
       <button type="button" class="btn ghost" data-copy="t-msg">Text kopieren</button>
       <form method="post" class="inline"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="testers"><input type="hidden" name="id" value="<?= (int) $row['id'] ?>"><button name="action" value="invited" class="btn ghost">Als eingeladen markieren</button></form>
     </div>

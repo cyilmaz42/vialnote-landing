@@ -109,10 +109,9 @@ function tester_cfg(string $k): string { return setting($k) ?: TESTER_DEFAULTS[$
 /** WhatsApp will die Nummer international ohne + und ohne führende Nullen; 0170… wird als deutsche Nummer gelesen. */
 function wa_number(string $raw): string
 {
-    $d = preg_replace('/\D+/', '', $raw);
-    if (str_starts_with(trim($raw), '+')) return $d;
+    $d = preg_replace('/\D+/', '', str_replace('(0)', '', $raw));
     if (str_starts_with($d, '00')) return substr($d, 2);
-    if (str_starts_with($d, '0')) return '49' . substr($d, 1);
+    if (!str_starts_with(trim($raw), '+') && str_starts_with($d, '0')) return '49' . substr($d, 1);
     return $d;
 }
 
