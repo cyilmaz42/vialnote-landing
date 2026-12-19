@@ -10,6 +10,7 @@ header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') { http_response_code(204); exit; }
 
 const AI_LIMITS = ['pro' => 300, 'lifetime' => 30, 'free' => 0]; // Coach-Nachrichten pro Monat, keine Gratis-Stufe; per config 'ai_limits' änderbar
+const COMP_EMAILS = ['review@vialnote.de'];
 const MAX_BLOB = 3_000_000; // Bytes je Nutzer-Datensatz
 
 function app_db(): PDO
@@ -129,6 +130,8 @@ function check_password(string $p): void
  */
 function user_plan(array $u): string
 {
+    // Store-Prüfer (Google/Apple) brauchen Pro ohne Kauf; Liste per config 'comp_emails' änderbar.
+    if (in_array($u['email'], cfg('comp_emails') ?: COMP_EMAILS, true)) return 'pro';
     $secret = server_secret('revenuecat_secret');
     if ($secret === '') return in_array(cfg('beta_plan'), ['pro', 'lifetime'], true) ? cfg('beta_plan') : 'free';
     if ($u['plan_checked_at'] && strtotime($u['plan_checked_at'] . ' UTC') > time() - 600) return $u['plan'];
