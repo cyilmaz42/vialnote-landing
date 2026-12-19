@@ -95,6 +95,35 @@ function setting(string $k, ?string $set = null): string
     return (string) $st->fetchColumn();
 }
 function ai_key(): string { return (string) cfg('anthropic_api_key') ?: setting('anthropic_api_key'); }
+
+// Tester-Einladung: Links und Texte sind im Dashboard änderbar, das hier sind die Startwerte.
+const TESTER_DEFAULTS = [
+    'tester_link_iphone' => 'https://testflight.apple.com/join/ZavQbuHC',
+    'tester_link_android' => 'https://play.google.com/apps/internaltest/4700016886326301625',
+    'tester_play_console' => 'https://play.google.com/console/u/1/developers/5245828836886194965/app/4976092659472400499/tracks/internal-testing?tab=testers',
+    'tester_text_iphone' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf dem iPhone:\n1. TestFlight aus dem App Store laden: https://apps.apple.com/app/testflight/id899247664\n2. Diesen Link öffnen: {link}\n3. „Akzeptieren“ und „Installieren“ tippen.\n\nFeedback gern einfach hier per WhatsApp. Danke dir! 🙏\nCetin",
+    'tester_text_android' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf Android:\n1. Diesen Link öffnen, angemeldet mit deinem Google-Konto {gmail}: {link}\n2. „Tester werden“ tippen.\n3. Dann „Bei Google Play herunterladen“ tippen und installieren.\n\nFalls der Link „nicht verfügbar“ sagt: kurz Bescheid geben, dann trage ich dich nach. Feedback gern einfach hier per WhatsApp. Danke dir! 🙏\nCetin",
+];
+function tester_cfg(string $k): string { return setting($k) ?: TESTER_DEFAULTS[$k]; }
+
+/** WhatsApp will die Nummer international ohne + und ohne führende Nullen; 0170… wird als deutsche Nummer gelesen. */
+function wa_number(string $raw): string
+{
+    $d = preg_replace('/\D+/', '', str_replace('(0)', '', $raw));
+    if (str_starts_with($d, '00')) return substr($d, 2);
+    if (!str_starts_with(trim($raw), '+') && str_starts_with($d, '0')) return '49' . substr($d, 1);
+    return $d;
+}
+
+function tester_message(array $t): string
+{
+    $dev = ($t['geraet'] ?? '') === 'android' ? 'android' : 'iphone';
+    return fill(tester_cfg("tester_text_$dev"), [
+        'vorname' => trim(explode(' ', trim((string) $t['name']))[0] ?? ''), 'name' => (string) $t['name'],
+        'link' => tester_cfg("tester_link_$dev"), 'gmail' => $t['gmail'] ?? null,
+    ]);
+}
+
 $SUGGEST = require __DIR__ . '/admin_suggest.php';
 
 // Vorschläge, die noch nicht übernommen oder verworfen wurden
@@ -211,6 +240,7 @@ function nav_counts(PDO $db): array
         'shops' => $one("SELECT COUNT(*) FROM a_shops WHERE status NOT IN ('absage') OR status IS NULL"),
         'templates' => $one('SELECT COUNT(*) FROM a_templates'),
         'plans' => $one('SELECT COUNT(*) FROM a_plans'),
+        'testers' => $one("SELECT COUNT(*) FROM a_testers WHERE status IS NULL OR status != 'inaktiv'"),
     ];
 }
 
@@ -262,6 +292,7 @@ function icon(string $k): string
         'payments' => 'M17 7a5 5 0 1 0 0 10M4 10h9M4 14h9',
         'theme' => 'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10',
         'logout' => 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11',
+        'testers' => 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2M9 9l2 2 4-4',
         'calendar' => 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2',
     ][$k] ?? '';
     return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="' . $d . '"/></svg>';

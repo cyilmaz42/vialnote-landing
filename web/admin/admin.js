@@ -88,3 +88,13 @@ ns?.addEventListener('keydown', e => { if (e.key === 'Enter') { const a = list.q
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && ns) { e.preventDefault(); if (document.documentElement.classList.contains('rail')) document.querySelector('[data-rail]').click(); ns.focus(); } });
 // Neu-Menü bei Klick daneben schließen
 addEventListener('click', e => document.querySelectorAll('.newmenu[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
+
+// Tester-Einladung: WhatsApp-Link folgt dem Text, Klick markiert als eingeladen
+const wa = document.getElementById('t-wa');
+if (wa) {
+  document.getElementById('t-msg').addEventListener('input', e => { wa.href = 'https://wa.me/' + wa.dataset.num + '?text=' + encodeURIComponent(e.target.value); });
+  wa.addEventListener('click', () => {
+    const fd = new FormData(); fd.set('csrf', csrf); fd.set('p', 'testers'); fd.set('action', 'invited'); fd.set('id', wa.dataset.id); fd.set('ajax', '1');
+    fetch('./', { method: 'POST', body: fd, keepalive: true }).then(() => setTimeout(() => location.reload(), 1500)).catch(() => {});
+  });
+}

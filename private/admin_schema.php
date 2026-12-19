@@ -4,7 +4,25 @@
 const OUTREACH_STATUS = ['recherche' => 'Recherche', 'entwurf' => 'Entwurf fertig', 'angeschrieben' => 'Angeschrieben',
     'nachfassen' => 'Nachfassen', 'antwort' => 'Antwort erhalten', 'zusage' => 'Zusage', 'absage' => 'Absage', 'pausiert' => 'Pausiert'];
 
+const TESTER_STATUS = ['neu' => 'Neu', 'eingeladen' => 'Eingeladen', 'installiert' => 'Installiert', 'feedback' => 'Feedback gegeben', 'inaktiv' => 'Inaktiv'];
+
 return [
+    'testers' => [
+        'title' => 'Tester', 'one' => 'Tester', 'order' => "CASE status WHEN 'neu' THEN 0 WHEN 'eingeladen' THEN 1 WHEN 'inaktiv' THEN 3 ELSE 2 END, id DESC",
+        'intro' => 'Leute zum Testen per WhatsApp einladen. iPhone bekommt den TestFlight-Link, Android den Play-Testlink. Bei Android muss die Gmail-Adresse vorher in der Play-Testerliste stehen.',
+        'whatsapp' => true,
+        'fields' => [
+            'name' => ['Name', 'text'],
+            'telefon' => ['WhatsApp-Nummer', 'text'],
+            'geraet' => ['Gerät', 'select', ['iphone' => 'iPhone', 'android' => 'Android']],
+            'gmail' => ['Google-Konto (Gmail, nur Android)', 'email'],
+            'play_liste' => ['In Play-Testerliste', 'select', ['nein' => 'Noch nicht', 'ja' => 'Eingetragen']],
+            'status' => ['Status', 'select', TESTER_STATUS],
+            'eingeladen_am' => ['Eingeladen am', 'date'],
+            'notiz' => ['Notiz / Feedback', 'textarea'],
+        ],
+        'list' => ['name', 'geraet', 'status'],
+    ],
     'content' => [
         'title' => 'Redaktionsplan', 'one' => 'Beitrag', 'order' => 'datum ASC, id ASC', 'ai' => 'text',
         'intro' => 'Posts für Instagram, TikTok, YouTube & Co. planen. Hinweis: keine Heilversprechen, keine Dosierangaben, keine Werbung für Peptide als Arzneimittel.',

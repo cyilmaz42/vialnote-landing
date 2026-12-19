@@ -25,7 +25,7 @@ if (!logged_in()) {
     }
     $db->exec("DELETE FROM admin_logins WHERE created_at < datetime('now','-30 days')");
     ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
+<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261219u"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
 <body class="login"><div class="bg" aria-hidden="true"></div><form method="post" class="card loginbox">
 <div class="brand"><span class="dot"></span>Vialnote <small>Admin</small></div>
 <?php if ($error): ?><p class="err"><?= h($error) ?></p><?php endif; ?>
@@ -45,7 +45,7 @@ $def = $SCHEMA[$p] ?? null;
 if ($method === 'POST') {
     if ($action === 'logout') { $_SESSION = []; session_destroy(); go(''); }
 
-    if ($action === 'save' && $def) {
+    if (($action === 'save' || $action === 'save_invite') && $def) {
         $vals = [];
         foreach ($def['fields'] as $f => $fd) {
             $v = trim((string) ($_POST[$f] ?? ''));
@@ -58,6 +58,7 @@ if ($method === 'POST') {
             if ($fd[1] === 'url' && !preg_match('#^https?://#i', $v)) $v = 'https://' . $v;
             $vals[$f] = $v;
         }
+        if ($p === 'testers') $vals['status'] ??= 'neu';
         $id = (int) ($_POST['id'] ?? 0);
         $cols = array_keys($vals);
         if ($id) {
@@ -68,6 +69,7 @@ if ($method === 'POST') {
                 ->execute(array_values($vals));
         }
         flash($def['one'] . ' gespeichert.');
+        if ($action === 'save_invite' && $p === 'testers') go('p=testers&invite=' . ($id ?: (int) $db->lastInsertId()));
         go("p=$p");
     }
 
@@ -114,6 +116,26 @@ if ($method === 'POST') {
         go('p=ai');
     }
 
+    if ($p === 'testers' && in_array($action, ['invited', 'play_ok'], true)) {
+        $id = (int) ($_POST['id'] ?? 0);
+        if ($action === 'invited') $db->prepare("UPDATE a_testers SET status=CASE WHEN status IS NULL OR status='neu' THEN 'eingeladen' ELSE status END, eingeladen_am=date('now','localtime'), updated_at=datetime('now') WHERE id=?")->execute([$id]);
+        else $db->prepare("UPDATE a_testers SET play_liste='ja', updated_at=datetime('now') WHERE id=?")->execute([$id]);
+        if (!empty($_POST['ajax'])) { http_response_code(204); exit; }
+        flash($action === 'invited' ? 'Als eingeladen markiert.' : 'Gmail als eingetragen markiert.');
+        go("p=testers&invite=$id");
+    }
+
+    if ($p === 'testers' && $action === 'tester_cfg') {
+        $bad = 0;
+        foreach (TESTER_DEFAULTS as $k => $d) {
+            $v = str_replace("\r\n", "\n", trim((string) ($_POST[$k] ?? '')));
+            if (str_starts_with($k, 'tester_link') || $k === 'tester_play_console') { if ($v !== '' && !preg_match('#^https://#', $v)) { $bad++; continue; } }
+            setting($k, $v === $d ? '' : mb_substr($v, 0, 4000)); // leer = Startwert
+        }
+        flash($bad ? 'Gespeichert, aber ein Link ohne https:// wurde nicht übernommen.' : 'Einladung gespeichert.');
+        go('p=testers');
+    }
+
     if ($action === 'contacted' && $def && isset($def['outreach'])) {
         $db->prepare("UPDATE " . tbl($p) . " SET status='angeschrieben', letzter_kontakt=date('now','localtime'), naechster_schritt=date('now','localtime','+7 days'), updated_at=datetime('now') WHERE id=?")
             ->execute([(int) ($_POST['id'] ?? 0)]);
@@ -139,7 +161,7 @@ if (isset($_GET['csv'])) {
 // ---------- Ansicht ----------
 $NAV = [
     'Start' => ['overview' => 'Übersicht'],
-    'Community' => ['subscribers' => 'Anmeldungen', 'feedback' => 'Wünsche', 'reviews' => 'Bewertungen'],
+    'Community' => ['subscribers' => 'Anmeldungen', 'testers' => 'Tester', 'feedback' => 'Wünsche', 'reviews' => 'Bewertungen'],
     'Marketing' => ['content' => 'Redaktionsplan', 'influencer' => 'Influencer', 'shops' => 'Shops', 'templates' => 'Mail-Vorlagen', 'ai' => 'KI-Assistent'],
     'App & Umsatz' => ['downloads' => 'Downloads', 'plans' => 'Abo-Pläne', 'payments' => 'Zahlungen'],
 ];
@@ -155,13 +177,13 @@ function del_form(string $p, int $id, string $csrf): string
         . '<button name="action" value="delete" class="link danger">Löschen</button></form>';
 }
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js" defer></script></head>
+<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261219u"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261219u" defer></script></head>
 <body data-csrf="<?= h($csrf) ?>"><div class="bg" aria-hidden="true"></div><div class="shell">
 <nav class="side">
   <div class="brand"><span class="logo"><img src="/favicon.svg" alt=""></span><span class="bt">Vialnote <small>Admin</small></span><button type="button" class="iconbtn sm" data-rail title="Leiste ein-/ausklappen" aria-label="Leiste ein- oder ausklappen"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 4v16"/></svg></button></div>
   <div class="navtools"><label class="navsearch"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Suche" aria-label="Menü durchsuchen" data-navsearch><kbd>Strg K</kbd></label>
     <details class="newmenu"><summary class="iconbtn" title="Neu anlegen" aria-label="Neu anlegen"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></summary>
-      <div><a href="?p=content&amp;edit=new"><?= icon('content') ?>Beitrag</a><a href="?p=influencer&amp;edit=new"><?= icon('influencer') ?>Influencer</a><a href="?p=shops&amp;edit=new"><?= icon('shops') ?>Shop</a><a href="?p=templates&amp;edit=new"><?= icon('templates') ?>Mail-Vorlage</a></div></details></div>
+      <div><a href="?p=testers&amp;edit=new"><?= icon('testers') ?>Tester</a><a href="?p=content&amp;edit=new"><?= icon('content') ?>Beitrag</a><a href="?p=influencer&amp;edit=new"><?= icon('influencer') ?>Influencer</a><a href="?p=shops&amp;edit=new"><?= icon('shops') ?>Shop</a><a href="?p=templates&amp;edit=new"><?= icon('templates') ?>Mail-Vorlage</a></div></details></div>
   <div class="navlist"><i class="glide" aria-hidden="true"></i>
   <?php $NC = nav_counts($db); $GC = ['Start' => 'blue', 'Community' => 'green', 'Marketing' => 'violet', 'App & Umsatz' => 'amber'];
   foreach ($NAV as $group => $items): ?><div class="group"><?= h($group) ?></div>
@@ -414,6 +436,47 @@ elseif ($def && isset($def['outreach']) && isset($_GET['contact'])):
   </div>
 
 <?php
+// ===== Tester per WhatsApp einladen =====
+elseif ($p === 'testers' && isset($_GET['invite'])):
+    $st = $db->prepare('SELECT * FROM a_testers WHERE id=?');
+    $st->execute([(int) $_GET['invite']]);
+    $row = $st->fetch() ?: go('p=testers');
+    $android = $row['geraet'] === 'android';
+    $num = wa_number((string) $row['telefon']);
+    $msg = tester_message($row);
+    $needPlay = $android && $row['play_liste'] !== 'ja';
+?>
+  <div class="head"><h2 class="pagetitle">Einladen: <?= h($row['name']) ?></h2><a class="btn ghost" href="?p=testers&amp;edit=<?= (int) $row['id'] ?>">Daten bearbeiten</a></div>
+  <p class="intro"><span class="tag s-<?= h($row['status']) ?>"><?= h(TESTER_STATUS[$row['status']] ?? 'Neu') ?></span>
+    · <?= $android ? 'Android' : ($row['geraet'] === 'iphone' ? 'iPhone' : '<span class="late">Gerät fehlt</span>') ?>
+    · <?= $num ? '+' . h($num) : '<span class="late">keine WhatsApp-Nummer</span>' ?>
+    <?php if ($row['eingeladen_am']): ?> · eingeladen am <?= h(date('d.m.Y', strtotime($row['eingeladen_am']))) ?><?php endif; ?></p>
+  <?php if (!$row['geraet']): ?><p class="late">Bitte erst das Gerät eintragen, sonst weiß ich nicht, welcher Link in die Nachricht gehört (gerade: iPhone).</p><?php endif; ?>
+  <?php if ($android): ?>
+  <div class="card steps<?= $needPlay ? '' : ' done' ?>">
+    <div class="cardhead"><h2>Schritt 1: Gmail in die Play-Testerliste</h2><span class="tag <?= $needPlay ? 's-offen' : 's-erledigt' ?>"><?= $needPlay ? 'offen' : 'erledigt' ?></span></div>
+    <?php if (!$row['gmail']): ?><p class="late">Noch keine Gmail-Adresse hinterlegt. Ohne sie lässt Google die Person nicht in den Test. <a href="?p=testers&amp;edit=<?= (int) $row['id'] ?>">Jetzt eintragen</a></p>
+    <?php else: ?>
+    <p>Google lässt nur Konten aus der Liste „Interne Tester“ in den Test. Das geht nur in der Play Console (Google bietet dafür keine Schnittstelle): Liste öffnen, Adresse einfügen, Enter, „Änderungen speichern“.</p>
+    <div class="row wrap"><input id="t-gmail" value="<?= h($row['gmail']) ?>" readonly><button type="button" class="btn ghost" data-copy="t-gmail">Gmail kopieren</button>
+      <a class="btn ghost" href="<?= h(tester_cfg('tester_play_console')) ?>" target="_blank" rel="noopener">Play Console öffnen</a>
+      <?php if ($needPlay): ?><form method="post" class="inline"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="testers"><input type="hidden" name="id" value="<?= (int) $row['id'] ?>"><button name="action" value="play_ok" class="btn">Ist eingetragen</button></form><?php endif; ?></div>
+    <?php endif; ?>
+  </div>
+  <?php endif; ?>
+  <div class="card form">
+    <div class="cardhead"><h2><?= $android ? 'Schritt 2: ' : '' ?>Nachricht per WhatsApp</h2><span class="muted small">kannst du vor dem Senden ändern</span></div>
+    <label>Text<textarea id="t-msg" rows="14"><?= h($msg) ?></textarea></label>
+    <?php if (preg_match('/\{\w+\}/', $msg)): ?><p class="late">Einige Platzhalter sind noch leer (z. B. Gmail). Bitte ergänzen.</p><?php endif; ?>
+    <div class="actions">
+      <?php if ($android && !$row['gmail']): ?><span class="late">Erst die Gmail-Adresse eintragen, dann kannst du einladen.</span><?php elseif ($num): ?><a class="btn wa" id="t-wa" data-num="<?= h($num) ?>" data-id="<?= (int) $row['id'] ?>" href="https://wa.me/<?= h($num) ?>?text=<?= h(rawurlencode($msg)) ?>" target="_blank" rel="noopener">Per WhatsApp einladen</a><?php endif; ?>
+      <button type="button" class="btn ghost" data-copy="t-msg">Text kopieren</button>
+      <form method="post" class="inline"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="testers"><input type="hidden" name="id" value="<?= (int) $row['id'] ?>"><button name="action" value="invited" class="btn ghost">Als eingeladen markieren</button></form>
+    </div>
+    <p class="muted">Der Button öffnet WhatsApp mit fertigem Text an <?= $num ? '+' . h($num) : 'die Nummer' ?>. Du tippst dort nur noch auf Senden. Der Tester wird dabei automatisch als eingeladen markiert.</p>
+  </div>
+
+<?php
 // ===== Formular =====
 elseif ($def && isset($_GET['edit'])):
     $row = [];
@@ -435,7 +498,8 @@ elseif ($def && isset($_GET['edit'])):
       <?php endif; ?></label>
     <?php endforeach; ?>
     <div class="actions wide"><button name="action" value="save" class="btn">Speichern</button>
-      <?php if (isset($def['outreach']) && $row): ?><a class="btn ghost" href="?p=<?= $p ?>&amp;contact=<?= (int) $row['id'] ?>">Mail vorbereiten</a><?php endif; ?></div>
+      <?php if (isset($def['outreach']) && $row): ?><a class="btn ghost" href="?p=<?= $p ?>&amp;contact=<?= (int) $row['id'] ?>">Mail vorbereiten</a><?php endif; ?>
+      <?php if ($p === 'testers'): ?><button name="action" value="save_invite" class="btn ghost">Speichern und einladen</button><?php endif; ?></div>
   </form>
   <?php if ($row): ?><p><?= del_form($p, (int) $row['id'], $csrf) ?></p><?php endif; ?>
 
@@ -472,9 +536,20 @@ elseif ($def):
       <?php elseif ($fd[1] === 'date' && $v): ?><span class="<?= $c === 'naechster_schritt' && $v < $today ? 'late' : '' ?>"><?= h(date('d.m.Y', strtotime($v))) ?></span>
       <?php else: ?><?= h(opt_label($fd, $v)) ?><?php endif; ?></td>
     <?php endforeach; ?>
-    <td class="right"><?php if (isset($def['outreach'])): ?><a href="?p=<?= $p ?>&amp;contact=<?= (int) $r['id'] ?>">Mail</a><?php endif; ?></td></tr>
+    <td class="right"><?php if (isset($def['outreach'])): ?><a href="?p=<?= $p ?>&amp;contact=<?= (int) $r['id'] ?>">Mail</a><?php elseif ($p === 'testers'): ?><a class="walink" href="?p=testers&amp;invite=<?= (int) $r['id'] ?>">WhatsApp</a><?php if ($r['geraet'] === 'android' && $r['play_liste'] !== 'ja'): ?> <span class="tag s-offen" title="Gmail noch nicht in der Play-Testerliste">Play</span><?php endif; ?><?php endif; ?></td></tr>
   <?php endforeach; if (!$rows): ?><tr><td colspan="<?= count($def['list']) + 1 ?>" class="muted">Noch keine Einträge.</td></tr><?php endif; ?>
   </tbody></table></div>
+  <?php if ($p === 'testers'): ?>
+  <details class="card form testercfg"><summary><b>Links und Einladungstexte</b> <span class="muted small">Platzhalter: {vorname}, {name}, {link}, {gmail}</span></summary>
+    <form method="post" class="grid"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="testers">
+      <label>iPhone: TestFlight-Link<input name="tester_link_iphone" value="<?= h(tester_cfg('tester_link_iphone')) ?>"></label>
+      <label>Android: Play-Testlink<input name="tester_link_android" value="<?= h(tester_cfg('tester_link_android')) ?>"></label>
+      <label class="wide">Play Console: Seite mit der Testerliste<input name="tester_play_console" value="<?= h(tester_cfg('tester_play_console')) ?>"></label>
+      <label class="wide">Text für iPhone<textarea name="tester_text_iphone" rows="9"><?= h(tester_cfg('tester_text_iphone')) ?></textarea></label>
+      <label class="wide">Text für Android<textarea name="tester_text_android" rows="9"><?= h(tester_cfg('tester_text_android')) ?></textarea></label>
+      <div class="actions wide"><button name="action" value="tester_cfg" class="btn">Speichern</button><span class="muted small">Feld leeren und speichern = Startwert zurück</span></div>
+    </form></details>
+  <?php endif; ?>
 
 <?php else: ?><h1>Nicht gefunden</h1><?php endif; ?>
 </main></div></body></html>
