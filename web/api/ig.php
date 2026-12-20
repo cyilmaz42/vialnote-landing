@@ -1,14 +1,14 @@
 <?php
 declare(strict_types=1);
 // Instagram-Automat.
-//  GET  /api/ig.php?r=cron&k=<Cron-Schlüssel>  -> fällige freigegebene Beiträge posten (Cron alle 5 Min.)
+//  GET  /api/ig.php?k=<Cron-Schlüssel>  -> fällige freigegebene Beiträge posten (Cron alle 5 Min.; ohne &, damit die Cron-Shell die URL nicht zerlegt)
 //  POST /api/ig.php?r=upload  (Bearer Deploy-Schlüssel, Rohdaten als Body, Header X-Upload-Id, X-Name, X-Offset, X-Final, optional X-Row)
 require __DIR__ . '/../../private/lib.php';
 require __DIR__ . '/../../private/admin_ig.php';
 date_default_timezone_set('Europe/Berlin');
 header('X-Robots-Tag: noindex, nofollow');
 
-$r = (string) ($_GET['r'] ?? '');
+$r = (string) ($_GET['r'] ?? (isset($_GET['k']) ? 'cron' : ''));
 if ($r === 'cron') {
     $key = ig_get('ig_cron_key');
     if ($key === '' || !hash_equals($key, (string) ($_GET['k'] ?? ''))) respond(['ok' => false, 'error' => 'auth'], 403);

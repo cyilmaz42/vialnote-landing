@@ -432,7 +432,7 @@ elseif ($p === 'instagram'):
     ig_cols();
     if (ig_get('ig_cron_key') === '') ig_set('ig_cron_key', bin2hex(random_bytes(20)));
     $igUser = ig_get('ig_username'); $igOn = ig_get('ig_paused') !== '1'; $igMax = (int) (ig_get('ig_daily_max') ?: 2);
-    $cronUrl = rtrim((string) (cfg('ig_public_base') ?: 'https://www.vialnote.de'), '/') . '/api/ig.php?r=cron&k=' . ig_get('ig_cron_key');
+    $cronUrl = rtrim((string) (cfg('ig_public_base') ?: 'https://www.vialnote.de'), '/') . '/api/ig.php?k=' . ig_get('ig_cron_key');
     $last = (int) ig_get('ig_last_run');
     $queue = $db->query("SELECT id, datum, uhrzeit, format, titel, status, ig_error, ig_container, link FROM a_content WHERE kanal='instagram' AND (status IN ('freigegeben','fehler') OR (status='veroeffentlicht' AND ig_published_at > datetime('now','-14 days'))) ORDER BY datum, uhrzeit")->fetchAll();
     $log = json_decode(ig_get('ig_log'), true) ?: []; ?>
