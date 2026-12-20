@@ -32,6 +32,7 @@ function app_db(): PDO
         created_at TEXT NOT NULL DEFAULT (datetime('now')))");
     if (!in_array('health_consent_at', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true))
         $db->exec('ALTER TABLE app_users ADD COLUMN health_consent_at TEXT'); // Testdatenbanken von vor dieser Spalte
+    comp_column($db);
     $db->exec("CREATE TABLE IF NOT EXISTS app_sessions (
         token_hash TEXT PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -130,6 +131,13 @@ function check_password(string $p): void
  */
 function user_plan(array $u): string
 {
+    $plan = store_plan($u);
+    // Im Admin-Dashboard (App-Konten) geschenkt, z. B. für Testkonten: gilt sofort, ohne Store-Kauf; ein echter Kauf geht vor.
+    return $plan === 'free' && in_array($u['comp_plan'] ?? null, ['pro', 'lifetime'], true) ? $u['comp_plan'] : $plan;
+}
+
+function store_plan(array $u): string
+{
     // Store-Prüfer (Google/Apple) brauchen Pro ohne Kauf; Liste per config 'comp_emails' änderbar.
     if (in_array($u['email'], cfg('comp_emails') ?: COMP_EMAILS, true)) return 'pro';
     $secret = server_secret('revenuecat_secret');
@@ -150,6 +158,13 @@ function user_plan(array $u): string
     }
     app_db()->prepare("UPDATE app_users SET plan=?, plan_checked_at=datetime('now') WHERE id=?")->execute([$plan, $u['id']]);
     return $plan;
+}
+
+/** Spalte für geschenkte Tarife (Admin-Dashboard); auch vom Dashboard aufgerufen, falls die App sie noch nicht angelegt hat. */
+function comp_column(PDO $db): void
+{
+    if (!in_array('comp_plan', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true))
+        $db->exec('ALTER TABLE app_users ADD COLUMN comp_plan TEXT');
 }
 
 function ai_limit(string $plan): int

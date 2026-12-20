@@ -116,6 +116,14 @@ if ($method === 'POST') {
         go('p=ai');
     }
 
+    if ($p === 'appusers' && $action === 'comp') {
+        $v = in_array($_POST['comp'] ?? '', ['pro', 'lifetime'], true) ? $_POST['comp'] : null;
+        if (!in_array('comp_plan', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true)) $db->exec('ALTER TABLE app_users ADD COLUMN comp_plan TEXT');
+        $db->prepare('UPDATE app_users SET comp_plan=? WHERE id=?')->execute([$v, (int) ($_POST['id'] ?? 0)]);
+        flash($v ? ($v === 'pro' ? 'Pro' : 'Lifetime') . ' freigeschaltet. Gilt in der App, sobald sie den Tarif neu lädt (Coach öffnen oder App neu starten).' : 'Freischaltung entfernt. Es zählt wieder nur ein Store-Kauf.');
+        go('p=appusers' . (isset($_POST['q']) && $_POST['q'] !== '' ? '&q=' . rawurlencode((string) $_POST['q']) : ''));
+    }
+
     if ($p === 'testers' && in_array($action, ['invited', 'play_ok'], true)) {
         $id = (int) ($_POST['id'] ?? 0);
         if ($action === 'invited') $db->prepare("UPDATE a_testers SET status=CASE WHEN status IS NULL OR status='neu' THEN 'eingeladen' ELSE status END, eingeladen_am=date('now','localtime'), updated_at=datetime('now') WHERE id=?")->execute([$id]);
@@ -163,7 +171,7 @@ $NAV = [
     'Start' => ['overview' => 'Übersicht'],
     'Community' => ['subscribers' => 'Anmeldungen', 'testers' => 'Tester', 'feedback' => 'Wünsche', 'reviews' => 'Bewertungen'],
     'Marketing' => ['content' => 'Redaktionsplan', 'influencer' => 'Influencer', 'shops' => 'Shops', 'templates' => 'Mail-Vorlagen', 'ai' => 'KI-Assistent'],
-    'App & Umsatz' => ['downloads' => 'Downloads', 'plans' => 'Abo-Pläne', 'payments' => 'Zahlungen'],
+    'App & Umsatz' => ['appusers' => 'App-Konten', 'downloads' => 'Downloads', 'plans' => 'Abo-Pläne', 'payments' => 'Zahlungen'],
 ];
 $flash = $_SESSION['flash'] ?? '';
 unset($_SESSION['flash']);
@@ -370,6 +378,29 @@ elseif ($p === 'ai'): ?>
     <label>Ergebnis<textarea id="ai-out" rows="16"></textarea></label>
     <div class="actions"><button type="button" class="btn ghost" data-copy="ai-out">Kopieren</button></div>
   </div>
+
+<?php
+// ===== App-Konten: Pro ohne Kauf freischalten (Testkonten) =====
+elseif ($p === 'appusers'):
+    $hasApp = (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_users'")->fetchColumn();
+    if ($hasApp && !in_array('comp_plan', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true)) $db->exec('ALTER TABLE app_users ADD COLUMN comp_plan TEXT');
+    $q = trim((string) ($_GET['q'] ?? ''));
+    $st = $hasApp ? $db->prepare("SELECT id, email, verified, plan, comp_plan, created_at FROM app_users WHERE email LIKE ? ESCAPE '\\' ORDER BY comp_plan IS NULL, id DESC LIMIT 200") : null;
+    if ($st) $st->execute(['%' . addcslashes($q, '%_\\') . '%']);
+    $rows = $st ? $st->fetchAll() : [];
+    $PN = ['free' => 'ohne Kauf', 'pro' => 'Pro (Store)', 'lifetime' => 'Lifetime (Store)']; ?>
+  <p class="intro">Alle Konten aus der App. Mit „Freischalten“ bekommt ein Konto Pro oder Lifetime ohne Kauf, z. B. deine Testkonten. Das gilt sofort für den KI-Coach und alles, was Pro braucht, auch in der App-Version, die schon auf dem Handy ist.</p>
+  <form method="get" class="row"><input type="hidden" name="p" value="appusers"><input type="search" name="q" value="<?= h($q) ?>" placeholder="E-Mail suchen"><button class="btn ghost">Suchen</button></form>
+  <div class="card tablewrap"><table><thead><tr><th>E-Mail</th><th class="hide-sm">Angelegt</th><th class="hide-sm">Gekauft</th><th>Freischaltung</th></tr></thead><tbody>
+  <?php foreach ($rows as $r): ?><tr>
+    <td><?= h($r['email']) ?><?php if (!$r['verified']): ?> <span class="tag s-offen" title="E-Mail noch nicht bestätigt">unbestätigt</span><?php endif; ?></td>
+    <td class="mono hide-sm"><?= h(date('d.m.Y', strtotime($r['created_at'] . ' UTC'))) ?></td>
+    <td class="hide-sm"><?= h($PN[$r['plan']] ?? $r['plan']) ?></td>
+    <td><form method="post" class="inline" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="appusers"><input type="hidden" name="id" value="<?= (int) $r['id'] ?>"><input type="hidden" name="q" value="<?= h($q) ?>">
+      <select name="comp" aria-label="Freischaltung für <?= h($r['email']) ?>"><option value="">keine</option><option value="pro"<?= $r['comp_plan'] === 'pro' ? ' selected' : '' ?>>Pro</option><option value="lifetime"<?= $r['comp_plan'] === 'lifetime' ? ' selected' : '' ?>>Lifetime</option></select>
+      <button name="action" value="comp" class="btn ghost">Speichern</button><?php if ($r['comp_plan']): ?> <span class="tag s-zusage">aktiv</span><?php endif; ?></form></td></tr>
+  <?php endforeach; if (!$rows): ?><tr><td colspan="4" class="muted"><?= $hasApp ? 'Kein Konto gefunden.' : 'Noch keine App-Konten.' ?></td></tr><?php endif; ?>
+  </tbody></table></div>
 
 <?php
 // ===== Downloads (vorbereitet) =====
