@@ -111,8 +111,8 @@ function ig_check(array $r): array
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $r['datum'])) $miss[] = 'Datum';
     if (!preg_match('/^\d{2}:\d{2}$/', (string) $r['uhrzeit'])) $miss[] = 'Uhrzeit';
     if (trim((string) $r['text']) === '') $miss[] = 'Caption';
-    elseif (mb_strlen((string) $r['text']) > 2200) $miss[] = 'Caption kürzer als 2.200 Zeichen';
-    elseif (substr_count((string) $r['text'], '#') > 30) $miss[] = 'höchstens 30 Hashtags';
+    elseif (mb_strlen((string) $r['text']) > 2200) $miss[] = 'kürzere Caption (max. 2.200 Zeichen)';
+    elseif (substr_count((string) $r['text'], '#') > 30) $miss[] = 'weniger Hashtags (max. 30)';
     $urls = ig_urls($r['medien'] ?? '');
     if (!$urls) $miss[] = 'Medien (Bild oder Video)';
     foreach ($urls as $u) {
@@ -121,8 +121,9 @@ function ig_check(array $r): array
     }
     if (count($urls) > 10) $miss[] = 'höchstens 10 Medien';
     if (($r['format'] ?? '') === 'reel' && (count($urls) !== 1 || !ig_is_video($urls[0]))) $miss[] = 'Reel braucht genau ein Video (MP4)';
-    if (($r['format'] ?? '') === 'story') $miss[] = 'Storys postet der Automat nicht, nur Post, Reel, Karussell';
-    if (count($urls) > 1 && array_filter($urls, 'ig_is_video')) $miss[] = 'Karussell nur mit Bildern'; // shortcut: Video im Karussell bräuchte Status-Abfrage je Teil; bauen, wenn gewünscht
+    if (($r['format'] ?? '') === 'story') $miss[] = 'anderes Format (Storys werden nicht automatisch gepostet)';
+    if (count($urls) > 1 && array_filter($urls, 'ig_is_video')) $miss[] = 'Karussell nur mit Bildern';
+    if (!$miss && $r['datum'] . ' ' . $r['uhrzeit'] < date('Y-m-d H:i', time() - IG_LATE_HOURS * 3600) && empty($r['ig_container'])) $miss[] = 'ein Datum in der Zukunft'; // shortcut: Video im Karussell bräuchte Status-Abfrage je Teil; bauen, wenn gewünscht
     return $miss;
 }
 
@@ -143,7 +144,7 @@ function ig_run(): string
     $db = db();
     $uid = ig_get('ig_user_id');
     $now = date('Y-m-d H:i');
-    $rows = $db->query("SELECT * FROM a_content WHERE kanal='instagram' AND status='freigegeben' AND datum IS NOT NULL AND uhrzeit IS NOT NULL ORDER BY datum, uhrzeit, id")->fetchAll();
+    $rows = $db->query("SELECT * FROM a_content WHERE kanal='instagram' AND status='freigegeben' AND ig_media_id IS NULL AND datum IS NOT NULL AND uhrzeit IS NOT NULL ORDER BY datum, uhrzeit, id")->fetchAll();
     $max = max(1, (int) (ig_get('ig_daily_max') ?: 2));
     $done24 = (int) $db->query("SELECT COUNT(*) FROM a_content WHERE ig_published_at > datetime('now','-1 day')")->fetchColumn();
     foreach ($rows as $r) {
@@ -151,7 +152,7 @@ function ig_run(): string
         if ($when > $now) continue;
         $id = (int) $r['id'];
         if (strtotime($when) < time() - IG_LATE_HOURS * 3600 && !$r['ig_container']) { ig_fail($id, 'Zeitpunkt verpasst (über ' . IG_LATE_HOURS . ' Std. zu spät). Neues Datum setzen und wieder freigeben.'); continue; }
-        if ($miss = ig_check($r)) { ig_fail($id, 'Fehlt: ' . implode(', ', $miss)); continue; }
+        if ($miss = ig_check($r)) { ig_fail($id, 'Nicht postbar, es braucht noch: ' . implode(', ', $miss)); continue; }
         if (!$r['ig_container'] && $done24 >= $max) return "Tageslimit erreicht ($max pro 24 Std.), nächster Versuch später";
         // Sperre, damit Cron und Dashboard nicht gleichzeitig posten
         $lock = $db->prepare('UPDATE a_content SET ig_lock=? WHERE id=? AND (ig_lock IS NULL OR ig_lock < ?)');
@@ -175,6 +176,7 @@ function ig_step(array $r, string $uid): string
             foreach ($urls as $u) {
                 $c = ig_call('POST', "$uid/media", ['image_url' => $u, 'is_carousel_item' => 'true']);
                 if (isset($c['error'])) return ig_retry($r, 'Bild ' . (count($kids) + 1) . ': ' . $c['error']);
+                if (empty($c['id'])) return ig_retry($r, 'Instagram hat keine ID geliefert.');
                 $kids[] = $c['id'];
             }
             $c = ig_call('POST', "$uid/media", ['media_type' => 'CAROUSEL', 'children' => implode(',', $kids), 'caption' => $caption]);
@@ -183,7 +185,7 @@ function ig_step(array $r, string $uid): string
         } else {
             $c = ig_call('POST', "$uid/media", ['image_url' => $urls[0], 'caption' => $caption]);
         }
-        if (isset($c['error'])) return ig_retry($r, $c['error']);
+        if (isset($c['error']) || empty($c['id'])) return ig_retry($r, $c['error'] ?? 'Instagram hat keine ID geliefert.');
         $container = (string) $c['id'];
         $db->prepare("UPDATE a_content SET ig_container=?, ig_container_at=datetime('now') WHERE id=?")->execute([$container, $id]);
         $r['ig_container_at'] = gmdate('Y-m-d H:i:s');
@@ -196,13 +198,18 @@ function ig_step(array $r, string $uid): string
         $db->prepare('UPDATE a_content SET ig_lock=NULL WHERE id=?')->execute([$id]);
         return "Beitrag #$id: Instagram verarbeitet noch";
     }
+    if ($code === 'PUBLISHED') { // schon draußen (z. B. Antwort beim letzten Mal verloren): nicht noch einmal posten
+        $db->prepare("UPDATE a_content SET status='veroeffentlicht', ig_media_id=?, ig_published_at=datetime('now'), ig_error=NULL, ig_lock=NULL, updated_at=datetime('now') WHERE id=?")->execute(['container:' . $container, $id]);
+        ig_log("Beitrag #$id war schon gepostet.");
+        return "Beitrag #$id war schon gepostet";
+    }
     if ($code !== 'FINISHED') {
         $db->prepare('UPDATE a_content SET ig_container=NULL WHERE id=?')->execute([$id]);
         ig_fail($id, 'Instagram lehnt die Datei ab (' . ($code ?: '?') . ($s['status'] ?? '' ? ': ' . $s['status'] : '') . ').');
         return 'Fehler';
     }
     $p = ig_call('POST', "$uid/media_publish", ['creation_id' => $container]);
-    if (isset($p['error'])) return ig_retry($r, $p['error']);
+    if (isset($p['error']) || empty($p['id'])) return ig_retry($r, $p['error'] ?? 'Instagram hat keine ID geliefert.');
     $mid = (string) $p['id'];
     $link = (string) (ig_call('GET', $mid, ['fields' => 'permalink'])['permalink'] ?? '');
     $db->prepare("UPDATE a_content SET status='veroeffentlicht', ig_media_id=?, ig_published_at=datetime('now'), link=COALESCE(NULLIF(?, ''), link), ig_error=NULL, ig_lock=NULL, updated_at=datetime('now') WHERE id=?")
@@ -235,10 +242,15 @@ function ig_upload_chunk(string $uploadId, string $name, int $offset, bool $fina
     $dir = dirname((string) cfg('db_path'));
     $part = "$dir/upload-$uploadId.part";
     foreach (glob("$dir/upload-*.part") ?: [] as $old) if (filemtime($old) < time() - 86400) @unlink($old);
-    $size = is_file($part) ? filesize($part) : 0;
-    if ($offset !== $size) return ['ok' => false, 'error' => 'offset', 'next' => $size];
-    if ($size + strlen($data) > 300 * 1024 * 1024) { @unlink($part); return ['ok' => false, 'error' => 'Datei zu groß (max. 300 MB).']; }
-    file_put_contents($part, $data, FILE_APPEND | LOCK_EX);
+    $fh = fopen($part, 'c+');
+    if (!$fh || !flock($fh, LOCK_EX)) return ['ok' => false, 'error' => 'Speichern nicht möglich.'];
+    $size = (int) fstat($fh)['size'];
+    if ($offset !== $size) { fclose($fh); return ['ok' => false, 'error' => 'offset', 'next' => $size]; }
+    if ($size + strlen($data) > 300 * 1024 * 1024) { fclose($fh); @unlink($part); return ['ok' => false, 'error' => 'Datei zu groß (max. 300 MB).']; }
+    fseek($fh, 0, SEEK_END);
+    fwrite($fh, $data);
+    fflush($fh);
+    fclose($fh);
     if (!$final) return ['ok' => true, 'next' => $size + strlen($data)];
 
     $head = (string) file_get_contents($part, false, null, 0, 16);
@@ -255,20 +267,23 @@ function ig_upload_chunk(string $uploadId, string $name, int $offset, bool $fina
         $bg = imagecreatetruecolor(imagesx($im), imagesy($im)); // Transparenz auf Weiß, JPG kennt keine
         imagefill($bg, 0, 0, imagecolorallocate($bg, 255, 255, 255));
         imagecopy($bg, $im, 0, 0, 0, 0, imagesx($im), imagesy($im));
-        imagejpeg($bg, $web . IG_MEDIA_DIR . "$base.jpg", 92);
+        $okJpg = imagejpeg($bg, $web . IG_MEDIA_DIR . "$base.jpg", 92);
         @unlink($part);
+        if (!$okJpg) return ['ok' => false, 'error' => 'Bild konnte nicht gespeichert werden.'];
         $file = "$base.jpg";
     } else {
         $file = $base . '.' . ($kind === 'jpg' ? 'jpg' : $ext);
-        rename($part, $web . IG_MEDIA_DIR . $file);
+        if (!rename($part, $web . IG_MEDIA_DIR . $file)) { @unlink($part); return ['ok' => false, 'error' => 'Datei konnte nicht gespeichert werden.']; }
     }
     @chmod($web . IG_MEDIA_DIR . $file, 0644);
     return ['ok' => true, 'url' => rtrim((string) (cfg('ig_public_base') ?: 'https://www.vialnote.de'), '/') . IG_MEDIA_DIR . $file];
 }
 
-/** URL an die Medien eines Beitrags anhängen. */
-function ig_attach(int $id, string $url): void
+/** URL an die Medien eines Beitrags anhängen. Freigegebene oder gepostete Beiträge bleiben unverändert (Freigabe gilt für das, was Ceto gesehen hat). */
+function ig_attach(int $id, string $url): bool
 {
     ig_cols();
-    db()->prepare("UPDATE a_content SET medien=TRIM(COALESCE(medien,'') || CHAR(10) || ?, CHAR(10)), updated_at=datetime('now') WHERE id=?")->execute([$url, $id]);
+    $st = db()->prepare("UPDATE a_content SET medien=TRIM(COALESCE(medien,'') || CHAR(10) || ?, CHAR(10)), updated_at=datetime('now') WHERE id=? AND COALESCE(status,'') NOT IN ('freigegeben','veroeffentlicht')");
+    $st->execute([$url, $id]);
+    return $st->rowCount() > 0;
 }

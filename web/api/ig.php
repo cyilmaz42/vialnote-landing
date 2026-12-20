@@ -32,7 +32,7 @@ if ($r === 'upload' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $ids = $st->fetchAll(PDO::FETCH_COLUMN);
         if (count($ids) === 1) $row = (int) $ids[0]; else $res['attach'] = count($ids) . ' Beiträge an dem Tag, nicht angehängt';
     }
-    if (!empty($res['url']) && $row > 0) { ig_attach($row, $res['url']); $res['row'] = $row; }
+    if (!empty($res['url']) && $row > 0) { if (ig_attach($row, $res['url'])) $res['row'] = $row; else $res['attach'] = 'Beitrag ist freigegeben oder gepostet, nicht angehängt'; }
     respond($res, $res['ok'] ? 200 : 400);
 }
 respond(['ok' => false, 'error' => 'not_found'], 404);

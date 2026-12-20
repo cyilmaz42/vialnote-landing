@@ -70,13 +70,20 @@ if ($method === 'POST') {
         if ($p === 'content' && $vals['status'] === 'freigegeben') {
             ig_cols();
             if ($vals['kanal'] !== 'instagram') { $vals['status'] = 'fertig'; $igNote = ' Automatisch posten geht nur bei Kanal Instagram, Status steht auf Fertig.'; }
-            elseif ($miss = ig_check($vals)) { $vals['status'] = 'fertig'; $igNote = ' Noch nicht freigegeben, es fehlt: ' . implode(', ', $miss) . '.'; }
+            elseif ($miss = ig_check($vals)) { $vals['status'] = 'fertig'; $igNote = ' Noch nicht freigegeben, es braucht noch: ' . implode(', ', $miss) . '.'; }
             else {
                 $igNote = ' Freigegeben: wird am ' . date('d.m.', strtotime($vals['datum'])) . ' um ' . $vals['uhrzeit'] . ' Uhr gepostet.'
-                    . (ig_get('ig_token') === '' ? ' Achtung: Instagram ist noch nicht verbunden.' : '')
-                    . ($vals['datum'] . ' ' . $vals['uhrzeit'] < date('Y-m-d H:i', time() - IG_LATE_HOURS * 3600) ? ' Achtung: der Zeitpunkt liegt zu weit zurück, bitte Datum ändern.' : '');
-                if ($id) db()->prepare("UPDATE a_content SET ig_tries=0, ig_error=NULL, ig_lock=NULL, ig_container=CASE WHEN status='freigegeben' THEN ig_container END WHERE id=?")->execute([$id]);
+                    . (ig_get('ig_token') === '' ? ' Achtung: Instagram ist noch nicht verbunden.' : '');
             }
+        }
+        if ($p === 'content' && $id) { // geänderter Text/Medien: alten Instagram-Entwurf verwerfen, Fehlerzähler zurück
+            ig_cols();
+            $old = db()->prepare('SELECT ig_container FROM a_content WHERE id=? AND ig_media_id IS NULL'); $old->execute([$id]);
+            if (($c = (string) $old->fetchColumn()) !== '' && (ig_call('GET', $c, ['fields' => 'status_code'])['status_code'] ?? '') === 'PUBLISHED') {
+                db()->prepare("UPDATE a_content SET status='veroeffentlicht', ig_media_id=?, ig_published_at=datetime('now') WHERE id=?")->execute(['container:' . $c, $id]);
+                $igNote = ' Hinweis: Der Beitrag ist schon auf Instagram, er wird nicht noch einmal gepostet.';
+            }
+            db()->prepare('UPDATE a_content SET ig_tries=0, ig_error=NULL, ig_container=NULL WHERE id=? AND ig_media_id IS NULL AND (ig_lock IS NULL OR ig_lock < ?)')->execute([$id, time() - 300]);
         }
         $cols = array_keys($vals);
         if ($id) {
@@ -606,11 +613,12 @@ elseif ($def && isset($_GET['edit'])):
       <?php if ($p === 'testers'): ?><button name="action" value="save_invite" class="btn ghost">Speichern und einladen</button><?php endif; ?></div>
   </form>
   <?php if ($p === 'content' && $row): ig_cols(); $mu = ig_urls($row['medien'] ?? ''); ?>
-  <div class="card form igmedia"><div class="cardhead"><h2>Medien für Instagram</h2><span class="muted small">JPG/PNG (4:5 oder 1:1) oder MP4 für Reels (9:16)</span></div>
+  <div class="card form igmedia"><div class="cardhead"><h2>Medien für Instagram</h2><span class="muted small">Bild hochladen (JPG oder PNG, wird zu JPG; 4:5 oder 1:1) oder MP4 für Reels (9:16). Eingetragene Links müssen auf .jpg oder .mp4 enden.</span></div>
     <?php if ($mu): ?><div class="thumbs"><?php foreach ($mu as $u): ?><?php if (ig_is_video($u)): ?><video src="<?= h($u) ?>" muted controls preload="metadata"></video><?php else: ?><img src="<?= h($u) ?>" alt="" loading="lazy"><?php endif; ?><?php endforeach; ?></div><?php endif; ?>
     <div class="row wrap"><input type="file" id="ig-file" accept=".jpg,.jpeg,.png,.mp4,.mov"><button type="button" class="btn ghost" data-upload="ig-file" data-row="<?= (int) $row['id'] ?>">Hochladen und anhängen</button><span class="muted small" data-upload-status></span></div>
     <?php if (($row['ig_error'] ?? '') !== '' && $row['ig_error'] !== null): ?><p class="late">Letzter Fehler: <?= h($row['ig_error']) ?></p><?php endif; ?>
-    <?php if ($row['kanal'] === 'instagram' && $row['status'] !== 'veroeffentlicht'): $miss = ig_check($row); ?><p class="small <?= $miss ? 'muted' : '' ?>"><?= $miss ? 'Für „Freigegeben“ fehlt noch: ' . h(implode(', ', $miss)) : 'Bereit: Status auf „Freigegeben“ setzen, dann wird der Beitrag zur eingetragenen Zeit gepostet.' ?></p><?php endif; ?>
+    <?php if ($row['kanal'] === 'instagram' && $row['status'] === 'freigegeben'): ?><p class="small">Freigegeben: wird am <?= h(date('d.m.Y', strtotime((string) $row['datum']))) ?> um <?= h($row['uhrzeit']) ?> Uhr automatisch gepostet. Zum Stoppen Status ändern.</p>
+    <?php elseif ($row['kanal'] === 'instagram' && $row['status'] !== 'veroeffentlicht'): $miss = ig_check($row); ?><p class="small <?= $miss ? 'muted' : '' ?>"><?= $miss ? 'Für „Freigegeben“ braucht es noch: ' . h(implode(', ', $miss)) : 'Bereit: Status auf „Freigegeben“ setzen, dann wird der Beitrag zur eingetragenen Zeit gepostet.' ?></p><?php endif; ?>
   </div>
   <?php endif; ?>
   <?php if ($row): ?><p><?= del_form($p, (int) $row['id'], $csrf) ?></p><?php endif; ?>
