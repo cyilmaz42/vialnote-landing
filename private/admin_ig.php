@@ -4,7 +4,9 @@ declare(strict_types=1);
 // Instagram API mit Instagram-Login (graph.instagram.com, keine Facebook-Seite nötig). Läuft aus
 // /api/ig.php (Cron) und nebenbei beim Öffnen des Dashboards. Braucht nur lib.php (db, cfg).
 
+// Zwei Anmeldearten: Instagram-Login-Token (graph.instagram.com) oder System-User-Token aus "Unified Login" mit Business-Portfolio (graph.facebook.com).
 const IG_API = 'https://graph.instagram.com/v27.0/';
+const IG_API_FB = 'https://graph.facebook.com/v27.0/';
 const IG_LATE_HOURS = 12;          // später als das wird nicht mehr gepostet (z. B. Cron war aus)
 const IG_MEDIA_DIR = '/media/ig/'; // unter web/, öffentlich erreichbar (Instagram lädt die Datei per URL)
 
@@ -51,7 +53,7 @@ function ig_call(string $method, string $path, array $params = [], ?string $toke
 {
     $token ??= ig_get('ig_token');
     if ($token === '') return ['error' => 'Instagram ist nicht verbunden.'];
-    $base = (string) (cfg('ig_api_base') ?: IG_API); // ig_api_base nur für lokale Tests
+    $base = (string) (cfg('ig_api_base') ?: (ig_get('ig_host') === 'facebook' ? IG_API_FB : IG_API)); // ig_api_base nur für lokale Tests
     $url = str_starts_with($path, 'https://') ? $path : $base . ltrim($path, '/');
     $ch = curl_init();
     $opt = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60, CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token]];
@@ -75,8 +77,18 @@ function ig_call(string $method, string $path, array $params = [], ?string $toke
 /** Token prüfen und speichern. */
 function ig_connect(string $token): array
 {
+    $old = ig_get('ig_host');
+    ig_set('ig_host', 'instagram');
     $me = ig_call('GET', 'me', ['fields' => 'user_id,username'], $token);
-    if (isset($me['error'])) return $me;
+    if (isset($me['error'])) { // kein Instagram-Login-Token: als System-User-Token (Unified Login) versuchen
+        ig_set('ig_host', 'facebook');
+        $acc = ig_call('GET', 'me/assigned_instagram_accounts', ['fields' => 'id,username'], $token);
+        if (isset($acc['error'])) { ig_set('ig_host', $old); return $me; }
+        $list = $acc['data'] ?? [];
+        $pick = array_values(array_filter($list, fn($a) => ($a['username'] ?? '') === 'vialnote.app')) ?: $list;
+        if (!$pick) { ig_set('ig_host', $old); return ['error' => 'Der Schlüssel hat Zugriff auf kein Instagram-Konto. In Meta beim Erzeugen @vialnote.app auswählen.']; }
+        $me = ['user_id' => $pick[0]['id'], 'username' => $pick[0]['username'] ?? ''];
+    }
     $uid = (string) ($me['user_id'] ?? $me['id'] ?? '');
     if ($uid === '') return ['error' => 'Instagram hat keine Konto-ID geliefert.'];
     ig_set('ig_token', $token);
@@ -91,7 +103,7 @@ function ig_connect(string $token): array
 function ig_refresh(): void
 {
     $at = (int) ig_get('ig_token_at');
-    if (ig_get('ig_token') === '' || $at > time() - 7 * 86400) return;
+    if (ig_get('ig_token') === '' || ig_get('ig_host') === 'facebook' || $at > time() - 7 * 86400) return; // System-User-Tokens laufen je nach Meta-Konfiguration nicht ab
     $r = ig_call('GET', 'https://graph.instagram.com/refresh_access_token', ['grant_type' => 'ig_refresh_token', 'access_token' => ig_get('ig_token')]);
     if (!empty($r['access_token'])) { ig_set('ig_token', (string) $r['access_token']); ig_set('ig_token_at', (string) time()); ig_log('Zugang automatisch verlängert.'); }
     else { ig_set('ig_token_at', (string) ($at + 86400)); ig_log('Zugang verlängern fehlgeschlagen: ' . ($r['error'] ?? '?')); } // morgen erneut

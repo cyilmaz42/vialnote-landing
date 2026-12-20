@@ -144,10 +144,10 @@ if ($method === 'POST') {
     if ($p === 'instagram') {
         if ($action === 'ig_connect') {
             $t = trim((string) ($_POST['ig_token'] ?? ''));
-            $res = preg_match('/^[A-Za-z0-9_\-|.]{40,600}$/', $t) ? ig_connect($t) : ['error' => 'Das sieht nicht nach einem Instagram-Zugangsschlüssel aus (lange Zeichenkette, meist mit IG… am Anfang).'];
+            $res = preg_match('/^[A-Za-z0-9_\-|.]{40,4000}$/', $t) ? ig_connect($t) : ['error' => 'Das sieht nicht nach einem Instagram-Zugangsschlüssel aus (lange Zeichenkette, beginnt meist mit IGAA… oder EAA…).'];
             flash(isset($res['error']) ? 'Nicht verbunden: ' . $res['error'] : 'Verbunden mit @' . $res['username'] . '. Freigegebene Beiträge werden jetzt automatisch gepostet.');
         } elseif ($action === 'ig_disconnect') {
-            foreach (['ig_token', 'ig_user_id', 'ig_username', 'ig_token_at'] as $k) ig_set($k, '');
+            foreach (['ig_token', 'ig_user_id', 'ig_username', 'ig_token_at', 'ig_host'] as $k) ig_set($k, '');
             ig_log('Verbindung getrennt.');
             flash('Instagram getrennt. Es wird nichts mehr gepostet.');
         } elseif ($action === 'ig_cfg') {
@@ -438,7 +438,7 @@ elseif ($p === 'instagram'):
     $log = json_decode(ig_get('ig_log'), true) ?: []; ?>
   <p class="intro">Beiträge im <a href="?p=content">Redaktionsplan</a> mit Kanal Instagram, Datum, Uhrzeit, Caption und Medien bekommen den Status „Freigegeben“. Dann postet der Server sie zur eingetragenen Zeit selbst auf Instagram. Alles andere (Idee, Entwurf, Fertig, Geplant) geht nie automatisch raus.</p>
   <form method="post" class="card form keybox<?= $igUser ? '' : ' warn' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="instagram">
-    <div><b>Verbindung</b><p class="small muted"><?php if ($igUser): ?>Verbunden mit <b>@<?= h($igUser) ?></b>. Der Zugang wird jede Woche automatisch verlängert (zuletzt <?= h(date('d.m.Y', (int) ig_get('ig_token_at'))) ?>).<?php else: ?>Noch nicht verbunden. Zugangsschlüssel aus der Meta-App (Instagram → API-Einrichtung mit Instagram-Login → Zugangsschlüssel generieren) hier einfügen. Er wird geschützt gespeichert und nie wieder angezeigt.<?php endif; ?></p></div>
+    <div><b>Verbindung</b><p class="small muted"><?php if ($igUser): ?>Verbunden mit <b>@<?= h($igUser) ?></b>. <?= ig_get('ig_host') === 'facebook' ? 'Verbunden über das Business-Portfolio (verbunden am ' . h(date('d.m.Y', (int) ig_get('ig_token_at'))) . ').' : 'Der Zugang wird jede Woche automatisch verlängert (zuletzt ' . h(date('d.m.Y', (int) ig_get('ig_token_at'))) . ').' ?><?php else: ?>Noch nicht verbunden. Zugangsschlüssel aus der Meta-App „Vialnote Poster“ (Anwendungsfälle → Instagram → Zugangsschlüssel generieren) hier einfügen. Er wird geschützt gespeichert und nie wieder angezeigt.<?php endif; ?></p></div>
     <span class="row"><input type="password" name="ig_token" placeholder="<?= $igUser ? 'Neuen Schlüssel einfügen, um ihn zu ersetzen' : 'IGAA…' ?>" autocomplete="off" spellcheck="false"><button name="action" value="ig_connect" class="btn">Verbinden</button><?php if ($igUser): ?><button name="action" value="ig_disconnect" class="btn ghost">Trennen</button><?php endif; ?></span>
   </form>
   <form method="post" class="card form keybox"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="instagram">
