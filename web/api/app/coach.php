@@ -44,7 +44,7 @@ $memText = $memory ? implode("\n", array_map(fn($m) => '- ' . $m['text'], $memor
 $context = mb_substr((string) ($b['context'] ?? ''), 0, 30000);
 $system = COACH_SYSTEM . "\n\nHeute: " . gmdate('Y-m-d') . "\n\nGEDÄCHTNIS:\n$memText\n\nDATEN (vom Nutzer aus der App, Stand jetzt):\n" . ($context !== '' ? $context : '(keine)');
 
-$res = claude($system, $msgs);
+$res = claude($system, $msgs, 1500, ['cache_control' => ['type' => 'ephemeral']]); // gleicher Vorspann im selben Chat kostet beim nächsten Mal 1/20
 if (!$res['ok']) respond(['ok' => false, 'error' => $res['error']], 502);
 
 $db = app_db();

@@ -31,7 +31,7 @@ return [
     ]],
     'plans' => ['key' => 'name', 'label' => 'Pakete wie auf der Landingpage', 'rows' => [
         ['name' => 'Pro monatlich', 'produkt_id' => 'vialnote_pro:monthly', 'art' => 'monat', 'preis' => '6,99', 'testphase' => 14, 'status' => 'entwurf', 'sortierung' => 1,
-         'leistungen' => "Alle Funktionen: Einträge, Erinnerungen, Vorrat, Körperwerte\nKI-Coach mit Gedächtnis (300 Fragen/Monat)\nSync & Web-Konto\n14 Tage kostenlos testen"],
+         'leistungen' => "Alle Funktionen: Einträge, Erinnerungen, Vorrat, Körperwerte\nKI-Coach mit Gedächtnis (150 Fragen/Monat)\nSync & Web-Konto\n14 Tage kostenlos testen"],
         ['name' => 'Pro jährlich', 'produkt_id' => 'vialnote_pro:yearly', 'art' => 'jahr', 'preis' => '49,99', 'testphase' => 14, 'status' => 'entwurf', 'sortierung' => 2,
          'leistungen' => "Wie Pro monatlich, rund 40 % günstiger\n14 Tage kostenlos testen"],
         ['name' => 'Lifetime', 'produkt_id' => 'vialnote_lifetime', 'art' => 'lifetime', 'preis' => '129,99', 'testphase' => 0, 'status' => 'entwurf', 'sortierung' => 3,

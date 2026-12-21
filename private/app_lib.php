@@ -9,7 +9,7 @@ header('Access-Control-Allow-Headers: Authorization, Content-Type');
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') { http_response_code(204); exit; }
 
-const AI_LIMITS = ['pro' => 300, 'lifetime' => 30, 'free' => 0]; // Coach-Nachrichten pro Monat, keine Gratis-Stufe; per config 'ai_limits' änderbar
+const AI_LIMITS = ['pro' => 150, 'lifetime' => 30, 'free' => 0]; // Coach-Nachrichten pro Monat, keine Gratis-Stufe; per config 'ai_limits' änderbar
 const COMP_EMAILS = ['review@vialnote.de'];
 const MAX_BLOB = 3_000_000; // Bytes je Nutzer-Datensatz
 
@@ -223,23 +223,29 @@ function claude(string $system, array $messages, int $maxTokens = 1500, array $e
 {
     $key = anthropic_key();
     if ($key === '') return ['ok' => false, 'error' => 'Der KI-Coach ist noch nicht eingerichtet.'];
+    $body = array_merge([
+        'model' => cfg('coach_model') ?: 'claude-sonnet-5-5',
+        'max_tokens' => $maxTokens,
+        'fallbacks' => 'default',
+        'system' => $system,
+        'messages' => $messages,
+    ], $extra);
+    for ($try = 0; $try < 2; $try++) {
     $ch = curl_init('https://api.anthropic.com/v1/messages');
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT => 90,
         CURLOPT_HTTPHEADER => ['content-type: application/json', 'x-api-key: ' . $key, 'anthropic-version: 2026-10-21', 'anthropic-beta: server-side-fallback-2026-07-01'],
-        CURLOPT_POSTFIELDS => json_encode(array_merge([
-            'model' => cfg('coach_model') ?: 'claude-sonnet-5-5',
-            'max_tokens' => $maxTokens,
-            'fallbacks' => 'default',
-            'system' => $system,
-            'messages' => $messages,
-        ], $extra), JSON_UNESCAPED_UNICODE),
+        CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_UNICODE),
     ]);
     $raw = curl_exec($ch);
     $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
+    // Sparoptionen (Caching, Denken aus) sind nur Kostenbremsen: lehnt die API sie ab, einmal ohne sie
+    if ($status !== 400 || !array_intersect_key($body, ['cache_control' => 1, 'thinking' => 1])) break;
+    unset($body['cache_control'], $body['thinking']);
+    }
     if ($raw === false) return ['ok' => false, 'error' => 'Der Coach ist gerade nicht erreichbar. Bitte gleich nochmal versuchen.'];
     $res = json_decode((string) $raw, true);
     if ($status !== 200) return ['ok' => false, 'error' => 'Der Coach hatte einen Fehler. Bitte gleich nochmal versuchen.', 'detail' => $res['error']['message'] ?? "HTTP $status"];
