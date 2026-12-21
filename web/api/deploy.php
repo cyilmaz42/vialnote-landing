@@ -32,7 +32,7 @@ $files = is_array($body['files'] ?? null) ? $body['files'] : null;
 if (!$files || count($files) > 200) respond(['ok' => false, 'error' => 'bad_request'], 400);
 $dry = !empty($body['dry']);
 
-$allowedExt = ['html', 'css', 'js', 'php', 'svg', 'xml', 'txt', 'woff2', 'png', 'jpg', 'webp', 'ico', 'json', 'webmanifest'];
+$allowedExt = ['html', 'css', 'js', 'php', 'svg', 'xml', 'txt', 'woff2', 'png', 'jpg', 'webp', 'ico', 'json', 'webmanifest', 'mp4'];
 $plan = [];
 foreach ($files as $f) {
     $path = (string) ($f['path'] ?? '');
