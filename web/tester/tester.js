@@ -22,7 +22,7 @@ form.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const d = {
     name: form.name.value.trim(), telefon: form.telefon.value.trim(), geraet: form.geraet.value,
-    gmail: form.gmail.value.trim(), adult: form.adult.checked, consent: form.consent.checked, website: form.website.value,
+    gmail: form.geraet.value === 'android' ? form.gmail.value.trim() : '', adult: form.adult.checked, consent: form.consent.checked, website: form.website.value,
   };
   const bad = !d.name ? 'name' : (d.telefon.replace(/\D/g, '').length < 7 ? 'telefon' : (!d.geraet ? 'geraet'
     : (d.geraet === 'android' && !form.gmail.checkValidity() || d.geraet === 'android' && !d.gmail ? 'gmail'
