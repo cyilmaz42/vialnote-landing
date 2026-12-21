@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vialnote testen · Tester werden</title>
+<meta name="theme-color" content="#05060F">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css?v=2">
+<style>
+.steps{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:12px;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border-radius:18px}
+.steps li::before{content:counter(s);flex:0 0 30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:600;color:var(--bg);background:linear-gradient(90deg,var(--k),var(--cy))}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:16px}
+.two>div{border-radius:18px;padding:18px 20px}
+.two h3{margin:0 0 8px;font-family:var(--head);font-size:17px;color:#F2F3FA}
+.two ol{margin:0;padding-left:20px}
+#tf{border-radius:24px;padding:26px;display:flex;flex-direction:column;gap:16px;margin-top:20px}
+#tf label.l{display:flex;flex-direction:column;gap:8px;font-size:14px;color:#F2F3FA;font-weight:600}
+#tf .hint{font-weight:400;font-size:13px;color:#A3A8C3;line-height:1.5}
+.dev{display:flex;gap:10px;flex-wrap:wrap;border:0;padding:0;margin:0}
+.dev legend{font-size:14px;font-weight:600;color:#F2F3FA;margin-bottom:8px;padding:0}
+.dev label{flex:1 1 130px;display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(5,6,15,.55);cursor:pointer;font-weight:600}
+.dev input{accent-color:var(--k);width:18px;height:18px}
+.dev label:has(input:checked){border-color:var(--cy);background:rgba(34,211,238,.12)}
+#tf .btn{width:100%}
+#gm[hidden]{display:none}
+</style>
+</head>
+<body>
+<main class="page">
+<a href="/" class="back" style="display:inline-flex;gap:10px;align-items:center"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4C82FF"/><stop offset="0.6" stop-color="#22D3EE"/><stop offset="1" stop-color="#10E0A0"/></linearGradient></defs><rect x="20" y="6" width="24" height="52" rx="12" fill="none" stroke="url(#lg)" stroke-width="4"/><circle cx="32" cy="40" r="7" fill="url(#lg)"/><path d="M32 16v8M28 20h8" stroke="#F2F3FA" stroke-width="2.5" stroke-linecap="round"/></svg> vialnote</a>
+<h1>Teste Vialnote vor allen anderen</h1>
+<p>Vialnote ist ein privates Tagebuch für Peptide, Vials und Körperwerte. Bevor die App in den Stores startet, suchen wir Leute, die sie im Alltag ausprobieren und uns ehrlich sagen, was gut ist und was nervt. Der Test kostet dich nichts.</p>
+
+<h2>So wirst du Tester</h2>
+<ol class="steps">
+<li class="glass"><span><b>Unten eintragen.</b> Name, WhatsApp-Nummer und ob du ein iPhone oder Android-Handy hast. Bei Android brauchen wir zusätzlich die Google-Adresse deines Play Store.</span></li>
+<li class="glass"><span><b>Link per WhatsApp bekommen.</b> Wir schalten dich frei und schicken dir den Download-Link, meistens innerhalb eines Tages.</span></li>
+<li class="glass"><span><b>Installieren und loslegen.</b> Link öffnen, App installieren, ausprobieren. Feedback schickst du einfach per WhatsApp zurück.</span></li>
+</ol>
+
+<div class="two">
+<div class="glass"><h3>iPhone</h3>
+<ol><li>Lade die kostenlose App <b>TestFlight</b> von Apple aus dem App Store.</li><li>Öffne unseren Link aus WhatsApp.</li><li>Tippe auf „Akzeptieren“ und „Installieren“.</li></ol></div>
+<div class="glass"><h3>Android</h3>
+<ol><li>Wir tragen deine Google-Adresse in die Testerliste bei Google Play ein. Ohne diesen Schritt lässt Google dich nicht in den Test.</li><li>Öffne unseren Link aus WhatsApp mit genau diesem Google-Konto.</li><li>Tippe auf „Tester werden“ und dann „Bei Google Play herunterladen“.</li></ol></div>
+</div>
+
+<h2 id="anmelden">Jetzt eintragen</h2>
+<form id="tf" class="glass" novalidate>
+<label class="l">Vorname<input class="field" name="name" autocomplete="given-name" maxlength="60" required></label>
+<label class="l">WhatsApp-Nummer<span class="hint">Dorthin schicken wir dir den Link.</span><input class="field" name="telefon" type="tel" inputmode="tel" autocomplete="tel" placeholder="+49 171 1234567" maxlength="25" required></label>
+<fieldset class="dev"><legend>Dein Handy</legend>
+<label><input type="radio" name="geraet" value="iphone" required> iPhone</label>
+<label><input type="radio" name="geraet" value="android"> Android</label>
+</fieldset>
+<label class="l" id="gm" hidden>Google-Adresse deines Play Store<span class="hint">So findest du sie: Play Store öffnen, oben rechts auf dein Profilbild tippen. Die E-Mail-Adresse steht unter deinem Namen, meistens endet sie auf @gmail.com.</span><input class="field" name="gmail" type="email" autocomplete="email" placeholder="name@gmail.com" maxlength="254"></label>
+<input name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
+<label class="consent"><input type="checkbox" name="adult" required> <span>Ich bin mindestens 18 Jahre alt.</span></label>
+<label class="consent"><input type="checkbox" name="consent" required> <span>Ich bin einverstanden, dass Vialnote meine Angaben speichert und mich per WhatsApp zum Test kontaktiert. Bei Android wird meine Google-Adresse in die Testerliste bei Google Play eingetragen. Widerruf jederzeit per Mail an hallo@vialnote.de. Mehr in der <a href="/datenschutz.html#tester">Datenschutzerklärung</a>.</span></label>
+<button type="submit" class="btn">Als Tester eintragen</button>
+<div class="msg" role="status" aria-live="polite"></div>
+</form>
+
+<h2>Gut zu wissen</h2>
+<ul>
+<li>Es ist eine Testversion. Wenn etwas hakt, sag uns Bescheid, genau dafür ist der Test da.</li>
+<li>Vialnote ist ein Tagebuch, kein Medizinprodukt, und gibt keine Dosierempfehlungen.</li>
+<li>Die App ist ab 18 Jahren.</li>
+</ul>
+<p style="font-size:13px;color:#A3A8C3;margin-top:40px"><a href="/impressum.html" style="color:inherit">Impressum</a> · <a href="/datenschutz.html" style="color:inherit">Datenschutz</a></p>
+</main>
+<script src="tester.js?v=1"></script>
+</body>
+</html>
