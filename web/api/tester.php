@@ -7,6 +7,7 @@ const TESTER_CONSENT = 'Ich bin einverstanden, dass Vialnote meine Angaben speic
     . 'Bei Android wird meine Google-Adresse in die Testerliste bei Google Play eingetragen. Widerruf jederzeit per Mail an hallo@vialnote.de.';
 
 $body = require_post();
+foreach (['name', 'telefon', 'geraet', 'gmail'] as $k) if (isset($body[$k]) && !is_string($body[$k])) respond(['ok' => false, 'error' => 'bad_request'], 400);
 if (!empty($body['website'])) respond(['ok' => true]); // honeypot
 
 $name = trim(preg_replace('/\s+/u', ' ', (string) ($body['name'] ?? '')));
@@ -34,14 +35,10 @@ foreach ([...array_keys($SCHEMA['testers']['fields']), 'ip_hash'] as $f) {
 $hash = ip_hash();
 if (too_many('a_testers', $hash, 5)) respond(['ok' => false, 'error' => 'rate'], 429);
 
-// Dieselbe Nummer nur einmal; ist sie noch „neu“, gelten die neuen Angaben (z. B. Tippfehler in der Google-Adresse).
-foreach ($db->query('SELECT id, telefon, status FROM a_testers')->fetchAll() as $r) {
-    $d = preg_replace('/\D/', '', (string) $r['telefon']);
-    if ($d === '' || substr($d, -9) !== substr($digits, -9)) continue; // +49 171… und 0171… sind dieselbe Nummer
-    if (($r['status'] ?? 'neu') === 'neu') {
-        $db->prepare("UPDATE a_testers SET name=?, geraet=?, gmail=?, updated_at=datetime('now') WHERE id=?")->execute([$name, $dev, $gmail ?: null, $r['id']]);
-    }
-    respond(['ok' => true]);
+// Dieselbe Nummer nur einmal (ohne Änderung, damit Fremde keine Google-Adresse austauschen können).
+foreach ($db->query('SELECT telefon FROM a_testers')->fetchAll(PDO::FETCH_COLUMN) as $t) {
+    $d = preg_replace('/\D/', '', (string) $t);
+    if ($d !== '' && substr($d, -9) === substr($digits, -9)) respond(['ok' => true]); // +49 171… und 0171… sind dieselbe Nummer
 }
 
 $note = 'Selbst eingetragen über vialnote.de/tester am ' . (new DateTime('now', new DateTimeZone('Europe/Berlin')))->format('d.m.Y H:i')
