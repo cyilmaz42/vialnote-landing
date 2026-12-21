@@ -80,6 +80,8 @@ function csv_out(string $name, array $head, array $rows): void
 
 $db = admin_db($SCHEMA);
 require __DIR__ . '/admin_ai.php';
+require __DIR__ . '/admin_ig.php';
+ig_cols();
 
 // API-Schlüssel: aus config.php oder im Dashboard hinterlegt (liegt in der SQLite-Datei außerhalb des Web-Ordners)
 function setting(string $k, ?string $set = null): string
@@ -286,6 +288,7 @@ function icon(string $k): string
         'influencer' => 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0M19 3l1 2 2 .5-1.5 1.5.5 2-2-1-2 1 .5-2L16 5.5l2-.5z',
         'shops' => 'M3 9l1.5-5h15L21 9M3 9h18M3 9v11h18V9M9 20v-6h6v6',
         'templates' => 'M4 6h16v12H4zM4 7l8 6 8-6',
+        'instagram' => 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M17.5 6.5h.01',
         'ai' => 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
         'downloads' => 'M12 3v12M7 10l5 5 5-5M4 21h16',
         'plans' => 'M3 7h18v12H3zM3 11h18M7 15h4',

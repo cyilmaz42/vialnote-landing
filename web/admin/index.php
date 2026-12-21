@@ -25,7 +25,7 @@ if (!logged_in()) {
     }
     $db->exec("DELETE FROM admin_logins WHERE created_at < datetime('now','-30 days')");
     ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261219u"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
+<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261220i"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
 <body class="login"><div class="bg" aria-hidden="true"></div><form method="post" class="card loginbox">
 <div class="brand"><span class="dot"></span>Vialnote <small>Admin</small></div>
 <?php if ($error): ?><p class="err"><?= h($error) ?></p><?php endif; ?>
@@ -42,6 +42,11 @@ if ($method === 'POST' && !hash_equals($csrf, (string) ($_POST['csrf'] ?? ''))) 
 $p = (string) ($_GET['p'] ?? $_POST['p'] ?? 'overview');
 $def = $SCHEMA[$p] ?? null;
 
+// Nebenbei-Cron: falls der echte Cron ausfällt, prüft jeder Dashboard-Aufruf (höchstens alle 2 Min.) nach Antwort an den Browser.
+if ($method === 'GET' && ig_get('ig_token') !== '' && (int) ig_get('ig_last_run') < time() - 120) {
+    register_shutdown_function(function () { if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); try { ig_run(); } catch (Throwable $e) { ig_log('Fehler: ' . $e->getMessage()); } });
+}
+
 if ($method === 'POST') {
     if ($action === 'logout') { $_SESSION = []; session_destroy(); go(''); }
 
@@ -54,12 +59,32 @@ if ($method === 'POST') {
             if ($fd[1] === 'select' && !isset($fd[2][$v])) $v = null;
             if ($fd[1] === 'number') $v = is_numeric($v) ? (int) $v : null;
             if ($fd[1] === 'date' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) $v = null;
+            if ($fd[1] === 'time') $v = preg_match('/^([01]\d|2[0-3]):[0-5]\d/', $v) ? substr($v, 0, 5) : null;
             if ($fd[1] === 'email' && !filter_var($v, FILTER_VALIDATE_EMAIL)) $v = null;
             if ($fd[1] === 'url' && !preg_match('#^https?://#i', $v)) $v = 'https://' . $v;
             $vals[$f] = $v;
         }
         if ($p === 'testers') $vals['status'] ??= 'neu';
         $id = (int) ($_POST['id'] ?? 0);
+        $igNote = '';
+        if ($p === 'content' && $vals['status'] === 'freigegeben') {
+            ig_cols();
+            if ($vals['kanal'] !== 'instagram') { $vals['status'] = 'fertig'; $igNote = ' Automatisch posten geht nur bei Kanal Instagram, Status steht auf Fertig.'; }
+            elseif ($miss = ig_check($vals)) { $vals['status'] = 'fertig'; $igNote = ' Noch nicht freigegeben, es braucht noch: ' . implode(', ', $miss) . '.'; }
+            else {
+                $igNote = ' Freigegeben: wird am ' . date('d.m.', strtotime($vals['datum'])) . ' um ' . $vals['uhrzeit'] . ' Uhr gepostet.'
+                    . (ig_get('ig_token') === '' ? ' Achtung: Instagram ist noch nicht verbunden.' : '');
+            }
+        }
+        if ($p === 'content' && $id) { // geänderter Text/Medien: alten Instagram-Entwurf verwerfen, Fehlerzähler zurück
+            ig_cols();
+            $old = db()->prepare('SELECT ig_container FROM a_content WHERE id=? AND ig_media_id IS NULL'); $old->execute([$id]);
+            if (($c = (string) $old->fetchColumn()) !== '' && (ig_call('GET', $c, ['fields' => 'status_code'])['status_code'] ?? '') === 'PUBLISHED') {
+                db()->prepare("UPDATE a_content SET status='veroeffentlicht', ig_media_id=?, ig_published_at=datetime('now') WHERE id=?")->execute(['container:' . $c, $id]);
+                $igNote = ' Hinweis: Der Beitrag ist schon auf Instagram, er wird nicht noch einmal gepostet.';
+            }
+            db()->prepare('UPDATE a_content SET ig_tries=0, ig_error=NULL, ig_container=NULL WHERE id=? AND ig_media_id IS NULL AND (ig_lock IS NULL OR ig_lock < ?)')->execute([$id, time() - 300]);
+        }
         $cols = array_keys($vals);
         if ($id) {
             $db->prepare('UPDATE ' . tbl($p) . ' SET ' . implode(',', array_map(fn($c) => "$c=?", $cols)) . ", updated_at=datetime('now') WHERE id=?")
@@ -68,7 +93,7 @@ if ($method === 'POST') {
             $db->prepare('INSERT INTO ' . tbl($p) . ' (' . implode(',', $cols) . ') VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')')
                 ->execute(array_values($vals));
         }
-        flash($def['one'] . ' gespeichert.');
+        flash($def['one'] . ' gespeichert.' . ($igNote ?? ''));
         if ($action === 'save_invite' && $p === 'testers') go('p=testers&invite=' . ($id ?: (int) $db->lastInsertId()));
         go("p=$p");
     }
@@ -114,6 +139,28 @@ if ($method === 'POST') {
         setting('revenuecat_secret', $k);
         flash($k ? 'RevenueCat-Schlüssel gespeichert. Käufe in der App schalten Pro jetzt frei.' : 'RevenueCat-Schlüssel entfernt.');
         go('p=ai');
+    }
+
+    if ($p === 'instagram') {
+        if ($action === 'ig_connect') {
+            $t = trim((string) ($_POST['ig_token'] ?? ''));
+            $res = preg_match('/^[A-Za-z0-9_\-|.]{40,4000}$/', $t) ? ig_connect($t) : ['error' => 'Das sieht nicht nach einem Instagram-Zugangsschlüssel aus (lange Zeichenkette, beginnt meist mit IGAA… oder EAA…).'];
+            flash(isset($res['error']) ? 'Nicht verbunden: ' . $res['error'] : 'Verbunden mit @' . $res['username'] . '. Freigegebene Beiträge werden jetzt automatisch gepostet.');
+        } elseif ($action === 'ig_disconnect') {
+            foreach (['ig_token', 'ig_user_id', 'ig_username', 'ig_token_at', 'ig_host'] as $k) ig_set($k, '');
+            ig_log('Verbindung getrennt.');
+            flash('Instagram getrennt. Es wird nichts mehr gepostet.');
+        } elseif ($action === 'ig_cfg') {
+            ig_set('ig_paused', empty($_POST['ig_on']) ? '1' : '');
+            ig_set('ig_daily_max', (string) max(1, min(10, (int) ($_POST['ig_daily_max'] ?? 2))));
+            flash(empty($_POST['ig_on']) ? 'Automatisches Posten pausiert.' : 'Automatisches Posten ist an.');
+        } elseif ($action === 'ig_run') {
+            flash('Prüfung: ' . ig_run());
+        } elseif ($action === 'ig_newkey') {
+            ig_set('ig_cron_key', bin2hex(random_bytes(20)));
+            flash('Neue Cron-Adresse erstellt. Die alte funktioniert nicht mehr, bitte beim Cron-Dienst austauschen.');
+        }
+        go('p=instagram');
     }
 
     if ($p === 'appusers' && $action === 'comp') {
@@ -170,7 +217,7 @@ if (isset($_GET['csv'])) {
 $NAV = [
     'Start' => ['overview' => 'Übersicht'],
     'Community' => ['subscribers' => 'Anmeldungen', 'testers' => 'Tester', 'feedback' => 'Wünsche', 'reviews' => 'Bewertungen'],
-    'Marketing' => ['content' => 'Redaktionsplan', 'influencer' => 'Influencer', 'shops' => 'Shops', 'templates' => 'Mail-Vorlagen', 'ai' => 'KI-Assistent'],
+    'Marketing' => ['content' => 'Redaktionsplan', 'influencer' => 'Influencer', 'shops' => 'Shops', 'instagram' => 'Instagram', 'templates' => 'Mail-Vorlagen', 'ai' => 'KI-Assistent'],
     'App & Umsatz' => ['appusers' => 'App-Konten', 'downloads' => 'Downloads', 'plans' => 'Abo-Pläne', 'payments' => 'Zahlungen'],
 ];
 $flash = $_SESSION['flash'] ?? '';
@@ -185,7 +232,7 @@ function del_form(string $p, int $id, string $csrf): string
         . '<button name="action" value="delete" class="link danger">Löschen</button></form>';
 }
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261219u"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261219u" defer></script></head>
+<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261220i"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261220i" defer></script></head>
 <body data-csrf="<?= h($csrf) ?>"><div class="bg" aria-hidden="true"></div><div class="shell">
 <nav class="side">
   <div class="brand"><span class="logo"><img src="/favicon.svg" alt=""></span><span class="bt">Vialnote <small>Admin</small></span><button type="button" class="iconbtn sm" data-rail title="Leiste ein-/ausklappen" aria-label="Leiste ein- oder ausklappen"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 4v16"/></svg></button></div>
@@ -380,6 +427,39 @@ elseif ($p === 'ai'): ?>
   </div>
 
 <?php
+// ===== Instagram: Verbindung und Automat =====
+elseif ($p === 'instagram'):
+    ig_cols();
+    if (ig_get('ig_cron_key') === '') ig_set('ig_cron_key', bin2hex(random_bytes(20)));
+    $igUser = ig_get('ig_username'); $igOn = ig_get('ig_paused') !== '1'; $igMax = (int) (ig_get('ig_daily_max') ?: 2);
+    $cronUrl = rtrim((string) (cfg('ig_public_base') ?: 'https://www.vialnote.de'), '/') . '/api/ig.php?k=' . ig_get('ig_cron_key');
+    $last = (int) ig_get('ig_last_run');
+    $queue = $db->query("SELECT id, datum, uhrzeit, format, titel, status, ig_error, ig_container, link FROM a_content WHERE kanal='instagram' AND (status IN ('freigegeben','fehler') OR (status='veroeffentlicht' AND ig_published_at > datetime('now','-14 days'))) ORDER BY datum, uhrzeit")->fetchAll();
+    $log = json_decode(ig_get('ig_log'), true) ?: []; ?>
+  <p class="intro">Beiträge im <a href="?p=content">Redaktionsplan</a> mit Kanal Instagram, Datum, Uhrzeit, Caption und Medien bekommen den Status „Freigegeben“. Dann postet der Server sie zur eingetragenen Zeit selbst auf Instagram. Alles andere (Idee, Entwurf, Fertig, Geplant) geht nie automatisch raus.</p>
+  <form method="post" class="card form keybox<?= $igUser ? '' : ' warn' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="instagram">
+    <div><b>Verbindung</b><p class="small muted"><?php if ($igUser): ?>Verbunden mit <b>@<?= h($igUser) ?></b>. <?= ig_get('ig_host') === 'facebook' ? 'Verbunden über das Business-Portfolio (verbunden am ' . h(date('d.m.Y', (int) ig_get('ig_token_at'))) . ').' : 'Der Zugang wird jede Woche automatisch verlängert (zuletzt ' . h(date('d.m.Y', (int) ig_get('ig_token_at'))) . ').' ?><?php else: ?>Noch nicht verbunden. Zugangsschlüssel aus der Meta-App „Vialnote Poster“ (Anwendungsfälle → Instagram → Zugangsschlüssel generieren) hier einfügen. Er wird geschützt gespeichert und nie wieder angezeigt.<?php endif; ?></p></div>
+    <span class="row"><input type="password" name="ig_token" placeholder="<?= $igUser ? 'Neuen Schlüssel einfügen, um ihn zu ersetzen' : 'IGAA…' ?>" autocomplete="off" spellcheck="false"><button name="action" value="ig_connect" class="btn">Verbinden</button><?php if ($igUser): ?><button name="action" value="ig_disconnect" class="btn ghost">Trennen</button><?php endif; ?></span>
+  </form>
+  <form method="post" class="card form keybox"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="instagram">
+    <div><b>Automatisch posten</b><p class="small muted">Höchstens so viele Beiträge in 24 Stunden. Das neue Konto lieber langsam hochfahren.</p></div>
+    <span class="row"><label class="check"><input type="checkbox" name="ig_on" value="1"<?= $igOn ? ' checked' : '' ?>> an</label>
+      <label class="check">max. <input type="number" name="ig_daily_max" min="1" max="10" value="<?= $igMax ?>" style="width:70px"> pro Tag</label>
+      <button name="action" value="ig_cfg" class="btn ghost">Speichern</button><button name="action" value="ig_run" class="btn ghost">Jetzt prüfen</button></span>
+  </form>
+  <div class="card form"><div class="cardhead"><h2>Zeitsteuerung (Cron)</h2><span class="muted small">zuletzt geprüft: <?= $last ? h(date('d.m. H:i', $last)) : 'noch nie' ?></span></div>
+    <p class="small muted">Diese Adresse muss alle 5 Minuten aufgerufen werden (Cronjob im Timme-Kundenbereich oder cron-job.org). Sie postet nur, was freigegeben und fällig ist. Zusätzlich prüft jeder Besuch hier im Dashboard nebenbei.</p>
+    <div class="row wrap"><input id="ig-cron" value="<?= h($cronUrl) ?>" readonly><button type="button" class="btn ghost" data-copy="ig-cron">Kopieren</button>
+      <form method="post" class="inline" data-confirm="Neue Adresse erstellen? Die alte hört sofort auf zu funktionieren."><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="instagram"><button name="action" value="ig_newkey" class="btn ghost">Neue Adresse</button></form></div></div>
+  <div class="card tablewrap"><table><thead><tr><th>Wann</th><th>Beitrag</th><th>Status</th></tr></thead><tbody>
+  <?php foreach ($queue as $r): ?><tr><td class="mono"><?= $r['datum'] ? h(date('d.m.Y', strtotime($r['datum']))) : '' ?> <?= h($r['uhrzeit']) ?></td>
+    <td><a href="?p=content&amp;edit=<?= (int) $r['id'] ?>"><?= h($r['titel'] ?: '(ohne Titel)') ?></a><?php if ($r['ig_error']): ?><br><span class="late small"><?= h($r['ig_error']) ?></span><?php endif; ?></td>
+    <td><span class="tag s-<?= h($r['status']) ?>"><?= h(opt_label($SCHEMA['content']['fields']['status'], $r['status'])) ?></span><?php if ($r['link']): ?> <a href="<?= h($r['link']) ?>" target="_blank" rel="noopener">ansehen</a><?php elseif ($r['ig_container']): ?> <span class="muted small">wird verarbeitet</span><?php endif; ?></td></tr>
+  <?php endforeach; if (!$queue): ?><tr><td colspan="3" class="muted">Nichts freigegeben. Im Redaktionsplan einen Instagram-Beitrag öffnen und Status „Freigegeben“ wählen.</td></tr><?php endif; ?>
+  </tbody></table></div>
+  <?php if ($log): ?><details class="card"><summary><b>Protokoll</b> <span class="muted small">letzte <?= count($log) ?> Einträge</span></summary><ul class="plain feed"><?php foreach ($log as $l): ?><li><span class="mono muted small"><?= h(date('d.m. H:i', strtotime($l[0]))) ?></span> <span class="grow"><?= h($l[1]) ?></span></li><?php endforeach; ?></ul></details><?php endif; ?>
+
+<?php
 // ===== App-Konten: Pro ohne Kauf freischalten (Testkonten) =====
 elseif ($p === 'appusers'):
     $hasApp = (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_users'")->fetchColumn();
@@ -525,13 +605,22 @@ elseif ($def && isset($_GET['edit'])):
       <?php if ($fd[1] === 'textarea'): ?><textarea name="<?= $f ?>" id="f-<?= $f ?>" rows="<?= in_array($f, ['text', 'antwort'], true) ? 10 : 4 ?>"><?= h($v) ?></textarea>
         <?php if (($def['ai'] ?? '') === $f): ?><span class="row"><input id="ai-extra" placeholder="Optional: Wunsch an die KI"><button type="button" class="btn ghost" data-ai="<?= $p ?>" data-ai-id="<?= (int) ($row['id'] ?? 0) ?>" data-ai-extra="ai-extra" data-ai-out="f-<?= $f ?>" data-ai-form>Mit KI schreiben</button></span><span class="muted small" data-ai-status></span><?php endif; ?>
       <?php elseif ($fd[1] === 'select'): ?><select name="<?= $f ?>"><option value="">–</option><?php foreach ($fd[2] as $k => $l): ?><option value="<?= h($k) ?>"<?= (string) $v === (string) $k ? ' selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?></select>
-      <?php else: ?><input name="<?= $f ?>" type="<?= ['url' => 'text', 'email' => 'email', 'date' => 'date', 'number' => 'number'][$fd[1]] ?? 'text' ?>" value="<?= h($v) ?>">
+      <?php else: ?><input name="<?= $f ?>" type="<?= ['url' => 'text', 'email' => 'email', 'date' => 'date', 'time' => 'time', 'number' => 'number'][$fd[1]] ?? 'text' ?>" value="<?= h($v) ?>">
       <?php endif; ?></label>
     <?php endforeach; ?>
     <div class="actions wide"><button name="action" value="save" class="btn">Speichern</button>
       <?php if (isset($def['outreach']) && $row): ?><a class="btn ghost" href="?p=<?= $p ?>&amp;contact=<?= (int) $row['id'] ?>">Mail vorbereiten</a><?php endif; ?>
       <?php if ($p === 'testers'): ?><button name="action" value="save_invite" class="btn ghost">Speichern und einladen</button><?php endif; ?></div>
   </form>
+  <?php if ($p === 'content' && $row): ig_cols(); $mu = ig_urls($row['medien'] ?? ''); ?>
+  <div class="card form igmedia"><div class="cardhead"><h2>Medien für Instagram</h2><span class="muted small">Bild hochladen (JPG oder PNG, wird zu JPG; 4:5 oder 1:1) oder MP4 für Reels (9:16). Eingetragene Links müssen auf .jpg oder .mp4 enden.</span></div>
+    <?php if ($mu): ?><div class="thumbs"><?php foreach ($mu as $u): ?><?php if (ig_is_video($u)): ?><video src="<?= h($u) ?>" muted controls preload="metadata"></video><?php else: ?><img src="<?= h($u) ?>" alt="" loading="lazy"><?php endif; ?><?php endforeach; ?></div><?php endif; ?>
+    <div class="row wrap"><input type="file" id="ig-file" accept=".jpg,.jpeg,.png,.mp4,.mov"><button type="button" class="btn ghost" data-upload="ig-file" data-row="<?= (int) $row['id'] ?>">Hochladen und anhängen</button><span class="muted small" data-upload-status></span></div>
+    <?php if (($row['ig_error'] ?? '') !== '' && $row['ig_error'] !== null): ?><p class="late">Letzter Fehler: <?= h($row['ig_error']) ?></p><?php endif; ?>
+    <?php if ($row['kanal'] === 'instagram' && $row['status'] === 'freigegeben'): ?><p class="small">Freigegeben: wird am <?= h(date('d.m.Y', strtotime((string) $row['datum']))) ?> um <?= h($row['uhrzeit']) ?> Uhr automatisch gepostet. Zum Stoppen Status ändern.</p>
+    <?php elseif ($row['kanal'] === 'instagram' && $row['status'] !== 'veroeffentlicht'): $miss = ig_check($row); ?><p class="small <?= $miss ? 'muted' : '' ?>"><?= $miss ? 'Für „Freigegeben“ braucht es noch: ' . h(implode(', ', $miss)) : 'Bereit: Status auf „Freigegeben“ setzen, dann wird der Beitrag zur eingetragenen Zeit gepostet.' ?></p><?php endif; ?>
+  </div>
+  <?php endif; ?>
   <?php if ($row): ?><p><?= del_form($p, (int) $row['id'], $csrf) ?></p><?php endif; ?>
 
 <?php

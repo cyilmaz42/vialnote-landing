@@ -98,3 +98,24 @@ if (wa) {
     fetch('./', { method: 'POST', body: fd, keepalive: true }).then(() => setTimeout(() => location.reload(), 1500)).catch(() => {});
   });
 }
+
+// Medien hochladen: in Teilen à 700 KB, weil der Webspace große Anfragen ablehnt
+document.querySelectorAll('[data-upload]').forEach(b => b.addEventListener('click', async () => {
+  const file = document.getElementById(b.dataset.upload).files[0];
+  const st = b.parentElement.querySelector('[data-upload-status]');
+  if (!file) { st.textContent = 'Erst eine Datei wählen.'; return; }
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, '0')).join('');
+  const CH = 700 * 1024;
+  b.disabled = true;
+  try {
+    for (let off = 0; off < file.size || off === 0; off += CH) {
+      const last = off + CH >= file.size;
+      st.textContent = 'Lädt … ' + Math.round(Math.min(off + CH, file.size) / file.size * 100) + ' %';
+      const res = await fetch('api.php?r=upload', { method: 'POST', body: file.slice(off, off + CH), headers: {
+        'X-CSRF': csrf, 'X-Upload-Id': id, 'X-Name': encodeURIComponent(file.name), 'X-Offset': String(off), 'X-Final': last ? '1' : '0', 'X-Row': b.dataset.row || '0' } });
+      const j = await res.json().catch(() => ({ ok: false, error: 'Server-Fehler (HTTP ' + res.status + ')' }));
+      if (!j.ok) throw new Error(j.error || 'Fehler');
+      if (last) { st.textContent = 'Fertig, wird angehängt …'; location.reload(); return; }
+    }
+  } catch (e) { st.textContent = 'Nicht hochgeladen: ' + e.message; b.disabled = false; }
+}));

@@ -369,3 +369,8 @@ a.walink{color:#1fa855;font-weight:600}
 .testercfg{margin-top:18px}.testercfg summary{cursor:pointer;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.testercfg form{margin-top:14px}
 .s-eingeladen{--c:var(--blue)}.s-installiert,.s-feedback{--c:var(--green)}.s-neu{--c:var(--amber)}.s-inaktiv{--c:var(--faint)}
 @media(max-width:480px){th,td{padding:10px 8px}th:first-child,td:first-child{padding-left:14px}a.walink+.tag{margin-top:4px}td.right{white-space:normal}}
+.s-freigegeben{--c:var(--violet,#8b5cf6)}.s-fehler{--c:var(--red,#e5484d)}
+.cal-item.s-freigegeben{font-weight:600}.cal-item.s-fehler{outline:1px solid var(--red,#e5484d)}
+.igmedia .thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.igmedia .thumbs img,.igmedia .thumbs video{height:180px;width:auto;max-width:100%;border-radius:12px;object-fit:cover;background:#0002}
+label.check{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}

@@ -35,4 +35,14 @@ if ($r === 'ai') {
     $res = ai_generate($prompt);
     respond($res, $res['ok'] ? 200 : 502);
 }
+if ($r === 'upload') {
+    // Medien in Teilen hochladen (Webspace nimmt ~1 MB pro Anfrage). Nur aus dem Dashboard.
+    if ($viaToken || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !hash_equals((string) ($_SESSION['csrf'] ?? ''), (string) ($_SERVER['HTTP_X_CSRF'] ?? ''))) respond(['ok' => false, 'error' => 'forbidden'], 403);
+    $_SESSION['t'] = time();
+    session_write_close();
+    $res = ig_upload_chunk((string) ($_SERVER['HTTP_X_UPLOAD_ID'] ?? ''), rawurldecode((string) ($_SERVER['HTTP_X_NAME'] ?? '')),
+        (int) ($_SERVER['HTTP_X_OFFSET'] ?? -1), ($_SERVER['HTTP_X_FINAL'] ?? '') === '1', (string) file_get_contents('php://input'));
+    if (!empty($res['url']) && (int) ($_SERVER['HTTP_X_ROW'] ?? 0) > 0 && !ig_attach((int) $_SERVER['HTTP_X_ROW'], $res['url'])) $res = ['ok' => false, 'error' => 'Datei ist hochgeladen, aber der Beitrag ist freigegeben oder gepostet. Erst Status ändern, dann anhängen.'];
+    respond($res, $res['ok'] ? 200 : 400);
+}
 respond(['ok' => false, 'error' => 'not_found'], 404);
