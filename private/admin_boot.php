@@ -8,7 +8,9 @@ $SCHEMA = require __DIR__ . '/admin_schema.php';
 const VOTE_LABELS = ['ki_coach' => 'KI-Coach mit Gedächtnis', 'vorrat' => 'Vorrat & Nachbestell-Erinnerung', 'rotation' => 'Stellen-Rotation',
     'koerperwerte' => 'Körperwerte', 'health_sync' => 'Apple Health / Health Connect', 'blutwerte' => 'Laborwerte erfassen',
     'fotos' => 'Fortschrittsfotos', 'arzt_pdf' => 'PDF-Bericht für den Arzt', 'widget_watch' => 'Widget & Smartwatch',
-    'training' => 'Training & Ernährung', 'ohne_konto' => 'Ohne Konto nutzbar', 'wissen' => 'Wissensdatenbank'];
+    'training' => 'Training & Ernährung', 'ohne_konto' => 'Ohne Konto nutzbar', 'wissen' => 'Wissensdatenbank',
+    'arzt_link' => 'Mit dem Arzt teilen', 'health_write' => 'In Apple Health schreiben', 'wochenbericht' => 'Wochen-Rückblick',
+    'pausen' => 'Pausen im Plan', 'kalender' => 'Kalender-Export', 'partner' => 'Partner-Konto', 'termine' => 'Termin-Erinnerungen'];
 const TOOL_LABELS = ['notizen' => 'Notizen-App', 'tabelle' => 'Tabelle', 'andere_app' => 'Andere App', 'papier' => 'Papier', 'nichts' => 'Gar nicht', 'sonstiges' => 'Sonstiges'];
 const SESSION_HOURS = 12;
 

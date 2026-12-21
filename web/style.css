@@ -73,3 +73,9 @@ select.field option{background:#0B0D1C}
   nav a:not(:last-child){display:none}
   form.signup .btn{flex:1 1 100%}
 }
+
+/* App-Screenshots, seitlich wischen */
+.shots{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:12px;-webkit-overflow-scrolling:touch}
+.shots img{flex:0 0 auto;width:270px;height:auto;aspect-ratio:540/1174;border-radius:28px;scroll-snap-align:start;border:1px solid rgba(255,255,255,.12);background:#070818}
+.shots:focus-visible{outline:2px solid var(--cy);outline-offset:4px}
+@media (max-width:720px){.shots img{width:72vw}}
