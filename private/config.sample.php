@@ -11,7 +11,7 @@ return [
     'revenuecat_secret' => '',     // RevenueCat → Project → API Keys → Secret key (sk_…); leer = Tarif aus beta_plan
     'beta_plan'   => 'free',       // ohne RevenueCat: 'pro' schaltet den Coach für alle Konten frei (nur für Tests!)
     'coach_model' => 'claude-sonnet-5-5',
-    // 'ai_limits' => ['pro' => 300, 'lifetime' => 30, 'free' => 5],  // Coach-Nachrichten pro Monat
+    // 'ai_limits' => ['pro' => 300, 'lifetime' => 30, 'free' => 0],  // Coach-Nachrichten pro Monat
     'ip_salt'     => 'HIER-ZUFALLSWERT',
     'db_path'     => __DIR__ . '/data/vialnote.sqlite',
     'mail_log'    => false,  // true: Mails nur in private/data/mail.log schreiben (zum Testen)

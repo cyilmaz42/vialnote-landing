@@ -27,7 +27,7 @@ if (!$u['ai_consent_at']) respond(['ok' => false, 'error' => 'consent'], 403);
 $plan = user_plan($u);
 $limit = ai_limit($plan);
 $used = ai_used((int) $u['id']);
-if ($used >= $limit) respond(['ok' => false, 'error' => 'limit', 'plan' => $plan, 'used' => $used, 'limit' => $limit], 402);
+if ($used >= $limit) respond(['ok' => false, 'error' => $limit === 0 ? 'Der Coach ist Teil von Pro und Lifetime.' : 'Dein Coach-Kontingent für diesen Monat ist aufgebraucht.', 'code' => 'limit', 'plan' => $plan, 'used' => $used, 'limit' => $limit], 402);
 limit_attempts('coach', 60);
 
 $msgs = [];
