@@ -119,6 +119,28 @@ function wa_number(string $raw): string
     return $d;
 }
 
+// App-Konto zu jedem Tester (über konto_email, sonst gmail). Wer ein Konto hat, rückt von „Neu“/„Eingeladen“ auf „Installiert“.
+function tester_app(PDO $db, array &$rows): array
+{
+    if (!$db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_users'")->fetchColumn()) return [];
+    $st = $db->prepare("SELECT u.created_at, (SELECT updated_at FROM app_data WHERE user_id=u.id) AS synced,
+        MAX(u.created_at, COALESCE((SELECT MAX(last_used) FROM app_sessions WHERE user_id=u.id), ''), COALESCE((SELECT replace(replace(updated_at, 'T', ' '), 'Z', '') FROM app_data WHERE user_id=u.id), '')) AS last
+        FROM app_users u WHERE u.email = ?");
+    $out = [];
+    foreach ($rows as &$r) {
+        $mail = strtolower(trim((string) ($r['konto_email'] ?: $r['gmail'])));
+        if ($mail === '') continue;
+        $st->execute([$mail]);
+        if (!$a = $st->fetch()) continue;
+        $out[$r['id']] = $a;
+        if (in_array($r['status'] ?? 'neu', ['neu', 'eingeladen', null], true)) {
+            $db->prepare("UPDATE a_testers SET status='installiert', updated_at=datetime('now') WHERE id=?")->execute([$r['id']]);
+            $r['status'] = 'installiert';
+        }
+    }
+    return $out;
+}
+
 function tester_message(array $t): string
 {
     $dev = ($t['geraet'] ?? '') === 'android' ? 'android' : 'iphone';

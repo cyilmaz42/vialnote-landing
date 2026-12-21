@@ -627,6 +627,7 @@ elseif ($def && isset($_GET['edit'])):
 // ===== Liste =====
 elseif ($def):
     $rows = $db->query('SELECT * FROM ' . tbl($p) . ' ORDER BY ' . $def['order'])->fetchAll();
+    $appOf = $p === 'testers' ? tester_app($db, $rows) : [];
 ?>
   <div class="head"><span></span><span><a class="btn ghost" href="?p=<?= $p ?>&amp;csv=1">CSV</a> <a class="btn" href="?p=<?= $p ?>&amp;edit=new">+ <?= h($def['one']) ?></a></span></div>
   <p class="intro"><?= h($def['intro']) ?></p>
@@ -648,7 +649,7 @@ elseif ($def):
       <?php foreach ($byDay[$ds] ?? [] as $r): ?><a class="cal-item k-<?= h($r['kanal']) ?> s-<?= h($r['status']) ?>" href="?p=content&amp;edit=<?= (int) $r['id'] ?>"><?= h(opt_label($def['fields']['kanal'], $r['kanal'])) ?> · <?= h($r['titel'] ?: '(ohne Titel)') ?></a><?php endforeach; ?></div>
     <?php endfor; ?></div></div>
   <?php endif; ?>
-  <div class="card tablewrap"><table><thead><tr><?php foreach ($def['list'] as $c): ?><th><?= h($def['fields'][$c][0]) ?></th><?php endforeach; ?><th></th></tr></thead><tbody>
+  <div class="card tablewrap"><table><thead><tr><?php foreach ($def['list'] as $c): ?><th><?= h($def['fields'][$c][0]) ?></th><?php endforeach; ?><?php if ($p === 'testers'): ?><th>App</th><?php endif; ?><th></th></tr></thead><tbody>
   <?php foreach ($rows as $r): ?><tr>
     <?php foreach ($def['list'] as $i => $c): $fd = $def['fields'][$c]; $v = $r[$c]; ?><td class="<?= in_array($fd[1], ['date', 'number'], true) ? 'mono' : '' ?>">
       <?php if ($i === 0): ?><a href="?p=<?= $p ?>&amp;edit=<?= (int) $r['id'] ?>"><?= h(($fd[1] === 'date' && $v ? date('d.m.Y', strtotime($v)) : opt_label($fd, $v)) ?: '(leer)') ?></a>
@@ -656,6 +657,7 @@ elseif ($def):
       <?php elseif ($fd[1] === 'date' && $v): ?><span class="<?= $c === 'naechster_schritt' && $v < $today ? 'late' : '' ?>"><?= h(date('d.m.Y', strtotime($v))) ?></span>
       <?php else: ?><?= h(opt_label($fd, $v)) ?><?php endif; ?></td>
     <?php endforeach; ?>
+    <?php if ($p === 'testers'): $a = $appOf[$r['id']] ?? null; ?><td class="small"><?php if ($a): ?>Konto seit <?= h(date('d.m.', strtotime($a['created_at']))) ?><br><span class="muted">zuletzt aktiv <?= h(date('d.m. H:i', strtotime($a['last'] . ' UTC'))) ?><?= $a['synced'] ? '' : ' · noch nichts gesichert' ?></span><?php else: ?><span class="muted" title="Kein App-Konto mit der E-Mail dieses Testers gefunden">kein Konto</span><?php endif; ?></td><?php endif; ?>
     <td class="right"><?php if (isset($def['outreach'])): ?><a href="?p=<?= $p ?>&amp;contact=<?= (int) $r['id'] ?>">Mail</a><?php elseif ($p === 'testers'): ?><a class="walink" href="?p=testers&amp;invite=<?= (int) $r['id'] ?>">WhatsApp</a><?php if ($r['geraet'] === 'android' && $r['play_liste'] !== 'ja'): ?> <span class="tag s-offen" title="Gmail noch nicht in der Play-Testerliste">Play</span><?php endif; ?><?php endif; ?></td></tr>
   <?php endforeach; if (!$rows): ?><tr><td colspan="<?= count($def['list']) + 1 ?>" class="muted">Noch keine Einträge.</td></tr><?php endif; ?>
   </tbody></table></div>

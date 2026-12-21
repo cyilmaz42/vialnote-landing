@@ -7,7 +7,7 @@ const TESTER_CONSENT = 'Ich bin einverstanden, dass Vialnote meine Angaben speic
     . 'Bei Android wird meine Google-Adresse in die Testerliste bei Google Play eingetragen. Widerruf jederzeit per Mail an hallo@vialnote.de.';
 
 $body = require_post();
-foreach (['name', 'telefon', 'geraet', 'gmail'] as $k) if (isset($body[$k]) && !is_string($body[$k])) respond(['ok' => false, 'error' => 'bad_request'], 400);
+foreach (['name', 'telefon', 'geraet', 'gmail', 'konto_email'] as $k) if (isset($body[$k]) && !is_string($body[$k])) respond(['ok' => false, 'error' => 'bad_request'], 400);
 if (!empty($body['website'])) respond(['ok' => true]); // honeypot
 
 $name = trim(preg_replace('/\s+/u', ' ', (string) ($body['name'] ?? '')));
@@ -21,6 +21,8 @@ if (!preg_match('/^\+?[0-9 ()\/.-]{6,25}$/', $tel) || strlen($digits) < 7 || str
 if (!in_array($dev, ['iphone', 'android'], true)) respond(['ok' => false, 'error' => 'geraet'], 400);
 if ($dev === 'android' && (strlen($gmail) > 254 || !filter_var($gmail, FILTER_VALIDATE_EMAIL))) respond(['ok' => false, 'error' => 'gmail'], 400);
 if ($dev !== 'android') $gmail = '';
+$konto = strtolower(trim((string) ($body['konto_email'] ?? '')));
+if ($konto !== '' && (strlen($konto) > 254 || !filter_var($konto, FILTER_VALIDATE_EMAIL))) respond(['ok' => false, 'error' => 'konto_email'], 400);
 if (($body['adult'] ?? null) !== true) respond(['ok' => false, 'error' => 'adult'], 400);
 if (($body['consent'] ?? null) !== true) respond(['ok' => false, 'error' => 'consent'], 400);
 
@@ -43,8 +45,8 @@ foreach ($db->query('SELECT telefon FROM a_testers')->fetchAll(PDO::FETCH_COLUMN
 
 $note = 'Selbst eingetragen über vialnote.de/tester am ' . (new DateTime('now', new DateTimeZone('Europe/Berlin')))->format('d.m.Y H:i')
     . '. Einwilligung: „' . TESTER_CONSENT . '“ 18+ bestätigt.';
-$db->prepare("INSERT INTO a_testers (name, telefon, geraet, gmail, play_liste, status, notiz, ip_hash) VALUES (?,?,?,?,?,?,?,?)")
-    ->execute([$name, $tel, $dev, $gmail ?: null, $dev === 'android' ? 'nein' : null, 'neu', $note, $hash]);
+$db->prepare("INSERT INTO a_testers (name, telefon, geraet, gmail, konto_email, play_liste, status, notiz, ip_hash) VALUES (?,?,?,?,?,?,?,?,?)")
+    ->execute([$name, $tel, $dev, $gmail ?: null, $konto ?: null, $dev === 'android' ? 'nein' : null, 'neu', $note, $hash]);
 
 // Kurze Info an uns, ohne Telefonnummer/Adresse in der Mail.
 $devName = $dev === 'android' ? 'Android' : 'iPhone';

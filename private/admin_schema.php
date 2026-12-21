@@ -16,6 +16,7 @@ return [
             'telefon' => ['WhatsApp-Nummer', 'text'],
             'geraet' => ['Gerät', 'select', ['iphone' => 'iPhone', 'android' => 'Android']],
             'gmail' => ['Google-Konto (Gmail, nur Android)', 'email'],
+            'konto_email' => ['E-Mail des App-Kontos (leer = Gmail)', 'email'],
             'play_liste' => ['In Play-Testerliste', 'select', ['nein' => 'Noch nicht', 'ja' => 'Eingetragen']],
             'status' => ['Status', 'select', TESTER_STATUS],
             'eingeladen_am' => ['Eingeladen am', 'date'],

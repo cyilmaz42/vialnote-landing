@@ -6,6 +6,7 @@ const ERR = {
   telefon: 'Bitte gib deine WhatsApp-Nummer ein, z. B. +49 171 1234567.',
   geraet: 'Bitte wähl aus, ob du ein iPhone oder Android hast.',
   gmail: 'Bitte gib die Google-Adresse deines Play Store ein (meistens …@gmail.com).',
+  konto_email: 'Die E-Mail für dein App-Konto sieht nicht richtig aus.',
   adult: 'Der Test ist erst ab 18 Jahren.',
   consent: 'Bitte bestätige die Einwilligung, damit wir dir den Link schicken dürfen.',
   rate: 'Zu viele Versuche. Bitte probier es in einer Stunde noch einmal.',
@@ -22,11 +23,15 @@ form.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const d = {
     name: form.name.value.trim(), telefon: form.telefon.value.trim(), geraet: form.geraet.value,
-    gmail: form.geraet.value === 'android' ? form.gmail.value.trim() : '', adult: form.adult.checked, consent: form.consent.checked, website: form.website.value,
+    gmail: form.geraet.value === 'android' ? form.gmail.value.trim() : '', konto_email: form.konto_email.value.trim(), adult: form.adult.checked, consent: form.consent.checked, website: form.website.value,
   };
-  const bad = !d.name ? 'name' : (d.telefon.replace(/\D/g, '').length < 7 ? 'telefon' : (!d.geraet ? 'geraet'
-    : (d.geraet === 'android' && !form.gmail.checkValidity() || d.geraet === 'android' && !d.gmail ? 'gmail'
-    : (!d.adult ? 'adult' : (!d.consent ? 'consent' : '')))));
+  const android = d.geraet === 'android';
+  const bad = [
+    ['name', !d.name], ['telefon', d.telefon.replace(/\D/g, '').length < 7], ['geraet', !d.geraet],
+    ['gmail', android && (!d.gmail || !form.gmail.checkValidity())],
+    ['konto_email', d.konto_email && !form.konto_email.checkValidity()],
+    ['adult', !d.adult], ['consent', !d.consent],
+  ].find(([, x]) => x)?.[0];
   if (bad) return say(ERR[bad]);
   const btn = form.querySelector('button');
   btn.disabled = true;
