@@ -77,7 +77,8 @@ select.field option{background:#0B0D1C}
 /* Einblick: Video + Funktionen im Detail */
 .tour-video{display:flex;flex-wrap:wrap;gap:40px;align-items:center}
 .tour-poster{position:relative;display:block;margin:0 auto}
-.tour-poster img,.tour-video video{display:block;width:300px;max-width:100%;height:auto;aspect-ratio:540/1170;border-radius:36px;border:6px solid #1C1E33;background:#070818;box-shadow:0 30px 80px rgba(0,0,0,.35);margin:0 auto}
+.tour-video video{width:360px;max-width:100%;height:auto;aspect-ratio:720/1280;border-radius:28px;display:block;margin:0 auto;background:#05060F;box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.tour-poster img{display:block;width:300px;max-width:100%;height:auto;aspect-ratio:540/1170;border-radius:36px;border:6px solid #1C1E33;background:#070818;box-shadow:0 30px 80px rgba(0,0,0,.35);margin:0 auto}
 .tour-row{display:flex;flex-wrap:wrap;gap:40px;align-items:center;padding:28px 0;border-top:1px solid rgba(255,255,255,.08)}
 .tour-row.flip{flex-direction:row-reverse}
 .tour-pics{flex:1 1 360px;display:flex;gap:14px;justify-content:center;align-items:flex-start}
@@ -96,7 +97,7 @@ select.field option{background:#0B0D1C}
   [style*="flex:1 1 300px"]{padding:16px 18px!important;gap:8px!important}
   [style*="flex:1 1 300px"]>div:first-child{width:36px!important;height:36px!important}
   .tour-video{gap:20px}
-  .tour-video video{width:240px}
+  .tour-video video{width:min(320px,100%)}
   .tour-row,.tour-row.flip{flex-direction:column;gap:18px;padding:22px 0}
   .tour-pics,.tour-text{flex:0 0 auto;width:100%}
   .tour-pics img{max-height:440px}
