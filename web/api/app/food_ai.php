@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // KI fürs Essen: Teller-Foto, Beschreibung oder Nährwerttabelle -> Lebensmittel mit Gramm und Werten je 100 g (Schätzung).
-// Zusatz-Abo "Ernährung KI" (150 im Monat) oder einmalig 20 Gratis-Versuche. Fehlgeschlagene Aufrufe zählen nicht.
+// Zusatz-Abo "Ernährung KI" (150 im Monat) oder einmalig 20 Gratis-Versuche. Jeder beantwortete Aufruf zählt (auch "nichts erkannt"), Fehler nicht.
 require __DIR__ . '/../../../private/app_lib.php';
 
 const FOOD_SYSTEM = <<<'TXT'
@@ -29,8 +29,16 @@ $u = auth_user();
 $b = read_json();
 if (!$u['ai_consent_at']) respond(['ok' => false, 'error' => 'consent'], 403);
 $s = food_status($u);
-if ($s['used'] >= $s['limit']) respond(['ok' => false, 'code' => 'limit', 'error' => $s['active'] ? 'Dein Kontingent für Essens-KI ist diesen Monat aufgebraucht.' : 'Deine Gratis-Versuche sind aufgebraucht. Mit „Ernährung KI“ geht es weiter.', 'food' => $s], 402);
+// Erst reservieren, dann rufen: parallele Anfragen können das Kontingent so nicht überziehen.
+$db = app_db();
+$db->prepare('INSERT OR IGNORE INTO app_food_usage (user_id, month, count) VALUES (?, ?, 0)')->execute([$u['id'], $s['month']]);
+$res_ = $db->prepare('UPDATE app_food_usage SET count = count + 1 WHERE user_id=? AND month=? AND count < ?');
+$res_->execute([$u['id'], $s['month'], $s['limit']]);
+$giveBack = fn() => $db->prepare('UPDATE app_food_usage SET count = count - 1 WHERE user_id=? AND month=? AND count > 0')->execute([$u['id'], $s['month']]);
+if ($res_->rowCount() === 0) respond(['ok' => false, 'code' => 'limit', 'error' => $s['active'] ? 'Dein Kontingent für Essens-KI ist diesen Monat aufgebraucht.' : 'Deine Gratis-Versuche sind aufgebraucht. Mit „Ernährung KI“ geht es weiter.', 'food' => $s], 402);
 limit_attempts('food_ai', 40);
+register_shutdown_function(function () use (&$counted, $giveBack) { if (!$counted) $giveBack(); }); // jeder Abbruch (400, 502) gibt den Versuch zurück
+$counted = false;
 
 $mode = in_array($b['mode'] ?? '', ['photo', 'text', 'label'], true) ? $b['mode'] : 'photo';
 $lang = preg_replace('/[^a-z]/', '', (string) ($b['lang'] ?? 'de')) ?: 'de';
@@ -57,6 +65,5 @@ foreach (array_slice($out['items'], 0, 20) as $i) {
     $items[] = ['name' => mb_substr((string) $i['name'], 0, 80), 'grams' => $g('grams', 3000), 'confidence' => $i['confidence'],
         'v' => [$g('kcal', 900), $g('protein', 100), $g('fat', 100), $g('sat_fat', 100), $g('carbs', 100), $g('sugar', 100), $g('fiber', 100), $g('salt', 100)]];
 }
-if ($items) // nur erfolgreiche Erkennungen zählen
-    app_db()->prepare('INSERT INTO app_food_usage (user_id, month, count) VALUES (?, ?, 1) ON CONFLICT(user_id, month) DO UPDATE SET count = count + 1')->execute([$u['id'], $s['month']]);
-respond(['ok' => true, 'items' => $items, 'note' => mb_substr((string) ($out['note'] ?? ''), 0, 300), 'food' => ['active' => $s['active'], 'used' => $s['used'] + ($items ? 1 : 0), 'limit' => $s['limit']]]);
+$counted = true;
+respond(['ok' => true, 'items' => $items, 'note' => mb_substr((string) ($out['note'] ?? ''), 0, 300), 'food' => ['active' => $s['active'], 'used' => $s['used'] + 1, 'limit' => $s['limit']]]);
