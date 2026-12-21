@@ -33,6 +33,13 @@ function app_db(): PDO
     if (!in_array('health_consent_at', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true))
         $db->exec('ALTER TABLE app_users ADD COLUMN health_consent_at TEXT'); // Testdatenbanken von vor dieser Spalte
     comp_column($db);
+    if (!in_array('food', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true))
+        $db->exec('ALTER TABLE app_users ADD COLUMN food INTEGER NOT NULL DEFAULT 0');
+    $db->exec("CREATE TABLE IF NOT EXISTS app_food_usage (
+        user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        month TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, month))"); // month 'probe' = Gratis-Versuche ohne Zusatz-Abo
+    $db->exec("CREATE TABLE IF NOT EXISTS food_cache (ean TEXT PRIMARY KEY, json TEXT, at TEXT NOT NULL)");
     $db->exec("CREATE TABLE IF NOT EXISTS app_sessions (
         token_hash TEXT PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
@@ -150,13 +157,15 @@ function store_plan(array $u): string
     curl_close($ch);
     if ($raw === false || $status !== 200) return $u['plan']; // RevenueCat kurz weg: letzten bekannten Stand nehmen
     $plan = 'free';
+    $food = 0; // Zusatz-Abo "Ernährung KI" (Entitlement 'food'), unabhängig von Pro
     foreach (json_decode((string) $raw, true)['subscriber']['entitlements'] ?? [] as $name => $e) {
         $active = empty($e['expires_date']) || strtotime($e['expires_date']) > time();
         if (!$active) continue;
-        if ($name === 'pro') { $plan = 'pro'; break; }
-        if ($name === 'lifetime') $plan = 'lifetime';
+        if ($name === 'food') $food = 1;
+        elseif ($name === 'pro') $plan = 'pro';
+        elseif ($name === 'lifetime' && $plan !== 'pro') $plan = 'lifetime';
     }
-    app_db()->prepare("UPDATE app_users SET plan=?, plan_checked_at=datetime('now') WHERE id=?")->execute([$plan, $u['id']]);
+    app_db()->prepare("UPDATE app_users SET plan=?, food=?, plan_checked_at=datetime('now') WHERE id=?")->execute([$plan, $food, $u['id']]);
     return $plan;
 }
 
@@ -165,6 +174,22 @@ function comp_column(PDO $db): void
 {
     if (!in_array('comp_plan', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true))
         $db->exec('ALTER TABLE app_users ADD COLUMN comp_plan TEXT');
+}
+
+/** Zusatz-Abo "Ernährung KI": aktiv, Monats- bzw. Probe-Kontingent und Verbrauch. */
+function food_status(array $u): array
+{
+    $plan = user_plan($u); // frischt auch die food-Spalte bei RevenueCat auf
+    $st = app_db()->prepare('SELECT food FROM app_users WHERE id=?');
+    $st->execute([$u['id']]);
+    $active = (bool) $st->fetchColumn()
+        || in_array($u['email'], cfg('comp_emails') ?: COMP_EMAILS, true)
+        || (server_secret('revenuecat_secret') === '' && $plan !== 'free'); // Beta ohne Store: Tester bekommen es mit
+    $month = $active ? gmdate('Y-m') : 'probe';
+    $q = app_db()->prepare('SELECT count FROM app_food_usage WHERE user_id=? AND month=?');
+    $q->execute([$u['id'], $month]);
+    return ['active' => $active, 'month' => $month, 'used' => (int) $q->fetchColumn(),
+        'limit' => $active ? (int) (cfg('food_limit') ?: 150) : (int) (cfg('food_trial') ?: 20)];
 }
 
 function ai_limit(string $plan): int
@@ -194,7 +219,7 @@ function server_secret(string $k): string
 function anthropic_key(): string { return server_secret('anthropic_api_key'); }
 
 /** Ein Aufruf der Claude Messages API (raw HTTP, kein Composer auf dem Webspace). */
-function claude(string $system, array $messages, int $maxTokens = 1500): array
+function claude(string $system, array $messages, int $maxTokens = 1500, array $extra = []): array
 {
     $key = anthropic_key();
     if ($key === '') return ['ok' => false, 'error' => 'Der KI-Coach ist noch nicht eingerichtet.'];
@@ -204,13 +229,13 @@ function claude(string $system, array $messages, int $maxTokens = 1500): array
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT => 90,
         CURLOPT_HTTPHEADER => ['content-type: application/json', 'x-api-key: ' . $key, 'anthropic-version: 2026-10-21', 'anthropic-beta: server-side-fallback-2026-07-01'],
-        CURLOPT_POSTFIELDS => json_encode([
+        CURLOPT_POSTFIELDS => json_encode(array_merge([
             'model' => cfg('coach_model') ?: 'claude-sonnet-5-5',
             'max_tokens' => $maxTokens,
             'fallbacks' => 'default',
             'system' => $system,
             'messages' => $messages,
-        ], JSON_UNESCAPED_UNICODE),
+        ], $extra), JSON_UNESCAPED_UNICODE),
     ]);
     $raw = curl_exec($ch);
     $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
