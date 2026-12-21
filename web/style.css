@@ -91,3 +91,4 @@ select.field option{background:#0B0D1C}
 .tour-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:72px;height:72px;border-radius:50%;background:rgba(5,6,15,.7);border:1px solid rgba(255,255,255,.3);color:#fff;font-size:26px;display:flex;align-items:center;justify-content:center;padding-left:4px;box-sizing:border-box}
 @media (max-width:720px){.tour-poster img{width:240px}.tour-row,.tour-row.flip{flex-direction:column;gap:22px}.tour-pics img{max-height:440px}.tour-poster{position:relative;display:block;margin:0 auto}
 .tour-poster img,.tour-video video{display:block;width:240px}}
+@media (max-width:720px){.hero-phones{gap:10px!important;padding-bottom:20px!important}.hero-phones>div{width:calc(50% - 5px)!important;height:auto!important;aspect-ratio:250/540;transform:none!important;border-radius:28px!important;border-width:4px!important}}
