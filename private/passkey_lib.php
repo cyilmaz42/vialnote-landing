@@ -4,8 +4,12 @@ declare(strict_types=1);
 // Die rpId ist die www-Adresse, weil vialnote.de dorthin weiterleitet und Apple/Google keine Weiterleitung folgen.
 // Sie darf sich nie ändern: alle eingerichteten Passkeys hängen daran.
 const PASSKEY_RP = 'www.vialnote.de';
-// SHA-256 des App-Signaturschlüssels aus der Play Console (App-Signatur); derselbe Wert steht in web/.well-known/assetlinks.json
-const PASSKEY_ANDROID_CERTS = [];
+// SHA-256 der App-Signaturschlüssel aus der Play Console (App-Signatur); dieselben Werte stehen in web/.well-known/assetlinks.json
+const PASSKEY_ANDROID_CERTS = [
+    '85:55:1C:C4:30:81:15:50:A3:10:7A:C8:5B:8A:95:43:8E:B5:21:18:FF:F5:A1:A5:91:F2:B2:C8:B0:E0:3C:44', // klassisch, in Verwendung
+    '55:24:D2:E1:9E:AF:98:A7:17:1E:5A:7E:3E:CF:3B:06:A3:1B:0F:77:3D:BE:F1:6F:0B:F7:D6:01:59:0A:C5:35', // Post-Quanten, in Verwendung
+    '00:86:E4:5C:30:87:C5:60:C5:57:AD:24:FD:23:F9:D7:07:EA:83:E1:AA:A9:18:27:7C:3F:71:14:BA:4C:68:80', // bisheriger, vom 19.12.2026
+];
 
 function b64u(string $s): string { return rtrim(strtr(base64_encode($s), '+/', '-_'), '='); }
 
