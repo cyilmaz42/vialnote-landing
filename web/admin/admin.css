@@ -154,7 +154,7 @@ ul.feed li{font-size:13px}
 .s-geplant,.s-fertig,.s-angeschrieben,.s-antwort{--c:var(--blue)}
 .s-nachfassen,.s-entwurf,.s-offen,.s-pending,.s-idee{--c:var(--amber)}
 .s-recherche,.s-pausiert,.s-archiv{--c:var(--faint)}
-.s-absage{--c:var(--red)}
+.s-absage,.s-gesperrt{--c:var(--red)}
 .tag[class*=" s-"]{color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border-color:color-mix(in srgb,var(--c) 28%,transparent)}
 .stack{display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--glass-strong);margin:4px 0 8px}
 .stack i{width:var(--w);background:var(--c,var(--faint))}
@@ -377,3 +377,4 @@ label.check{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .row.wrap label.check{white-space:normal;flex-direction:row}.row.wrap label.check input{flex:none;width:18px;height:18px}
 .msghist td{overflow-wrap:anywhere}.msghist td.right{white-space:nowrap;overflow-wrap:normal}
 .tgmsg{margin-bottom:14px}.tgmsg p{overflow-wrap:anywhere}
+tr.grp th{padding-top:22px;font-size:13px;color:var(--text)}a.ext{white-space:nowrap}

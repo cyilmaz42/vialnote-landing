@@ -6,6 +6,8 @@ const OUTREACH_STATUS = ['recherche' => 'Recherche', 'entwurf' => 'Entwurf ferti
 
 const TESTER_STATUS = ['neu' => 'Neu', 'eingeladen' => 'Eingeladen', 'installiert' => 'Installiert', 'feedback' => 'Feedback gegeben', 'inaktiv' => 'Inaktiv'];
 
+const PORTAL_BEREICH = ['store' => 'App-Stores & Käufe', 'google' => 'Google', 'technik' => 'Entwicklung & KI', 'server' => 'Server & Domains', 'social' => 'Social Media', 'andere' => 'Weitere'];
+
 return [
     'testers' => [
         'title' => 'Tester', 'one' => 'Tester', 'order' => "CASE status WHEN 'neu' THEN 0 WHEN 'eingeladen' THEN 1 WHEN 'inaktiv' THEN 3 ELSE 2 END, id DESC",
@@ -123,5 +125,47 @@ return [
             'sortierung' => ['Reihenfolge', 'number'],
         ],
         'list' => ['name', 'art', 'preis', 'produkt_id', 'status'],
+    ],
+    'portale' => [
+        'title' => 'Zugänge', 'one' => 'Portal',
+        'order' => "CASE kategorie WHEN 'store' THEN 1 WHEN 'google' THEN 2 WHEN 'technik' THEN 3 WHEN 'server' THEN 4 WHEN 'social' THEN 5 ELSE 6 END, CASE status WHEN 'gesperrt' THEN 1 ELSE 0 END, id",
+        'intro' => 'Alle Portale, bei denen Vialnote registriert ist oder es noch werden soll. Bitte keine Passwörter oder Schlüssel eintragen, nur den Ort, wo sie liegen (z. B. Passwort-Manager). „Offen“ heißt: Die Anmeldung ist hier noch nicht eingetragen.',
+        'fields' => [
+            'name' => ['Portal', 'text'],
+            'kategorie' => ['Bereich', 'select', PORTAL_BEREICH],
+            'zweck' => ['Wofür', 'text'],
+            'link' => ['Link', 'url'],
+            'login' => ['Anmeldung mit', 'text'],
+            'inhaber' => ['Läuft auf (Firma / Konto)', 'text'],
+            'status' => ['Status', 'select', ['aktiv' => 'Aktiv', 'geplant' => 'Geplant', 'gesperrt' => 'Gesperrt']],
+            'passwort_ort' => ['Wo liegt das Passwort? (nicht das Passwort selbst)', 'text'],
+            'notiz' => ['Notiz', 'textarea'],
+        ],
+        'list' => ['name', 'link', 'login', 'status', 'zweck', 'inhaber'],
+        'seed' => [
+            ['name' => 'Apple Developer', 'kategorie' => 'store', 'zweck' => 'Entwicklerkonto, Zertifikate, App-IDs', 'link' => 'https://developer.apple.com/account', 'login' => null, 'inhaber' => 'LuminexSolutions GbR', 'status' => 'aktiv', 'notiz' => 'Team-ID 33P9A49Y9P. Gleiche Apple-ID wie App Store Connect.'],
+            ['name' => 'App Store Connect', 'kategorie' => 'store', 'zweck' => 'App-Eintrag, Käufe, Preise, Auszahlung (Apple)', 'link' => 'https://appstoreconnect.apple.com/apps/6849304282', 'login' => null, 'inhaber' => 'LuminexSolutions GbR', 'status' => 'aktiv', 'notiz' => 'App-ID 6849304282.'],
+            ['name' => 'TestFlight', 'kategorie' => 'store', 'zweck' => 'iPhone-Testversionen und Tester', 'link' => 'https://appstoreconnect.apple.com/apps/6849304282/testflight', 'login' => null, 'inhaber' => 'LuminexSolutions GbR', 'status' => 'aktiv', 'notiz' => 'Teil von App Store Connect, gleiche Anmeldung.'],
+            ['name' => 'Google Play Console', 'kategorie' => 'store', 'zweck' => 'Android-App, Testversionen, Käufe', 'link' => 'https://play.google.com/console/u/1/developers/5245828836886194965', 'login' => null, 'inhaber' => 'Entwicklerkonto „Nexlyst“, LuminexSolutions GbR', 'status' => 'aktiv', 'notiz' => 'Falls der Link das falsche Google-Konto öffnet, oben rechts wechseln.'],
+            ['name' => 'RevenueCat', 'kategorie' => 'store', 'zweck' => 'Abos und Käufe aus beiden Stores', 'link' => 'https://app.revenuecat.com', 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Projekt „Vialnote“. Der geheime Schlüssel ist hier unter KI-Assistent hinterlegt.'],
+            ['name' => 'Google-Zahlungsprofil', 'kategorie' => 'google', 'zweck' => 'Auszahlung und Steuerdaten für Google Play', 'link' => 'https://payments.google.com', 'login' => null, 'inhaber' => 'LuminexSolutions GbR', 'status' => 'aktiv', 'notiz' => 'Das alte private Zahlungsprofil besteht noch. D-U-N-S-Nummer der GbR: 344983423.'],
+            ['name' => 'Google Cloud', 'kategorie' => 'google', 'zweck' => 'Verbindung zwischen Google Play und RevenueCat', 'link' => 'https://console.cloud.google.com/?project=vialnote', 'login' => null, 'inhaber' => 'Projekt „vialnote“', 'status' => 'aktiv', 'notiz' => null],
+            ['name' => 'Google Search Console', 'kategorie' => 'google', 'zweck' => 'Nachweis, dass vialnote.de uns gehört', 'link' => 'https://search.google.com/search-console', 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Die Datei google7be0e7776604eebf.html muss auf dem Server bleiben.'],
+            ['name' => 'YouTube', 'kategorie' => 'google', 'zweck' => 'Vorschau-Video für Google Play', 'link' => 'https://studio.youtube.com', 'login' => null, 'inhaber' => 'Persönlicher Kanal von Cetin', 'status' => 'aktiv', 'notiz' => 'Video ist nicht gelistet: https://youtu.be/-Yj0HPujmas'],
+            ['name' => 'Expo / EAS', 'kategorie' => 'technik', 'zweck' => 'App-Builds für iOS und Android', 'link' => 'https://expo.dev/accounts/ceto75', 'login' => 'ceto75', 'inhaber' => null, 'status' => 'aktiv', 'notiz' => null],
+            ['name' => 'GitHub', 'kategorie' => 'technik', 'zweck' => 'Code von App und Website (privat)', 'link' => 'https://github.com/cyilmaz42', 'login' => 'cyilmaz42', 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Projekte vialnote-app und vialnote-landing.'],
+            ['name' => 'Anthropic (Claude API)', 'kategorie' => 'technik', 'zweck' => 'KI in App und Dashboard, Abrechnung der KI', 'link' => 'https://platform.claude.com', 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Der API-Schlüssel ist hier unter KI-Assistent hinterlegt.'],
+            ['name' => 'Claude', 'kategorie' => 'technik', 'zweck' => 'Projekt „Vialnote App“, Entwicklung', 'link' => 'https://claude.ai', 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Eigenes Konto, unabhängig von der Claude API.'],
+            ['name' => 'Amazon AWS (Bedrock)', 'kategorie' => 'technik', 'zweck' => 'KI in der EU, später', 'link' => 'https://aws.amazon.com/console/', 'login' => null, 'inhaber' => null, 'status' => 'geplant', 'notiz' => 'Während der Beta nicht nötig.'],
+            ['name' => 'Timme Hosting Kundencenter', 'kategorie' => 'server', 'zweck' => 'Domain vialnote.de, Webspace, E-Mail', 'link' => 'https://cp.timmehosting.de', 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => null],
+            ['name' => 'Timme Server-Verwaltung (ISPConfig)', 'kategorie' => 'server', 'zweck' => 'Cronjobs und Server-Einstellungen', 'link' => 'https://k19j61.meinserver.io:8080', 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Hier laufen auch die Cronjobs von SatKing, bitte nicht ändern.'],
+            ['name' => 'Domain vialnote.app', 'kategorie' => 'server', 'zweck' => 'Zweite Domain', 'link' => null, 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Registriert am 13.12.2026 bei INWX, läuft bis 13.12.2027. Offen: direkt bei INWX oder über einen anderen Anbieter gekauft?'],
+            ['name' => 'Instagram @vialnote.app', 'kategorie' => 'social', 'zweck' => 'Unser Instagram-Profil', 'link' => 'https://www.instagram.com/vialnote.app/', 'login' => 'hallo@vialnote.de', 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Geplante Beiträge postet das Dashboard selbst (Seite Instagram).'],
+            ['name' => 'Meta Business Suite', 'kategorie' => 'social', 'zweck' => 'Firmenbereich für Instagram', 'link' => 'https://business.facebook.com', 'login' => 'Facebook-Konto von Cetin', 'inhaber' => 'Portfolio „Vialnote“', 'status' => 'aktiv', 'notiz' => 'Portfolio-ID 1861833338033965.'],
+            ['name' => 'Meta for Developers', 'kategorie' => 'social', 'zweck' => 'App „Vialnote Poster“ für automatische Beiträge', 'link' => 'https://developers.facebook.com/apps/2380619159390844', 'login' => 'Facebook-Konto von Cetin', 'inhaber' => 'Portfolio „Vialnote“', 'status' => 'aktiv', 'notiz' => null],
+            ['name' => 'Telegram', 'kategorie' => 'social', 'zweck' => 'Kanal und Bot für Tester-Nachrichten', 'link' => 'https://web.telegram.org', 'login' => null, 'inhaber' => null, 'status' => 'geplant', 'notiz' => 'Kanal „Vialnote Beta“ und Bot anlegen, dann unter Tester > Nachricht an Tester verbinden.'],
+            ['name' => 'TikTok', 'kategorie' => 'social', 'zweck' => 'Profil für Vialnote', 'link' => 'https://www.tiktok.com', 'login' => null, 'inhaber' => null, 'status' => 'geplant', 'notiz' => 'Anmeldung hing am 14.12. an der Telefonprüfung. Falls es inzwischen klappt: Status auf Aktiv setzen.'],
+            ['name' => 'Instagram @vialnote (alt)', 'kategorie' => 'social', 'zweck' => 'Altes Profil', 'link' => 'https://www.instagram.com/vialnote/', 'login' => null, 'inhaber' => null, 'status' => 'gesperrt', 'notiz' => 'Von Meta am 20.12.2026 gesperrt, Einspruch war möglich.'],
+        ],
     ],
 ];
