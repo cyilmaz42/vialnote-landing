@@ -113,12 +113,12 @@ return [
     ],
     'plans' => [
         'title' => 'Abo-Pläne', 'one' => 'Plan', 'order' => 'sortierung, id',
-        'intro' => 'Planung der Pakete. Die echten Preise werden später in App Store Connect und Google Play Console angelegt; die Produkt-IDs hier müssen dort gleich lauten.',
+        'intro' => 'Übersicht der Pakete zum Nachschlagen. Abgerechnet wird nach den Preisen in App Store Connect und Google Play Console: Wer dort einen Preis ändert, muss ihn hier und auf der Website von Hand nachziehen. Produkt-IDs stehen hier wie bei Google (Abo:Laufzeit); bei Apple heißen sie mit Unterstrich, z. B. vialnote_pro_monthly.',
         'fields' => [
             'name' => ['Name', 'text'],
             'produkt_id' => ['Produkt-ID (Store)', 'text'],
             'art' => ['Art', 'select', ['free' => 'Kostenlos', 'monat' => 'Abo monatlich', 'jahr' => 'Abo jährlich', 'lifetime' => 'Einmalkauf (Lifetime)']],
-            'preis' => ['Preis in € (geplant)', 'text'],
+            'preis' => ['Preis in €', 'text'],
             'testphase' => ['Testphase (Tage)', 'number'],
             'leistungen' => ['Leistungen', 'textarea'],
             'status' => ['Status', 'select', ['entwurf' => 'Entwurf', 'aktiv' => 'Aktiv', 'archiv' => 'Archiv']],

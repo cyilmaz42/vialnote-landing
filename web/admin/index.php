@@ -653,7 +653,7 @@ elseif ($p === 'payments'): ?>
     <p><b>In der App</b> müssen Abos und Lifetime über Apple und Google abgerechnet werden (In-App-Kauf, 15 % Provision im Small Business Program bzw. bei Abos). Eigene Zahlarten in der App sind dort nicht erlaubt.</p>
     <p><b>Für die Übersicht hier</b> bietet sich RevenueCat an: bündelt beide Stores, liefert Umsatz, aktive Abos, Kündigungen und meldet jede Änderung per Webhook an dieses Dashboard.</p>
     <p><b>Auf der Website</b> (optional, z. B. Lifetime-Vorverkauf) ginge ein Zahlungsanbieter wie Stripe. Wer im Web kauft, muss in der App freigeschaltet werden; das klappt ebenfalls über RevenueCat.</p>
-    <p class="muted">Noch nichts festgelegt. Anbieter und Konten entscheidet ihr; danach kommen hier Umsatz, MRR, aktive Abos und Kündigungen hinein. Die geplanten Pakete pflegst du unter <a href="?p=plans">Abo-Pläne</a>.</p></div>
+    <p class="muted">Noch nichts festgelegt. Anbieter und Konten entscheidet ihr; danach kommen hier Umsatz, MRR, aktive Abos und Kündigungen hinein. Die Pakete pflegst du unter <a href="?p=plans">Abo-Pläne</a>.</p></div>
 
 <?php
 // ===== Kontakt vorbereiten (Outreach) =====
