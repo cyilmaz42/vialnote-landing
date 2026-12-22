@@ -133,6 +133,18 @@ if ($method === 'POST') {
         go('p=ai');
     }
 
+    if ($action === 'save_bedrock' || ($action === 'delete_bedrock' && ai_provider() !== 'bedrock')) {
+        $k = $action === 'save_bedrock' ? trim((string) ($_POST['bedrock_key'] ?? '')) : '';
+        if ($action === 'save_bedrock') {
+            if (!preg_match('#^ABSK[A-Za-z0-9+/=]{20,400}$#', $k)) { flash('Das sieht nicht nach einem langfristigen Bedrock-Schlüssel aus (beginnt mit ABSK).'); go('p=ai'); }
+            $err = bedrock_test($k);
+            if ($err !== '') { flash('Schlüssel nicht gespeichert, der Test schlug fehl. ' . $err); go('p=ai'); }
+        }
+        setting('bedrock_api_key', $k);
+        flash($k ? 'Schlüssel gespeichert. Coach, Essens-KI und Assistent haben den Test in der EU bestanden. Umgeschaltet ist noch nichts.' : 'Schlüssel entfernt.');
+        go('p=ai');
+    }
+
     if ($action === 'save_rc' || $action === 'delete_rc') {
         $k = $action === 'save_rc' ? trim((string) ($_POST['rc_key'] ?? '')) : '';
         if ($action === 'save_rc' && !preg_match('/^sk_[A-Za-z0-9]{10,200}$/', $k)) { flash('Das sieht nicht nach einem geheimen RevenueCat-Schlüssel aus (beginnt mit sk_).'); go('p=ai'); }
@@ -407,6 +419,11 @@ elseif ($p === 'ai'): ?>
   <form method="post" class="card form keybox<?= $k ? '' : ' warn' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="ai">
     <div><b>API-Schlüssel</b><p class="small muted"><?php if ($fromCfg): ?>Steht in der Server-Konfiguration und ist aktiv (endet auf …<?= h(substr($k, -4)) ?>).<?php elseif ($k): ?>Hinterlegt und aktiv (endet auf …<?= h(substr($k, -4)) ?>). Der Schlüssel wird nie wieder angezeigt.<?php else: ?>Noch keiner hinterlegt. Schlüssel aus console.anthropic.com → API Keys hier einfügen. Er wird geschützt auf dem Server gespeichert und nie wieder angezeigt.<?php endif; ?></p></div>
     <?php if (!$fromCfg): ?><span class="row"><input type="password" name="api_key" placeholder="<?= $k ? 'Neuen Schlüssel einfügen, um ihn zu ersetzen' : 'sk-ant-…' ?>" autocomplete="off" spellcheck="false"><button name="action" value="save_key" class="btn">Speichern</button><?php if ($k): ?><button name="action" value="delete_key" class="btn ghost">Entfernen</button><?php endif; ?></span><?php endif; ?>
+  </form>
+  <?php $eu = ai_provider() === 'bedrock'; $bCfg = (bool) cfg('bedrock_api_key'); $bk = ai_provider_key('bedrock'); ?>
+  <form method="post" class="card form keybox"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="ai">
+    <div><b>KI in der EU (Amazon Bedrock, Frankfurt)</b><p class="small muted"><?= $eu ? 'Aktiv: Alle KI-Anfragen laufen über Server in der EU.' : 'Noch nicht aktiv: KI-Anfragen laufen weiter über Anthropic (USA).' ?> <?php if ($bCfg): ?>Schlüssel steht in der Server-Konfiguration.<?php elseif ($bk): ?>Schlüssel getestet und hinterlegt (endet auf …<?= h(substr($bk, -4)) ?>).<?php else: ?>Schlüssel in der <a href="https://console.aws.amazon.com/bedrock/home?region=eu-central-1#/api-keys/long-term/create" target="_blank" rel="noopener">Amazon-Konsole</a> anlegen und hier einfügen. Beim Speichern wird er echt getestet (dauert bis zu einer Minute).<?php endif; ?></p></div>
+    <?php if (!$bCfg): ?><span class="row"><input type="password" name="bedrock_key" placeholder="<?= $bk ? 'Neuen Schlüssel einfügen, um ihn zu ersetzen' : 'ABSK…' ?>" aria-label="Bedrock-Schlüssel" autocomplete="off" spellcheck="false"><button name="action" value="save_bedrock" class="btn">Testen und speichern</button><?php if ($bk && !$eu): ?><button name="action" value="delete_bedrock" class="btn ghost">Entfernen</button><?php endif; ?></span><?php endif; ?>
   </form>
   <?php $rcCfg = (bool) cfg('revenuecat_secret'); $rc = $rcCfg ? 'cfg' : setting('revenuecat_secret');
     $hasApp = (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_users'")->fetchColumn(); // created by the first app sign-up

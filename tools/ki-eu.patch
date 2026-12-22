@@ -1,0 +1,38 @@
+diff --git a/private/ai_provider.php b/private/ai_provider.php
+index 93af35c..990e515 100644
+--- a/private/ai_provider.php
++++ b/private/ai_provider.php
+@@ -1,4 +1,4 @@
+ <?php
+ // Welcher Weg für alle KI-Aufrufe gilt: 'anthropic' (USA) oder 'bedrock' (Amazon, nur EU-Server).
+ // Umschalten nur mit tools/ki-eu.patch, damit Datenschutztexte und Technik gleichzeitig wechseln (siehe README).
+-return 'anthropic';
++return 'bedrock';
+diff --git a/web/datenschutz.html b/web/datenschutz.html
+index d54f797..287a387 100644
+--- a/web/datenschutz.html
++++ b/web/datenschutz.html
+@@ -39,8 +39,8 @@
+ <h2>6. Vialnote-App</h2>
+ <p><b>Ohne Konto</b> bleiben alle Einträge (Vials, Plan, Injektionen, Körperwerte, Tagebuch) nur auf deinem Handy. Wir erhalten davon nichts.</p>
+ <p><b>Mit Konto</b> speichern wir deine E-Mail-Adresse, einen sicheren Hash deines Passworts und eine Kopie deiner App-Daten auf unserem Server bei Timme Hosting in Deutschland, damit sie gesichert sind und zwischen Geräten abgeglichen werden. Die Übertragung ist verschlüsselt (HTTPS). Deine Einträge sind Gesundheitsdaten. Wir verarbeiten sie nur mit deiner ausdrücklichen Einwilligung, die du beim Anlegen des Kontos gibst (Art. 9 Abs. 2 lit. a und Art. 6 Abs. 1 lit. a DSGVO). Du kannst dein Konto jederzeit in der App unter Einstellungen → Konto löschen. Dann löschen wir Konto, gesicherte Daten, gesicherte Fotos und KI-Gedächtnis sofort und vollständig (per Mail-Antrag innerhalb von 30 Tagen). Alle Wege dazu stehen auf <a href="/konto-loeschen.html">Konto löschen</a>.</p>
+-<p><b>KI-Coach (optional).</b> Nur wenn du ihn in der App ausdrücklich einschaltest, senden wir deine Frage, den bisherigen Chat und eine Zusammenfassung deiner Einträge an Anthropic PBC, 548 Market Street, San Francisco, USA, damit die KI antworten kann. Anthropic verarbeitet diese Daten als unser Auftragsverarbeiter und nutzt sie nicht zum Training. Die Übermittlung in die USA stützen wir auf die Standardvertragsklauseln der EU-Kommission. Was der Coach sich merkt („Gedächtnis“), speichern wir auf unserem Server; du siehst, änderst und löschst es in der App. Widerrufst du die Einwilligung, löschen wir das Gedächtnis. Rechtsgrundlage: deine ausdrückliche Einwilligung (Art. 9 Abs. 2 lit. a, Art. 49 Abs. 1 lit. a DSGVO).</p>
+-<p><b>Ernährungstagebuch.</b> Mahlzeiten, die du einträgst, bleiben wie deine übrigen Einträge auf deinem Handy (mit Konto zusätzlich gesichert). Die Suche in der Nährwerttabelle (Bundeslebensmittelschlüssel des Max Rubner-Instituts) läuft offline auf dem Handy. Quellen und Lizenzen stehen in den <a href="/nutzungsbedingungen.html#quellen">Nutzungsbedingungen</a>. <b>Barcode-Scan:</b> Die App schickt nur die Nummer des Barcodes an unseren Server, der die Produktdaten bei Open Food Facts (Open Food Facts e. V., Frankreich) abfragt und 30 Tage zwischenspeichert. Open Food Facts erhält dabei weder deine IP-Adresse noch andere Daten über dich. <b>KI-Erkennung (optional):</b> Nur wenn du mit Konto und eingeschalteter KI-Einwilligung ein Teller-Foto, ein Foto einer Nährwerttabelle oder eine Beschreibung erkennen lässt, senden wir dieses Foto bzw. diesen Text an Anthropic PBC (siehe KI-Coach), damit die Lebensmittel erkannt werden. Wir speichern das Foto nicht; auf unserem Server zählen wir nur, wie oft du die Erkennung genutzt hast. Rechtsgrundlage: deine ausdrückliche Einwilligung (Art. 9 Abs. 2 lit. a, Art. 49 Abs. 1 lit. a DSGVO).</p>
++<p><b>KI-Coach (optional).</b> Nur wenn du ihn in der App ausdrücklich einschaltest, senden wir deine Frage, den bisherigen Chat und eine Zusammenfassung deiner Einträge an den Dienst Amazon Bedrock der Amazon Web Services EMEA SARL, 38 Avenue John F. Kennedy, 1855 Luxemburg, damit die KI antworten kann. Das KI-Modell stammt von Anthropic, läuft aber bei Amazon auf Servern in der EU (Frankfurt und weitere AWS-Regionen in der EU). Amazon verarbeitet die Daten als unser Auftragsverarbeiter, gibt sie nicht an Anthropic weiter und nutzt sie nicht zum Training der Modelle. Zur Missbrauchsprüfung kann Amazon Eingaben und Antworten bis zu 30 Tage speichern. Der Mutterkonzern von Amazon Web Services sitzt in den USA; für den Fall eines Zugriffs von dort gelten die Standardvertragsklauseln der EU-Kommission. Was der Coach sich merkt („Gedächtnis“), speichern wir auf unserem Server; du siehst, änderst und löschst es in der App. Widerrufst du die Einwilligung, löschen wir das Gedächtnis. Rechtsgrundlage: deine ausdrückliche Einwilligung (Art. 9 Abs. 2 lit. a DSGVO).</p>
++<p><b>Ernährungstagebuch.</b> Mahlzeiten, die du einträgst, bleiben wie deine übrigen Einträge auf deinem Handy (mit Konto zusätzlich gesichert). Die Suche in der Nährwerttabelle (Bundeslebensmittelschlüssel des Max Rubner-Instituts) läuft offline auf dem Handy. Quellen und Lizenzen stehen in den <a href="/nutzungsbedingungen.html#quellen">Nutzungsbedingungen</a>. <b>Barcode-Scan:</b> Die App schickt nur die Nummer des Barcodes an unseren Server, der die Produktdaten bei Open Food Facts (Open Food Facts e. V., Frankreich) abfragt und 30 Tage zwischenspeichert. Open Food Facts erhält dabei weder deine IP-Adresse noch andere Daten über dich. <b>KI-Erkennung (optional):</b> Nur wenn du mit Konto und eingeschalteter KI-Einwilligung ein Teller-Foto, ein Foto einer Nährwerttabelle oder eine Beschreibung erkennen lässt, senden wir dieses Foto bzw. diesen Text an Amazon Bedrock in der EU (siehe KI-Coach), damit die Lebensmittel erkannt werden. Wir speichern das Foto nicht; auf unserem Server zählen wir nur, wie oft du die Erkennung genutzt hast. Rechtsgrundlage: deine ausdrückliche Einwilligung (Art. 9 Abs. 2 lit. a DSGVO).</p>
+ <p><b>Käufe.</b> Abos und Einmalkäufe wickeln Apple (App Store) bzw. Google (Google Play) ab; Zahlungsdaten erhalten wir nicht. Zur Prüfung, ob Pro oder das Zusatz-Abo „Ernährung KI“ aktiv ist, nutzen wir RevenueCat, Inc. (USA). RevenueCat erhält eine pseudonyme Kennung (z. B. „u123“, keine E-Mail) und die Kaufbelege. Rechtsgrundlage ist die Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO); die Übermittlung in die USA stützen wir auf Standardvertragsklauseln.</p>
+ <p><b>Apple Health / Health Connect (optional).</b> Wenn du es einschaltest, liest die App Gewicht und Blutdruck aus Apple Health bzw. Health Connect und speichert sie bei deinen Körperwerten. Sie schreibt nichts zurück. Mit Konto werden diese Werte wie deine übrigen Einträge gesichert.</p>
+ <p><b>Mitteilungen</b> plant die App lokal auf deinem Handy; dafür senden wir nichts an einen Server.</p>
+diff --git a/web/konto-loeschen.html b/web/konto-loeschen.html
+index 00ec53b..dbbc92c 100644
+--- a/web/konto-loeschen.html
++++ b/web/konto-loeschen.html
+@@ -34,7 +34,7 @@
+ <h2>Was bleibt</h2>
+ <ul>
+ <li><b>Käufe:</b> Kaufbelege von Abos und Einmalkäufen bewahren Google Play bzw. Apple und unser Zahlungsdienst RevenueCat nach ihren eigenen Regeln und gesetzlichen Pflichten auf. Dort ist nur eine Nummer gespeichert, nicht deine E-Mail oder deine Einträge.</li>
+-<li><b>KI-Anfragen:</b> Fragen an den KI-Coach und Fotos oder Texte für die Essens-Erkennung, die schon an Anthropic gesendet wurden, löscht Anthropic nach spätestens 30 Tagen.</li>
++<li><b>KI-Anfragen:</b> Fragen an den KI-Coach und Fotos oder Texte für die Essens-Erkennung, die schon an unseren KI-Dienst Amazon Bedrock (Server in der EU) gesendet wurden, löscht Amazon nach spätestens 30 Tagen.</li>
+ <li><b>Sicherungskopien</b> unseres Hosters werden regelmäßig überschrieben; darin enthaltene Daten verschwinden damit automatisch.</li>
+ <li><b>Früh-Zugang-Liste:</b> Hast du dich auf vialnote.de zusätzlich für Neuigkeiten eingetragen, ist das getrennt vom Konto. Abmelden geht über den Link in jeder Mail oder per Mail an uns.</li>
+ </ul>

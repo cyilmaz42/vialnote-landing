@@ -296,7 +296,7 @@ function admin_insights(array $S): array
     if ($S['reviews']['open']) $out[] = ['warn', $S['reviews']['open'] . ' Bewertung' . ($S['reviews']['open'] > 1 ? 'en warten' : ' wartet') . ' auf eine Antwort.', '?p=reviews'];
     $top = array_key_first(array_filter($S['feedback']['votes']));
     if ($top) $out[] = ['info', 'Meistgewünscht ist „' . (VOTE_LABELS[$top] ?? $top) . '“ mit ' . $S['feedback']['votes'][$top] . ' Stimmen.', '?p=feedback'];
-    if (!ai_key()) $out[] = ['info', 'KI-Assistent wartet noch auf den API-Schlüssel.', '?p=ai'];
+    if (!ai_provider_key()) $out[] = ['info', 'KI-Assistent wartet noch auf den API-Schlüssel.', '?p=ai'];
     return $out;
 }
 

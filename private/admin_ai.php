@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 // KI-Assistent im Dashboard: ein einzelner Aufruf der Claude Messages API.
-// Raw HTTP statt SDK, weil der Webspace ohne Composer läuft.
+require_once __DIR__ . '/ai_request.php';
 
 const AI_SYSTEM = <<<'TXT'
 Du bist der Marketing- und Kommunikationsassistent von Vialnote. Du schreibst auf Deutsch, per Du, klar, freundlich, ohne Floskeln.
@@ -18,34 +18,16 @@ TXT;
 /** @return array{ok:bool,text?:string,error?:string} */
 function ai_generate(string $prompt): array
 {
-    $key = ai_key();
-    if ($key === '') return ['ok' => false, 'error' => 'Kein API-Schlüssel hinterlegt. Unter KI-Assistent eintragen.'];
-
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 120,
-        CURLOPT_HTTPHEADER => [
-            'content-type: application/json',
-            'x-api-key: ' . $key,
-            'anthropic-version: 2026-10-21',
-            'anthropic-beta: server-side-fallback-2026-07-01',
-        ],
-        CURLOPT_POSTFIELDS => json_encode([
-            'model' => cfg('ai_model') ?: 'claude-opus-5-5',
-            'max_tokens' => 8000,
-            'output_config' => ['effort' => 'medium'],
-            'fallbacks' => 'default',
-            'system' => AI_SYSTEM,
-            'messages' => [['role' => 'user', 'content' => mb_substr($prompt, 0, 20000)]],
-        ], JSON_UNESCAPED_UNICODE),
-    ]);
-    $raw = curl_exec($ch);
-    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    if ($raw === false) return ['ok' => false, 'error' => 'KI nicht erreichbar. Bitte später erneut versuchen.'];
-    $res = json_decode((string) $raw, true);
+    if (ai_provider_key() === '') return ['ok' => false, 'error' => 'Kein API-Schlüssel hinterlegt. Unter KI-Assistent eintragen.'];
+    [$status, $res] = ai_request([
+        'model' => cfg('ai_model') ?: 'claude-opus-5-5',
+        'max_tokens' => 8000,
+        'output_config' => ['effort' => 'medium'],
+        'fallbacks' => 'default',
+        'system' => AI_SYSTEM,
+        'messages' => [['role' => 'user', 'content' => mb_substr($prompt, 0, 20000)]],
+    ], 120);
+    if ($status === 0) return ['ok' => false, 'error' => 'KI nicht erreichbar. Bitte später erneut versuchen.'];
     if ($status !== 200) return ['ok' => false, 'error' => 'KI-Fehler: ' . ($res['error']['message'] ?? "HTTP $status")];
     if (($res['stop_reason'] ?? '') === 'refusal') return ['ok' => false, 'error' => 'Die KI hat diese Anfrage abgelehnt. Bitte anders formulieren.'];
     $text = '';

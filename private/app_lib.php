@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // Backend für die Vialnote-App: Konten, Sync, KI-Coach. Wird von web/api/app/*.php geladen.
 require __DIR__ . '/lib.php';
+require_once __DIR__ . '/ai_request.php';
 
 // Die App schickt ein Bearer-Token, keine Cookies: offenes CORS ist daher unkritisch (nötig für die Web-Vorschau).
 header('Access-Control-Allow-Origin: *');
@@ -216,13 +217,11 @@ function server_secret(string $k): string
     $st->execute([$k]);
     return (string) $st->fetchColumn();
 }
-function anthropic_key(): string { return server_secret('anthropic_api_key'); }
 
 /** Ein Aufruf der Claude Messages API (raw HTTP, kein Composer auf dem Webspace). */
 function claude(string $system, array $messages, int $maxTokens = 1500, array $extra = []): array
 {
-    $key = anthropic_key();
-    if ($key === '') return ['ok' => false, 'error' => 'Der KI-Coach ist noch nicht eingerichtet.'];
+    if (ai_provider_key() === '') return ['ok' => false, 'error' => 'Der KI-Coach ist noch nicht eingerichtet.'];
     $body = array_merge([
         'model' => cfg('coach_model') ?: 'claude-sonnet-5-5',
         'max_tokens' => $maxTokens,
@@ -230,24 +229,13 @@ function claude(string $system, array $messages, int $maxTokens = 1500, array $e
         'system' => $system,
         'messages' => $messages,
     ], $extra);
-    for ($try = 0; $try < 2; $try++) {
-    $ch = curl_init('https://api.anthropic.com/v1/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 90,
-        CURLOPT_HTTPHEADER => ['content-type: application/json', 'x-api-key: ' . $key, 'anthropic-version: 2026-10-21', 'anthropic-beta: server-side-fallback-2026-07-01'],
-        CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_UNICODE),
-    ]);
-    $raw = curl_exec($ch);
-    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
+    [$status, $res] = ai_request($body, 90);
     // Sparoptionen (Caching, Denken aus) sind nur Kostenbremsen: lehnt die API sie ab, einmal ohne sie
-    if ($status !== 400 || !array_intersect_key($body, ['cache_control' => 1, 'thinking' => 1])) break;
-    unset($body['cache_control'], $body['thinking']);
+    if ($status === 400 && array_intersect_key($body, ['cache_control' => 1, 'thinking' => 1])) {
+        unset($body['cache_control'], $body['thinking']);
+        [$status, $res] = ai_request($body, 90);
     }
-    if ($raw === false) return ['ok' => false, 'error' => 'Der Coach ist gerade nicht erreichbar. Bitte gleich nochmal versuchen.'];
-    $res = json_decode((string) $raw, true);
+    if ($status === 0) return ['ok' => false, 'error' => 'Der Coach ist gerade nicht erreichbar. Bitte gleich nochmal versuchen.'];
     if ($status !== 200) return ['ok' => false, 'error' => 'Der Coach hatte einen Fehler. Bitte gleich nochmal versuchen.', 'detail' => $res['error']['message'] ?? "HTTP $status"];
     if (($res['stop_reason'] ?? '') === 'refusal') return ['ok' => true, 'text' => 'Dazu kann ich leider nichts sagen. Frag mich gern etwas zu deinem Verlauf oder deinen Werten.'];
     $text = '';
