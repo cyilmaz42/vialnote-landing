@@ -71,6 +71,12 @@ function app_db(): PDO
         challenge TEXT PRIMARY KEY,
         user_id INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT (datetime('now')))"); // user_id 0 = Anmelden, sonst Einrichten für dieses Konto
+    $db->exec("CREATE TABLE IF NOT EXISTS app_identities (
+        provider TEXT NOT NULL, sub TEXT NOT NULL,
+        user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        email TEXT NOT NULL, refresh TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (provider, sub))"); // Mit Apple / Google anmelden; refresh nur bei Apple, zum Widerrufen beim Löschen
     $db->exec("CREATE TABLE IF NOT EXISTS app_attempts (ip_hash TEXT NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))");
     $db->exec('CREATE INDEX IF NOT EXISTS idx_attempts ON app_attempts(ip_hash, kind, created_at)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mem_user ON app_memory(user_id)');

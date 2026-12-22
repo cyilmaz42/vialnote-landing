@@ -17,6 +17,8 @@ if (isset($b['token'])) {
     $db->prepare('DELETE FROM app_sessions WHERE user_id=?')->execute([$id]);
     // Zurücksetzen sperrt jeden anderen aus, auch wer sich einen Passkey zu diesem Konto angelegt hat
     $db->prepare('DELETE FROM app_passkeys WHERE user_id=?')->execute([$id]);
+    // Apple-/Google-Zugänge mit derselben Adresse gehören dem Postfach-Besitzer und bleiben, andere fliegen raus
+    $db->prepare('DELETE FROM app_identities WHERE user_id=? AND email<>?')->execute([$id, $u['email']]);
     respond(['ok' => true]);
 }
 limit_attempts('reset_mail', 5);
