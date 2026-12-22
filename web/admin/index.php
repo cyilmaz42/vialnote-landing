@@ -153,6 +153,20 @@ if ($method === 'POST') {
         go('p=ai');
     }
 
+    if ($action === 'save_apple' || $action === 'delete_apple') {
+        $kid = $action === 'save_apple' ? strtoupper(trim((string) ($_POST['apple_kid'] ?? ''))) : '';
+        $p8 = $action === 'save_apple' ? trim(str_replace("\r", '', (string) ($_POST['apple_p8'] ?? ''))) : '';
+        if ($action === 'save_apple') {
+            $k = @openssl_pkey_get_private($p8);
+            if (!preg_match('/^[A-Z0-9]{10}$/', $kid)) { flash('Die Key-ID hat genau 10 Buchstaben und Ziffern.'); go('p=ai'); }
+            if (!$k || (openssl_pkey_get_details($k)['ec']['curve_name'] ?? '') !== 'prime256v1') { flash('Das ist kein gültiger Apple-Schlüssel. Bitte den ganzen Inhalt der .p8-Datei einfügen, mit der ersten und letzten Zeile.'); go('p=ai'); }
+        }
+        setting('apple_kid', $kid);
+        setting('apple_p8', $p8);
+        flash($p8 ? 'Apple-Schlüssel gespeichert. Beim Löschen eines Kontos wird der Apple-Zugang jetzt widerrufen.' : 'Apple-Schlüssel entfernt.');
+        go('p=ai');
+    }
+
     if ($p === 'instagram') {
         if ($action === 'ig_connect') {
             $t = trim((string) ($_POST['ig_token'] ?? ''));
@@ -525,6 +539,12 @@ elseif ($p === 'ai'): ?>
   <form method="post" class="card form keybox<?= $rc ? '' : ' warn' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="ai">
     <div><b>App-Käufe (RevenueCat)</b><p class="small muted"><?= $users ?> App-Konten, davon <?= $paid ?> mit Pro oder Lifetime. <?php if ($rcCfg): ?>Schlüssel steht in der Server-Konfiguration.<?php elseif ($rc): ?>Geheimer Schlüssel hinterlegt (endet auf …<?= h(substr($rc, -4)) ?>).<?php else: ?>Noch kein Schlüssel: In RevenueCat unter Project → API keys einen geheimen Schlüssel (sk_…) anlegen und hier einfügen.<?php endif; ?></p></div>
     <?php if (!$rcCfg): ?><span class="row"><input type="password" name="rc_key" placeholder="sk_…" autocomplete="off" spellcheck="false"><button name="action" value="save_rc" class="btn">Speichern</button><?php if ($rc): ?><button name="action" value="delete_rc" class="btn ghost">Entfernen</button><?php endif; ?></span><?php endif; ?>
+  </form>
+  <?php $apple = setting('apple_p8') !== ''; ?>
+  <form method="post" class="card form keybox<?= $apple ? '' : ' warn' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="ai">
+    <div><b>Mit Apple anmelden</b><p class="small muted"><?php if ($apple): ?>Schlüssel <?= h(setting('apple_kid')) ?> hinterlegt.<?php else: ?>Noch kein Schlüssel. Apple verlangt ihn, damit beim Löschen eines Kontos der Apple-Zugang widerrufen wird. Key-ID und den ganzen Inhalt der .p8-Datei hier einfügen.<?php endif; ?></p></div>
+    <span class="row"><input name="apple_kid" placeholder="Key-ID" autocomplete="off" spellcheck="false" maxlength="10" aria-label="Key-ID"><button name="action" value="save_apple" class="btn">Speichern</button><?php if ($apple): ?><button name="action" value="delete_apple" class="btn ghost">Entfernen</button><?php endif; ?></span>
+    <textarea name="apple_p8" rows="3" placeholder="-----BEGIN PRIVATE KEY----- …" autocomplete="off" spellcheck="false" aria-label="Inhalt der .p8-Datei"></textarea>
   </form>
   <div class="card form ai">
     <div class="chips">

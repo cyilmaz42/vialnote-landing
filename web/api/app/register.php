@@ -7,7 +7,7 @@ $b = read_json();
 limit_attempts('register', 10);
 $email = clean_email((string) ($b['email'] ?? ''));
 $pw = (string) ($b['password'] ?? '');
-check_password($pw);
+check_password($pw, $email);
 // Gesundheitsdaten (Art. 9 DSGVO): ohne ausdrückliche Einwilligung kein Konto
 if (($b['healthConsent'] ?? false) !== true) respond(['ok' => false, 'error' => 'Bitte bestätige die Einwilligung zur Speicherung deiner Gesundheitsdaten.'], 400);
 $db = app_db();
