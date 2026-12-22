@@ -25,7 +25,7 @@ if (!logged_in()) {
     }
     $db->exec("DELETE FROM admin_logins WHERE created_at < datetime('now','-30 days')");
     ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261222a"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
+<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261222b"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
 <body class="login"><div class="bg" aria-hidden="true"></div><form method="post" class="card loginbox">
 <div class="brand"><span class="dot"></span>Vialnote <small>Admin</small></div>
 <?php if ($error): ?><p class="err"><?= h($error) ?></p><?php endif; ?>
@@ -270,7 +270,7 @@ if (isset($_GET['csv'])) {
 
 // ---------- Ansicht ----------
 $NAV = [
-    'Start' => ['overview' => 'Übersicht'],
+    'Start' => ['overview' => 'Übersicht', 'portale' => 'Zugänge'],
     'Community' => ['subscribers' => 'Anmeldungen', 'testers' => 'Tester', 'feedback' => 'Wünsche', 'reviews' => 'Bewertungen'],
     'Marketing' => ['content' => 'Redaktionsplan', 'influencer' => 'Influencer', 'shops' => 'Shops', 'instagram' => 'Instagram', 'templates' => 'Mail-Vorlagen', 'ai' => 'KI-Assistent'],
     'App & Umsatz' => ['appusers' => 'App-Konten', 'downloads' => 'Downloads', 'plans' => 'Abo-Pläne', 'payments' => 'Zahlungen'],
@@ -287,7 +287,7 @@ function del_form(string $p, int $id, string $csrf): string
         . '<button name="action" value="delete" class="link danger">Löschen</button></form>';
 }
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261222a"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261222a" defer></script></head>
+<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261222b"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261222a" defer></script></head>
 <body data-csrf="<?= h($csrf) ?>"><div class="bg" aria-hidden="true"></div><div class="shell">
 <nav class="side">
   <div class="brand"><span class="logo"><img src="/favicon.svg" alt=""></span><span class="bt">Vialnote <small>Admin</small></span><button type="button" class="iconbtn sm" data-rail title="Leiste ein-/ausklappen" aria-label="Leiste ein- oder ausklappen"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 4v16"/></svg></button></div>
@@ -754,10 +754,12 @@ elseif ($def):
     <?php endfor; ?></div></div>
   <?php endif; ?>
   <div class="card tablewrap"><table><thead><tr><?php foreach ($def['list'] as $c): ?><th><?= h($def['fields'][$c][0]) ?></th><?php endforeach; ?><?php if ($p === 'testers'): ?><th>App</th><?php endif; ?><th></th></tr></thead><tbody>
-  <?php foreach ($rows as $r): ?><tr>
+  <?php $grp = null; foreach ($rows as $r): if ($p === 'portale' && $grp !== ($g = PORTAL_BEREICH[$r['kategorie'] ?? ''] ?? 'Weitere')): $grp = $g; ?><tr class="grp"><th colspan="<?= count($def['list']) + 1 ?>" scope="colgroup"><?= h($g) ?></th></tr><?php endif; ?><tr>
     <?php foreach ($def['list'] as $i => $c): $fd = $def['fields'][$c]; $v = $r[$c]; ?><td class="<?= in_array($fd[1], ['date', 'number'], true) ? 'mono' : '' ?>">
       <?php if ($i === 0): ?><a href="?p=<?= $p ?>&amp;edit=<?= (int) $r['id'] ?>"><?= h(($fd[1] === 'date' && $v ? date('d.m.Y', strtotime($v)) : opt_label($fd, $v)) ?: '(leer)') ?></a>
       <?php elseif ($c === 'status'): ?><span class="tag s-<?= h($v) ?>"><?= h(opt_label($fd, $v)) ?></span>
+      <?php elseif ($fd[1] === 'url'): if ($v): ?><a class="ext" href="<?= h($v) ?>" target="_blank" rel="noopener noreferrer" aria-label="<?= h($r['name'] ?? '') ?> öffnen">Öffnen ↗</a><?php endif; ?>
+      <?php elseif ($p === 'portale' && $c === 'login' && !$v && $r['status'] === 'aktiv'): ?><a href="?p=portale&amp;edit=<?= (int) $r['id'] ?>" class="tag s-offen">offen</a>
       <?php elseif ($fd[1] === 'date' && $v): ?><span class="<?= $c === 'naechster_schritt' && $v < $today ? 'late' : '' ?>"><?= h(date('d.m.Y', strtotime($v))) ?></span>
       <?php else: ?><?= h(opt_label($fd, $v)) ?><?php endif; ?></td>
     <?php endforeach; ?>

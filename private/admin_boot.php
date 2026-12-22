@@ -322,6 +322,7 @@ function icon(string $k): string
         'logout' => 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11',
         'appusers' => 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0M17 14l2 2 4-4',
         'testers' => 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2M9 9l2 2 4-4',
+        'portale' => 'M15 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12M10.8 13.2 3 21M6 18l2.5 2.5M16 8h.01',
         'calendar' => 'M8 2v4M16 2v4M3 9h18M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2',
     ][$k] ?? '';
     return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="' . $d . '"/></svg>';

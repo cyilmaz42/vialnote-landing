@@ -84,6 +84,15 @@ try:
     page = post('broadcast', nonce='e', text='Mein Entwurf')
     assert 'Bitte Telegram oder E-Mail' in page and '>Mein Entwurf</textarea>' in page
     assert not re.search(r'Warning|Notice|Deprecated|Fatal', (tmp / 'php.log').read_text() + get('p=testers') + get('p=testers&msg=1') + get(f'p=testers&invite={anna}') + get(f'p=testers&invite={alt}'))
+    # Zugänge: Startliste nur einmal, Links anklickbar und nur http(s), fehlende Anmeldung als „offen“
+    page = get('p=portale')
+    n = page.count('class="ext"')
+    assert n > 15 and 'RevenueCat' in page and 's-offen' in page and '<tr class="grp">' in page
+    post('save', p='portale', name='<b>Neu</b>', kategorie='andere', link='javascript:alert(1)', status='aktiv', login='x@example.com')
+    page = get('p=portale')
+    assert page.count('class="ext"') == n + 1 and '<b>Neu' not in page and 'href="javascript' not in page
+    assert not re.search(r'Warning|Notice|Deprecated|Fatal', (tmp / 'php.log').read_text() + page + get('p=portale&edit=1'))
+    sql("DELETE FROM a_portale WHERE kategorie='andere'")
     print('alles ok')
     if '--serve' in sys.argv: fail.clear(); print(f'http://localhost:{PORT}/admin/  Passwort: {PW}', flush=True); php.wait()
 finally:
