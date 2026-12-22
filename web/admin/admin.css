@@ -68,7 +68,7 @@ main{padding:14px 18px 60px;min-width:0;max-width:1520px}
 .seg{display:flex;padding:3px;border-radius:14px;background:var(--glass-strong);border:1px solid var(--glass-border)}
 .seg a{padding:6px 12px;border-radius:11px;color:var(--muted);font:600 12.5px 'JetBrains Mono',monospace;text-decoration:none}
 .seg a.on{background:var(--btn);color:var(--btn-text)}
-.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.head>span{display:flex;flex-wrap:wrap;gap:8px}
 
 /* Karten */
 .card{border-radius:22px;padding:20px 22px;margin-bottom:14px;position:relative;animation:rise .6s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--d,0) * 45ms)}

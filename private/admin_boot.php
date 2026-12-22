@@ -107,8 +107,8 @@ const TESTER_DEFAULTS = [
     'tester_link_iphone' => 'https://testflight.apple.com/join/ZavQbuHC',
     'tester_link_android' => 'https://play.google.com/apps/internaltest/4700016886326301625',
     'tester_play_console' => 'https://play.google.com/console/u/1/developers/5245828836886194965/app/4976092659472400499/tracks/internal-testing?tab=testers',
-    'tester_text_iphone' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf dem iPhone:\n1. TestFlight aus dem App Store laden: https://apps.apple.com/app/testflight/id899247664\n2. Diesen Link öffnen: {link}\n3. „Akzeptieren“ und „Installieren“ tippen.\n\nFeedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
-    'tester_text_android' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf Android:\n1. Diesen Link öffnen, angemeldet mit deinem Google-Konto {gmail}: {link}\n2. „Tester werden“ tippen.\n3. Dann „Bei Google Play herunterladen“ tippen und installieren.\n\nFalls der Link „nicht verfügbar“ sagt: kurz Bescheid geben, dann trage ich dich nach. Feedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
+    'tester_text_iphone' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf dem iPhone:\n1. TestFlight aus dem App Store laden: https://apps.apple.com/app/testflight/id899247664\n2. Diesen Link öffnen: {link}\n3. „Akzeptieren“ und „Installieren“ tippen.\n\n🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo. Leg dafür in der App ein Konto an (Einstellungen, Konto) und antworte mir kurz mit der E-Mail dazu.\n\nFeedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
+    'tester_text_android' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf Android:\n1. Diesen Link öffnen, angemeldet mit deinem Google-Konto {gmail}: {link}\n2. „Tester werden“ tippen.\n3. Dann „Bei Google Play herunterladen“ tippen und installieren.\n\n🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo. Leg dafür in der App ein Konto an (Einstellungen, Konto) und antworte mir kurz mit der E-Mail dazu.\n\nFalls der Link „nicht verfügbar“ sagt: kurz Bescheid geben, dann trage ich dich nach. Feedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
 ];
 function tester_cfg(string $k): string { return setting($k) ?: TESTER_DEFAULTS[$k]; }
 
@@ -125,7 +125,8 @@ function wa_number(string $raw): string
 function tester_app(PDO $db, array &$rows): array
 {
     if (!$db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_users'")->fetchColumn()) return [];
-    $st = $db->prepare("SELECT u.created_at, (SELECT updated_at FROM app_data WHERE user_id=u.id) AS synced,
+    comp_cols($db);
+    $st = $db->prepare("SELECT u.id, u.plan, u.comp_plan, u.comp_until, u.created_at, (SELECT updated_at FROM app_data WHERE user_id=u.id) AS synced,
         MAX(u.created_at, COALESCE((SELECT MAX(last_used) FROM app_sessions WHERE user_id=u.id), ''), COALESCE((SELECT replace(replace(updated_at, 'T', ' '), 'Z', '') FROM app_data WHERE user_id=u.id), '')) AS last
         FROM app_users u WHERE u.email = ?");
     $out = [];
@@ -141,6 +142,35 @@ function tester_app(PDO $db, array &$rows): array
         }
     }
     return $out;
+}
+
+/** Spalten für geschenkte Tarife; die App-API legt comp_plan sonst selbst an. */
+function comp_cols(PDO $db): void
+{
+    $have = array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name');
+    foreach (['comp_plan', 'comp_until'] as $c) if (!in_array($c, $have, true)) $db->exec("ALTER TABLE app_users ADD COLUMN $c TEXT");
+}
+
+/** Letzter Tag des geschenkten Jahres. */
+function dank_ende(string $start): string { return date('Y-m-d', strtotime("$start +1 year -1 day")); }
+
+/** Dankeschön: allen Testern, die bis zum Store-Start eingetragen waren, ein Jahr Pro. Wiederholbar; kürzt nie eine längere Freischaltung. */
+function tester_dank(PDO $db, string $start): string
+{
+    $end = dank_ende($start);
+    $st = $db->prepare("SELECT * FROM a_testers WHERE COALESCE(status, 'neu') != 'inaktiv' AND date(created_at, 'localtime') <= ?");
+    $st->execute([$start]);
+    $rows = $st->fetchAll();
+    $app = tester_app($db, $rows);
+    $n = $keep = 0;
+    $miss = [];
+    foreach ($rows as $r) {
+        if (!$a = $app[$r['id']] ?? null) { $miss[] = $r['name']; continue; }
+        if ($a['comp_plan'] && (!$a['comp_until'] || $a['comp_until'] >= $end)) { $keep++; continue; }
+        $db->prepare("UPDATE app_users SET comp_plan='pro', comp_until=? WHERE id=?")->execute([$end, $a['id']]);
+        $n++;
+    }
+    return "$n Tester haben jetzt Pro bis " . date('d.m.Y', strtotime($end)) . '.' . ($keep ? " $keep unverändert, weil schon mindestens so lange freigeschaltet." : '') . ($miss ? ' Noch ohne App-Konto: ' . implode(', ', $miss) . '. Klick später einfach noch einmal.' : '');
 }
 
 function tester_message(array $t): string

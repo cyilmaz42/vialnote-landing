@@ -140,9 +140,10 @@ function check_password(string $p): void
 function user_plan(array $u): string
 {
     $plan = store_plan($u);
-    // Im Admin-Dashboard (App-Konten) geschenkt, z. B. für Testkonten: gilt sofort, ohne Store-Kauf; ein echter Kauf geht vor.
+    // Im Admin-Dashboard (App-Konten) geschenkt, z. B. für Testkonten: gilt sofort, ohne Store-Kauf; ein echtes Abo geht vor, geschenktes Pro ergänzt aber gekauftes Lifetime (mehr KI-Nachrichten).
     $valid = empty($u['comp_until']) || $u['comp_until'] >= gmdate('Y-m-d'); // letzter Tag zählt mit; leer = unbefristet
-    return $plan === 'free' && $valid && in_array($u['comp_plan'] ?? null, ['pro', 'lifetime'], true) ? $u['comp_plan'] : $plan;
+    $comp = $valid ? ($u['comp_plan'] ?? null) : null;
+    return ($plan === 'free' && $comp === 'lifetime') || ($plan !== 'pro' && $comp === 'pro') ? $comp : $plan;
 }
 
 function store_plan(array $u): string

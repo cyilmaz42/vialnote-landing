@@ -137,13 +137,37 @@ try:
     assert 'schon gesendet' in post('tg_poll', nonce='p1', frage='Welches Widget?', optionen='Klein\r\nGroß')
     hook({'poll': {'id': 'P1', 'options': [{'text': 'Klein', 'voter_count': 0}, {'text': 'Groß', 'voter_count': 4}]}})
     assert 'Groß: <b>4</b>' in get('p=testers&poll=1') and 'Neue Version von Vialnote ist da' in get('p=testers&msg=1&version=1')
+    assert 'Einstellungen, Konto' in tap('m:pro') and 'genau eine' in write('habe keins') and 'genau eine' in write('a@example.com oder b@example.com')
+    assert 'ist notiert' in write('Meine ist: Alt.App@Example.com.')
+    assert 'ist notiert' in write('nur.adresse@example.com')
+    pid = sql("SELECT id FROM a_tg_inbox WHERE art='pro'")[0][0]
+    assert 'Welcher Tester' in get('p=testers&inbox=1') and 'zuerst den Tester' in post('tg_konto', id=pid)
+    assert 'gespeichert' in post('tg_konto', id=pid, tester=alt) and sql('SELECT konto_email FROM a_testers WHERE id=?', alt) == [('alt.app@example.com',)]
     write('/loeschen')
     assert not sql('SELECT 1 FROM a_tg_inbox') and not sql('SELECT 1 FROM a_tg_umfrage') and not sql('SELECT 1 FROM a_tg_users')
 
     # Pro als Dankeschön mit Enddatum
-    code = 'require "%s/private/app_lib.php"; foreach ([[null], ["2020-01-01"], [gmdate("Y-m-d")]] as [$d]) echo user_plan(["id"=>0,"email"=>"x@example.com","plan"=>"free","plan_checked_at"=>null,"comp_plan"=>"pro","comp_until"=>$d]), " ";' % ROOT
+    code = 'require "%s/private/app_lib.php"; foreach ([[null], ["2020-01-01"], [gmdate("Y-m-d")]] as [$d]) echo user_plan(["id"=>0,"email"=>"x@example.com","plan"=>"free","plan_checked_at"=>null,"comp_plan"=>"pro","comp_until"=>$d]), " "; app_db();' % ROOT
     assert subprocess.run(['php', '-r', code], env=env, capture_output=True, text=True).stdout.split() == ['pro', 'free', 'pro']
-    for q in ('p=testers&inbox=1', 'p=testers&poll=1', 'p=appusers'): assert not re.search(r'<b>(Warning|Notice|Deprecated|Fatal)', get(q)), q
+    post('dank', start=time.strftime('%Y-%m-%d'))  # ohne Tabelle app_users kein Absturz
+    get('p=appusers')  # legt die Spalten an
+    for m, plan, until in (('anna@example.com', None, None), ('alt.app@example.com', 'pro', None), ('tim@example.com', 'pro', '2020-01-01')):
+        sql("INSERT INTO app_users (email, verified, plan, pw_hash) VALUES (?, 1, 'free', 'x')", m)
+        sql('UPDATE app_users SET comp_plan=?, comp_until=? WHERE email=?', plan, until, m)
+    sql("INSERT INTO a_testers (name, status) VALUES ('Ohne <Mail>', 'neu')")
+    sql("INSERT INTO a_testers (name, status, konto_email, created_at) VALUES ('Spät', 'neu', 'spaet@example.com', '2099-01-01')")
+    sql("INSERT INTO app_users (email, verified, plan, pw_hash) VALUES ('spaet@example.com', 1, 'free', 'x')")
+    assert 'gültiges Startdatum' in post('dank', start='2020-01-01') and 'gültiges Startdatum' in post('dank', start='x')
+    today = time.strftime('%Y-%m-%d')
+    page = post('dank', start=today)
+    end = subprocess.run(['php', '-r', f'echo date("Y-m-d", strtotime("{today} +1 year -1 day"));'], capture_output=True, text=True).stdout
+    assert '2 Tester haben jetzt Pro' in page and '1 unverändert' in page and 'nach dem Start eingetragen' in page and 'Ohne &lt;Mail&gt;' in page and 'E-Mail fehlt' in page
+    got = dict((e, (p, u)) for e, p, u in sql('SELECT email, comp_plan, comp_until FROM app_users'))
+    assert got['anna@example.com'] == got['tim@example.com'] == ('pro', end) and got['alt.app@example.com'] == ('pro', None) and got['spaet@example.com'] == (None, None)
+    assert '0 Tester haben' in post('dank', start=today)
+    assert 'Ein Dankeschön an euch' in get('p=testers&msg=1&vorlage=dank')
+    assert '1 Jahr Pro' in get(f'p=testers&invite={alt}') or 'erste Jahr Pro' in get(f'p=testers&invite={alt}')
+    for q in ('p=testers&dank=1', 'p=testers&inbox=1', 'p=testers&poll=1', 'p=appusers'): assert not re.search(r'<b>(Warning|Notice|Deprecated|Fatal)', get(q)), q
     assert not re.search(r'Warning|Notice|Deprecated|Fatal', (tmp / 'php.log').read_text() + get('p=testers') + get('p=testers&msg=1') + get(f'p=testers&invite={anna}') + get(f'p=testers&invite={alt}'))
     # Zugänge: Startliste nur einmal, Links anklickbar und nur http(s), fehlende Anmeldung als „offen“
     page = get('p=portale')

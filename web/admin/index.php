@@ -25,7 +25,7 @@ if (!logged_in()) {
     }
     $db->exec("DELETE FROM admin_logins WHERE created_at < datetime('now','-30 days')");
     ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261222e"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
+<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261222f"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
 <body class="login"><div class="bg" aria-hidden="true"></div><form method="post" class="card loginbox">
 <div class="brand"><span class="dot"></span>Vialnote <small>Admin</small></div>
 <?php if ($error): ?><p class="err"><?= h($error) ?></p><?php endif; ?>
@@ -177,8 +177,7 @@ if ($method === 'POST') {
 
     if ($p === 'appusers' && $action === 'comp') {
         $v = in_array($_POST['comp'] ?? '', ['pro', 'lifetime'], true) ? $_POST['comp'] : null;
-        if (!in_array('comp_plan', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true)) $db->exec('ALTER TABLE app_users ADD COLUMN comp_plan TEXT');
-        if (!in_array('comp_until', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true)) $db->exec('ALTER TABLE app_users ADD COLUMN comp_until TEXT');
+        comp_cols($db);
         $until = (string) ($_POST['until'] ?? '');
         $until = $v && preg_match('/^\d{4}-\d{2}-\d{2}$/', $until) ? $until : null;
         $db->prepare('UPDATE app_users SET comp_plan=?, comp_until=? WHERE id=?')->execute([$v, $until, (int) ($_POST['id'] ?? 0)]);
@@ -243,6 +242,26 @@ if ($method === 'POST') {
         }
         flash(mb_strlen(tg_text('tg_about')) > 255 ? 'Die Kanal-Beschreibung ist zu lang (höchstens 255 Zeichen). In Telegram ist nichts geändert.' : tg_setup());
         go('p=testers&msg=1');
+    }
+
+    if ($p === 'testers' && $action === 'dank') {
+        $start = DateTime::createFromFormat('!Y-m-d', (string) ($_POST['start'] ?? ''));
+        $ok = $start && $start->format('Y-m-d') === $_POST['start'] && abs($start->getTimestamp() - time()) < 200 * 86400; // Tippfehler beim Jahr abfangen
+        if ($ok) setting('tester_dank_start', $_POST['start']);
+        flash($ok ? tester_dank($db, $_POST['start']) : 'Bitte ein gültiges Startdatum eintragen (höchstens 200 Tage entfernt).');
+        go('p=testers&dank=1');
+    }
+
+    if ($p === 'testers' && $action === 'tg_konto') {
+        $st = tg_bot_db()->prepare('SELECT text FROM a_tg_inbox WHERE id=?');
+        $st->execute([(int) ($_POST['id'] ?? 0)]);
+        $mail = tg_email((string) $st->fetchColumn());
+        $st = $db->prepare("UPDATE a_testers SET konto_email=?, updated_at=datetime('now') WHERE id=?");
+        if ($mail !== '') $st->execute([$mail, (int) ($_POST['tester'] ?? 0)]);
+        $ok = $mail !== '' && $st->rowCount();
+        if ($ok) $db->prepare("UPDATE a_tg_inbox SET status='erledigt' WHERE id=?")->execute([(int) $_POST['id']]);
+        flash($ok ? 'App-E-Mail in der Tester-Liste gespeichert.' : 'Bitte zuerst den Tester auswählen.');
+        go('p=testers&inbox=1');
     }
 
     if ($p === 'testers' && in_array($action, ['tg_reply', 'tg_done', 'tg_del'], true)) {
@@ -318,7 +337,7 @@ function del_form(string $p, int $id, string $csrf): string
         . '<button name="action" value="delete" class="link danger">Löschen</button></form>';
 }
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261222e"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261222e" defer></script></head>
+<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261222f"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261222f" defer></script></head>
 <body data-csrf="<?= h($csrf) ?>"><div class="bg" aria-hidden="true"></div><div class="shell">
 <nav class="side">
   <div class="brand"><span class="logo"><img src="/favicon.svg" alt=""></span><span class="bt">Vialnote <small>Admin</small></span><button type="button" class="iconbtn sm" data-rail title="Leiste ein-/ausklappen" aria-label="Leiste ein- oder ausklappen"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 4v16"/></svg></button></div>
@@ -554,8 +573,7 @@ elseif ($p === 'instagram'):
 // ===== App-Konten: Pro ohne Kauf freischalten (Testkonten) =====
 elseif ($p === 'appusers'):
     $hasApp = (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_users'")->fetchColumn();
-    if ($hasApp && !in_array('comp_plan', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true)) $db->exec('ALTER TABLE app_users ADD COLUMN comp_plan TEXT');
-    if ($hasApp && !in_array('comp_until', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true)) $db->exec('ALTER TABLE app_users ADD COLUMN comp_until TEXT');
+    if ($hasApp) comp_cols($db);
     $q = trim((string) ($_GET['q'] ?? ''));
     $st = $hasApp ? $db->prepare("SELECT id, email, verified, plan, comp_plan, comp_until, created_at FROM app_users WHERE email LIKE ? ESCAPE '\\' ORDER BY comp_plan IS NULL, id DESC LIMIT 200") : null;
     if ($st) $st->execute(['%' . addcslashes($q, '%_\\') . '%']);
@@ -645,6 +663,7 @@ elseif ($p === 'testers' && isset($_GET['inbox'])):
     $hidden = '<input type="hidden" name="csrf" value="' . h($csrf) . '"><input type="hidden" name="p" value="testers">';
     $inbox = tg_bot_db()->query("SELECT * FROM a_tg_inbox ORDER BY status='offen' DESC, id DESC LIMIT 200")->fetchAll();
     $votes = [];
+    $leute = $db->query('SELECT id, name, konto_email, gmail FROM a_testers ORDER BY name')->fetchAll();
     foreach ($db->query('SELECT frage, antwort, COUNT(*) AS n FROM a_tg_umfrage GROUP BY frage, antwort')->fetchAll() as $v) $votes[$v['frage']][$v['antwort']] = (int) $v['n'];
 ?>
   <div class="head"><h2 class="pagetitle">Tester-Postfach</h2><span><a class="btn ghost" href="?p=testers&amp;msg=1">Nachricht an alle</a> <a class="btn ghost" href="?p=testers">Zurück</a></span></div>
@@ -653,6 +672,9 @@ elseif ($p === 'testers' && isset($_GET['inbox'])):
     <?php if ($m['text'] !== ''): ?><p><?= nl2br(h($m['text'])) ?></p><?php endif; ?>
     <?php if ($m['file_id']): ?><p><a href="api.php?r=tgfile&amp;id=<?= (int) $m['id'] ?>" target="_blank" rel="noopener">Foto ansehen</a></p><?php endif; ?>
     <?php if ($m['antwort']): ?><p class="muted small"><b>Deine Antwort:</b> <?= nl2br(h($m['antwort'])) ?></p><?php endif; ?>
+    <?php if ($m['art'] === 'pro' && ($mail = tg_email($m['text'])) !== ''): $same = array_filter($leute, fn($t) => in_array($mail, [strtolower(trim((string) $t['konto_email'])), strtolower(trim((string) $t['gmail']))], true)); ?>
+    <?php if ($same): ?><p class="small">🎁 Steht schon in der Tester-Liste bei <b><?= h(reset($same)['name']) ?></b>.</p><?php else: ?>
+    <form method="post" class="row wrap"><?= $hidden ?><input type="hidden" name="id" value="<?= (int) $m['id'] ?>"><select name="tester" required aria-label="Tester zu dieser E-Mail"><option value="">Welcher Tester ist das?</option><?php foreach ($leute as $t): ?><option value="<?= (int) $t['id'] ?>"><?= h($t['name']) ?><?= $t['konto_email'] ? ' (bisher ' . h($t['konto_email']) . ')' : '' ?></option><?php endforeach; ?></select><button name="action" value="tg_konto" class="btn ghost">E-Mail übernehmen</button></form><?php endif; ?><?php endif; ?>
     <form method="post" data-once><?= $hidden ?><input type="hidden" name="id" value="<?= (int) $m['id'] ?>"><textarea name="text" rows="2" maxlength="3500" aria-label="Antwort an <?= h($m['name']) ?>" placeholder="Antwort schreiben …"></textarea>
       <div class="actions"><button name="action" value="tg_reply" class="btn">Antworten</button><button name="action" value="tg_done" class="btn ghost"><?= $m['status'] === 'offen' ? 'Erledigt' : 'Wieder öffnen' ?></button></div></form>
     <form method="post" class="inline" data-confirm="Nachricht wirklich löschen?"><?= $hidden ?><input type="hidden" name="id" value="<?= (int) $m['id'] ?>"><button name="action" value="tg_del" class="link danger">Löschen</button></form></div>
@@ -661,10 +683,30 @@ elseif ($p === 'testers' && isset($_GET['inbox'])):
   <div class="card tablewrap msghist" style="margin-bottom:18px"><table><thead><tr><th>Aktivste Tester</th><th>Nachrichten</th><th>Zuletzt</th></tr></thead><tbody>
   <?php foreach ($aktiv as $a): ?><tr><td><?= h($a['name']) ?></td><td><?= (int) $a['n'] ?></td><td class="small"><?= h(date('d.m.', strtotime($a['last'] . ' UTC'))) ?></td></tr><?php endforeach; ?>
   </tbody></table></div>
-  <p class="small">🎁 Als Dankeschön kannst du Pro verschenken: Frag den Tester hier nach der E-Mail seines App-Kontos und schalte es unter <a href="?p=appusers">App-Konten</a> frei, auf Wunsch mit Enddatum.</p>
   <?php endif; ?>
   <div class="card tablewrap msghist"><table><thead><tr><th>Umfrage im Bot</th><th>Antworten</th></tr></thead><tbody>
   <?php foreach (TG_UMFRAGE as $k => [$q, $opts]): ?><tr><td class="small"><?= h($q) ?></td><td class="small"><?= h(implode(' · ', array_map(fn($o) => "$o: " . ($votes[$k][$o] ?? 0), $opts))) ?></td></tr><?php endforeach; ?>
+  </tbody></table></div>
+
+<?php
+// ===== Dankeschön: 1 Jahr Pro für alle Tester =====
+elseif ($p === 'testers' && isset($_GET['dank'])):
+    $rows = $db->query("SELECT * FROM a_testers WHERE COALESCE(status, 'neu') != 'inaktiv' ORDER BY name")->fetchAll();
+    $appOf = tester_app($db, $rows);
+    $start = setting('tester_dank_start');
+?>
+  <div class="head"><h2 class="pagetitle">1 Jahr Pro für Tester</h2><span><a class="btn ghost" href="?p=testers&amp;msg=1&amp;vorlage=dank">Ankündigung</a> <a class="btn ghost" href="?p=testers">Zurück</a></span></div>
+  <p class="intro">Vorgemerkt sind alle Tester außer „Inaktiv“, die bis zum Store-Start in der Liste stehen. <?= count($appOf) ?> von <?= count($rows) ?> haben ein App-Konto.</p>
+  <form method="post" class="card form" data-confirm="Jetzt allen Testern mit App-Konto ein Jahr Pro freischalten?"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="testers">
+    <label>Tag des Store-Starts<input type="date" name="start" required value="<?= h($start) ?>"></label>
+    <div class="actions"><button name="action" value="dank" class="btn">Allen freischalten</button></div>
+    <p class="muted small">Klick das erst, wenn der Start feststeht. Pro gilt ab dem Klick und endet ein Jahr nach dem Start von selbst, ohne Abo. Wer später ein Konto anlegt: einfach noch einmal klicken. Längere Freischaltungen werden nie gekürzt. Ein selbst gekauftes Abo läuft weiter, das kann nur der Tester im Store kündigen. „Ernährung KI“ ist nicht dabei.</p>
+  </form>
+  <div class="card tablewrap msghist"><table><thead><tr><th>Tester</th><th>App-E-Mail</th><th>Pro</th></tr></thead><tbody>
+  <?php foreach ($rows as $r): $a = $appOf[$r['id']] ?? null; $mail = trim((string) ($r['konto_email'] ?: $r['gmail'])); ?><tr><td><a href="?p=testers&amp;edit=<?= (int) $r['id'] ?>"><?= h($r['name']) ?></a></td>
+    <td class="small"><?= $mail === '' ? '<span class="tag s-offen">E-Mail fehlt</span>' : h($mail) . ($a ? '' : '<br><span class="tag s-offen">kein Konto damit</span>') ?></td>
+    <td class="small"><?php if (!$a): ?>noch nicht möglich<?php elseif (!$a['comp_plan']): ?><?= $start !== '' && date('Y-m-d', strtotime($r['created_at'] . ' UTC')) > $start ? 'erst nach dem Start eingetragen, nicht dabei' : 'vorgemerkt' ?><?php else: ?><?= $a['comp_plan'] === 'lifetime' ? 'Lifetime' : 'Pro' ?> geschenkt, <?= $a['comp_until'] ? 'bis ' . h(date('d.m.Y', strtotime($a['comp_until']))) : 'unbefristet' ?><?php endif; ?><?= $a && $a['plan'] !== 'free' ? '<br><span class="muted">hat selbst gekauft: ' . ($a['plan'] === 'pro' ? 'Pro-Abo' : 'Lifetime') . '</span>' : '' ?></td></tr>
+  <?php endforeach; if (!$rows): ?><tr><td colspan="3" class="muted">Noch keine Tester.</td></tr><?php endif; ?>
   </tbody></table></div>
 
 <?php
@@ -704,10 +746,11 @@ elseif ($p === 'testers' && isset($_GET['msg'])):
     [$dSub, $dText] = $_SESSION['tmsg'] ?? ['', ''];
     unset($_SESSION['tmsg']);
     if (isset($_GET['version']) && $dText === '') [$dSub, $dText] = ['Neue Version von Vialnote', TG_VERSION . "\n\niPhone: App TestFlight öffnen, Vialnote, „Aktualisieren“\n" . tester_cfg('tester_link_iphone') . "\n\nAndroid: Play Store öffnen, Vialnote, „Aktualisieren“\n" . tester_cfg('tester_link_android') . (ig_get('tg_bot') !== '' ? "\n\nHakt etwas? Schreib unserem Bot: https://t.me/" . ig_get('tg_bot') : '')];
+    if (($_GET['vorlage'] ?? '') === 'dank' && $dText === '') [$dSub, $dText] = ['Dein Dankeschön: 1 Jahr Pro', TG_DANK . (ig_get('tg_bot') !== '' ? "\n\nE-Mail schicken: https://t.me/" . ig_get('tg_bot') . ' („1 Jahr Pro“) oder an hallo@vialnote.de' : '')];
     foreach ($hist as $m) if ((int) $m['id'] === (int) ($_GET['from'] ?? 0)) [$dSub, $dText] = [$m['betreff'], $m['text']];
 ?>
   <div class="head"><h2 class="pagetitle">Nachricht an Tester</h2><a class="btn ghost" href="?p=testers">Zurück</a></div>
-  <p class="row wrap"><a class="btn ghost" href="?p=testers&amp;msg=1&amp;version=1">🚀 Vorlage: neue Version</a><a class="btn ghost" href="?p=testers&amp;poll=1">📊 Umfrage</a><a class="btn ghost" href="?p=testers&amp;poll=wuensche">🗳 Über Wünsche abstimmen</a><a class="btn ghost" href="?p=testers&amp;inbox=1">📥 Postfach</a></p>
+  <p class="row wrap"><a class="btn ghost" href="?p=testers&amp;msg=1&amp;version=1">🚀 Vorlage: neue Version</a><a class="btn ghost" href="?p=testers&amp;msg=1&amp;vorlage=dank">🎁 Vorlage: 1 Jahr Pro</a><a class="btn ghost" href="?p=testers&amp;poll=1">📊 Umfrage</a><a class="btn ghost" href="?p=testers&amp;poll=wuensche">🗳 Über Wünsche abstimmen</a><a class="btn ghost" href="?p=testers&amp;inbox=1">📥 Postfach</a></p>
   <form method="post" class="card form" data-confirm="Jetzt an die ausgewählten Tester senden?" data-once><?= $hidden ?><input type="hidden" name="nonce" value="<?= bin2hex(random_bytes(8)) ?>">
     <label>Text<textarea name="text" rows="9" maxlength="3500" required placeholder="z. B. Neue Version ist da: …"><?= h($dText) ?></textarea></label>
     <label>Betreff (nur für E-Mail)<input name="betreff" maxlength="150" value="<?= h($dSub ?: 'Neues zum Vialnote-Test') ?>"></label>
@@ -828,7 +871,7 @@ elseif ($def):
     $rows = $db->query('SELECT * FROM ' . tbl($p) . ' ORDER BY ' . $def['order'])->fetchAll();
     $appOf = $p === 'testers' ? tester_app($db, $rows) : [];
 ?>
-  <div class="head"><span></span><span><?php if ($p === 'testers'): $offen = (int) tg_bot_db()->query("SELECT COUNT(*) FROM a_tg_inbox WHERE status='offen'")->fetchColumn(); ?><a class="btn<?= $offen ? '' : ' ghost' ?>" href="?p=testers&amp;inbox=1">Postfach<?= $offen ? " ($offen)" : '' ?></a> <a class="btn" href="?p=testers&amp;msg=1">Nachricht an Tester</a> <?php endif; ?><a class="btn ghost" href="?p=<?= $p ?>&amp;csv=1">CSV</a> <a class="btn" href="?p=<?= $p ?>&amp;edit=new">+ <?= h($def['one']) ?></a></span></div>
+  <div class="head"><span></span><span><?php if ($p === 'testers'): $offen = (int) tg_bot_db()->query("SELECT COUNT(*) FROM a_tg_inbox WHERE status='offen'")->fetchColumn(); ?><a class="btn<?= $offen ? '' : ' ghost' ?>" href="?p=testers&amp;inbox=1">Postfach<?= $offen ? " ($offen)" : '' ?></a> <a class="btn" href="?p=testers&amp;msg=1">Nachricht an Tester</a> <a class="btn ghost" href="?p=testers&amp;dank=1">🎁 1 Jahr Pro</a> <?php endif; ?><a class="btn ghost" href="?p=<?= $p ?>&amp;csv=1">CSV</a> <a class="btn" href="?p=<?= $p ?>&amp;edit=new">+ <?= h($def['one']) ?></a></span></div>
   <p class="intro"><?= h($def['intro']) ?></p>
   <?php $sug = open_suggestions($db, $p, $SUGGEST); if ($sug): $sk = $SUGGEST[$p]['key']; ?>
   <div class="card suggest"><div><span class="eyebrow">Vorschlag von Claude</span><h3><?= h($SUGGEST[$p]['label']) ?> · <?= count($sug) ?> Einträge</h3>
@@ -858,7 +901,7 @@ elseif ($def):
       <?php elseif ($fd[1] === 'date' && $v): ?><span class="<?= $c === 'naechster_schritt' && $v < $today ? 'late' : '' ?>"><?= h(date('d.m.Y', strtotime($v))) ?></span>
       <?php else: ?><?= h(opt_label($fd, $v)) ?><?php endif; ?></td>
     <?php endforeach; ?>
-    <?php if ($p === 'testers'): $a = $appOf[$r['id']] ?? null; ?><td class="small"><?php if ($a): ?>Konto seit <?= h(date('d.m.', strtotime($a['created_at'] . ' UTC'))) ?><br><span class="muted">zuletzt aktiv <?= h(date('d.m. H:i', strtotime($a['last'] . ' UTC'))) ?><?= $a['synced'] ? '' : ' · noch nichts gesichert' ?></span><?php else: ?><span class="muted" title="Kein App-Konto mit der E-Mail dieses Testers gefunden">kein Konto</span><?php endif; ?></td><?php endif; ?>
+    <?php if ($p === 'testers'): $a = $appOf[$r['id']] ?? null; ?><td class="small"><?php if ($a): ?>Konto seit <?= h(date('d.m.', strtotime($a['created_at'] . ' UTC'))) ?><br><span class="muted">zuletzt aktiv <?= h(date('d.m. H:i', strtotime($a['last'] . ' UTC'))) ?><?= $a['synced'] ? '' : ' · noch nichts gesichert' ?></span><?php elseif (trim($r['konto_email'] . $r['gmail']) === ''): ?><span class="tag s-offen" title="Ohne die E-Mail des App-Kontos kein geschenktes Pro">E-Mail fehlt</span><?php else: ?><span class="muted" title="Kein App-Konto mit der E-Mail dieses Testers gefunden">kein Konto</span><?php endif; ?></td><?php endif; ?>
     <td class="right"><?php if (isset($def['outreach'])): ?><a href="?p=<?= $p ?>&amp;contact=<?= (int) $r['id'] ?>">Mail</a><?php elseif ($p === 'testers'): ?><a class="walink" href="?p=testers&amp;invite=<?= (int) $r['id'] ?>">Einladen</a><?php if ($r['geraet'] === 'android' && $r['play_liste'] !== 'ja'): ?> <span class="tag s-offen" title="Gmail noch nicht in der Play-Testerliste">Play</span><?php endif; ?><?php endif; ?></td></tr>
   <?php endforeach; if (!$rows): ?><tr><td colspan="<?= count($def['list']) + ($p === 'testers' ? 2 : 1) ?>" class="muted">Noch keine Einträge.</td></tr><?php endif; ?>
   </tbody></table></div>

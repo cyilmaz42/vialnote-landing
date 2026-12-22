@@ -21,7 +21,7 @@ form.addEventListener('change', () => {
   gm.hidden = !android;
   form.gmail.required = android;
   form.konto_email.required = !android;
-  mh.textContent = android ? 'Optional. Leer lassen, wenn wir dir an deine Google-Adresse schreiben sollen und du dich in der App auch damit registrierst.' : mhText;
+  mh.textContent = android ? 'Die Adresse, mit der du dein Konto in der App anlegst. Leer lassen, wenn das deine Google-Adresse ist.' : mhText;
 });
 
 form.addEventListener('submit', async (ev) => {

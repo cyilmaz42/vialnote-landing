@@ -3,13 +3,15 @@ declare(strict_types=1);
 // Bot-Chat mit Testern: Fehler, Ideen und Fragen annehmen, kurze Umfrage, häufige Fragen. Läuft aus web/api/tg.php (Webhook).
 // Braucht lib.php, admin_ig.php und admin_tg.php. Fragen und Texte stehen hier oben.
 
-const TG_ARTEN = ['fehler' => 'Fehler', 'idee' => 'Idee', 'frage' => 'Frage', 'umfrage' => 'Umfrage', 'nachricht' => 'Nachricht'];
+const TG_ARTEN = ['fehler' => 'Fehler', 'idee' => 'Idee', 'frage' => 'Frage', 'umfrage' => 'Umfrage', 'pro' => 'App-E-Mail', 'nachricht' => 'Nachricht'];
 const TG_VERSION = "🚀 Neue Version von Vialnote ist da!\n\nNeu:\n• \n• ";
+const TG_DANK = "🎁 Ein Dankeschön an euch\n\nAlle, die Vialnote jetzt testen, bekommen von uns ab dem Store-Start das erste Jahr Pro geschenkt. Es endet von selbst, ohne Abo und ohne Kosten.\n\nSo bist du dabei:\n1. Leg in der App ein Konto an (Einstellungen, Konto).\n2. Schick uns die E-Mail dazu.\n\nDanke, dass ihr mithelft! 🙏";
 const TG_BITTE = "\n\nBitte schick keine Gesundheitsdaten, Mengen oder Dosierungen, auch nicht auf Screenshots.";
 const TG_PROMPTS = [
     'fehler' => "🐞 Danke, dass du das meldest! Schreib mir in einer Nachricht:\n1. Was wolltest du tun?\n2. Was ist stattdessen passiert?\n3. iPhone oder Android?\n\nEin Screenshot hilft sehr, schick ihn einfach als Foto." . TG_BITTE,
     'idee' => '💡 Was fehlt dir, was nervt, was würdest du anders machen? Schreib einfach drauflos.' . TG_BITTE,
     'frage' => '❓ Was möchtest du zur App oder zum Test wissen? Das Team antwortet dir hier im Chat.' . TG_BITTE,
+    'pro' => "🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo.\n\nSo geht's:\n1. Leg in der App ein Konto an (Einstellungen, Konto).\n2. Schreib mir hier die E-Mail-Adresse dieses Kontos.\n\n🔒 Damit wissen wir, welches App-Konto zu deinem Telegram-Profil gehört. Wir nutzen das nur, um dir Pro freizuschalten. Lieber ohne Telegram? Dann schick die Adresse an hallo@vialnote.de.",
 ];
 const TG_UMFRAGE = [
     'einrichten' => ['Wie leicht war das Einrichten der App?', ['Sehr leicht', 'Ging so', 'Schwierig']],
@@ -21,6 +23,7 @@ const TG_UMFRAGE = [
 const TG_FAQ = [
     'update' => ['Wie bekomme ich die neue Version?', "iPhone: Öffne die App TestFlight, tippe auf Vialnote und dann auf „Aktualisieren“.\nAndroid: Öffne Vialnote im Play Store und tippe auf „Aktualisieren“. Manchmal dauert es ein paar Stunden, bis das Update dort erscheint."],
     'zugang' => ['Der Test-Link geht nicht', "iPhone: Installiere zuerst die App TestFlight und öffne dann den Link.\nAndroid: Der Link klappt nur mit dem Google-Konto, das du uns genannt hast. Prüf im Play Store oben rechts, welches Konto aktiv ist.\nKlappt es trotzdem nicht, melde es über „Fehler melden“."],
+    'pro' => ['Wie bekomme ich 1 Jahr Pro?', "Leg in der App ein Konto an (Einstellungen, Konto) und schick uns die E-Mail dazu über „1 Jahr Pro“ im Menü. Zum Store-Start schalten wir dich frei.\n\nNach dem Jahr endet Pro von selbst. Es ist kein Abo und kostet nichts. Deine Einträge bleiben lesbar.\n\nHast du selbst ein Abo gekauft, läuft es normal weiter. Kündige es dann im App Store oder bei Google Play, sonst zahlst du doppelt. Das Zusatz-Abo „Ernährung KI“ ist nicht dabei."],
     'sichtbar' => ['Wer sieht, dass ich hier bin?', 'Andere Tester sehen dich weder im Kanal noch hier. Nur das Vialnote-Team sieht dein Telegram-Profil und was du dem Bot schreibst.'],
     'dosis' => ['Könnt ihr mir bei Dosierungen helfen?', 'Nein. Vialnote ist ein Tagebuch, kein Medizinprodukt. Zu Mengen und Dosierungen geben wir keine Auskunft, frag dazu bitte deinen Arzt oder deine Ärztin.'],
     'ende' => ['Wie höre ich mit dem Test auf?', 'Verlass einfach den Kanal und lösch die App. Mit /loeschen entfernst du deine Nachrichten bei uns. Sollen wir auch deine Tester-Anmeldung löschen, schreib an hallo@vialnote.de.'],
@@ -28,8 +31,8 @@ const TG_FAQ = [
 
 function tg_datenschutz(): string
 {
-    return "🔒 Datenschutz\n\nWenn du dem Bot schreibst, speichern wir deine Telegram-ID, deinen Vornamen, deine Nachrichten und deine Umfrage-Antworten auf unserem Server in Deutschland. Wir nutzen sie nur, um die App zu verbessern und dir zu antworten. Fotos bleiben bei Telegram und werden von uns nur angesehen. Nach Ende der Testphase löschen wir alles.\n\n"
-        . "Chats mit Bots sind nicht Ende-zu-Ende verschlüsselt, Telegram verarbeitet sie auch außerhalb der EU. Schick deshalb bitte keine Gesundheitsdaten.\n\nMit /loeschen entfernst du alles, was wir von dir aus diesem Chat gespeichert haben.\n\nVerantwortlich: LuminexSolutions GbR, hallo@vialnote.de\n" . cfg('site_url') . '/datenschutz.html#tester';
+    return "🔒 Datenschutz\n\nWenn du dem Bot schreibst, speichern wir deine Telegram-ID, deinen Vornamen, deine Nachrichten und deine Umfrage-Antworten auf unserem Server in Deutschland. Wir nutzen sie nur, um die App zu verbessern und dir zu antworten. Schickst du uns für das Dankeschön die E-Mail deines App-Kontos, wissen wir, welches App-Konto zu deinem Telegram-Profil gehört. Das nutzen wir nur, um dir Pro freizuschalten. Fotos bleiben bei Telegram und werden von uns nur angesehen. Nach Ende der Testphase und der Pro-Freischaltung löschen wir alles.\n\n"
+        . "Chats mit Bots sind nicht Ende-zu-Ende verschlüsselt, Telegram verarbeitet sie auch außerhalb der EU. Schick deshalb bitte keine Gesundheitsdaten.\n\nMit /loeschen entfernst du alles, was wir von dir aus diesem Chat gespeichert haben. Deine Angaben in der Tester-Liste löschen wir auf Nachricht an hallo@vialnote.de.\n\nVerantwortlich: LuminexSolutions GbR, hallo@vialnote.de\n" . cfg('site_url') . '/datenschutz.html#tester';
 }
 
 function tg_bot_db(): PDO
@@ -62,7 +65,7 @@ function tg_say(string $chat, string $text, array $rows = []): void
     try { tg_call('sendMessage', $p); } catch (RuntimeException $e) { error_log('tg_bot: ' . $e->getMessage()); }
 }
 
-const TG_MENU = [[['🐞 Fehler melden', 'm:fehler'], ['💡 Idee', 'm:idee']], [['📝 5 kurze Fragen', 'u:0'], ['❓ Frage stellen', 'm:frage']], [['📖 Häufige Fragen', 'faq'], ['🔒 Datenschutz', 'privat']]];
+const TG_MENU = [[['🎁 1 Jahr Pro', 'm:pro']], [['🐞 Fehler melden', 'm:fehler'], ['💡 Idee', 'm:idee']], [['📝 5 kurze Fragen', 'u:0'], ['❓ Frage stellen', 'm:frage']], [['📖 Häufige Fragen', 'faq'], ['🔒 Datenschutz', 'privat']]];
 
 /** Nur Mitglieder des Tester-Kanals dürfen schreiben, sonst landet Spam im Postfach. */
 function tg_is_member(string $user): bool
@@ -91,7 +94,7 @@ function tg_handle(array $u): void
     if ($cmd === 'datenschutz' || $data === 'privat') { tg_say($chat, tg_datenschutz()); return; }
     if ($cmd === 'loeschen') {
         foreach (['a_tg_inbox', 'a_tg_umfrage', 'a_tg_users'] as $t) $db->prepare("DELETE FROM $t WHERE chat_id=?")->execute([$chat]);
-        tg_say($chat, 'Erledigt. Deine Nachrichten und Umfrage-Antworten sind bei uns gelöscht. Den Chat selbst kannst du in Telegram löschen.');
+        tg_say($chat, 'Erledigt. Deine Nachrichten und Umfrage-Antworten sind bei uns gelöscht. Deine Tester-Anmeldung und das Dankeschön bleiben bestehen, auch die löschen wir auf Nachricht an hallo@vialnote.de. Den Chat selbst kannst du in Telegram löschen.');
         return;
     }
     if (!tg_is_member($chat)) { tg_say($chat, 'Dieser Bot ist nur für Tester von Vialnote. Tritt zuerst dem Tester-Kanal bei und schreib mir dann noch einmal. Deine Nachricht haben wir nicht gespeichert.'); return; }
@@ -132,13 +135,27 @@ function tg_handle(array $u): void
     $st = $db->prepare('SELECT modus FROM a_tg_users WHERE chat_id=?');
     $st->execute([$chat]);
     $art = (string) $st->fetchColumn() ?: 'nachricht';
+    if (filter_var($text, FILTER_VALIDATE_EMAIL)) $art = 'pro'; // nur eine Adresse geschickt, ohne vorher den Knopf zu tippen
+    if ($art === 'pro') {
+        if (!tg_email($text)) { tg_say($chat, 'Ich brauche genau eine E-Mail-Adresse. Schreib mir bitte nur die Adresse deines App-Kontos, zum Beispiel name@beispiel.de. Oder wähl etwas anderes:', TG_MENU); return; }
+        $mode('nachricht');
+    }
     $first = !(int) $db->query("SELECT COUNT(*) FROM a_tg_inbox WHERE status='offen'")->fetchColumn();
     $db->prepare('INSERT INTO a_tg_inbox (chat_id, name, art, text, file_id) VALUES (?,?,?,?,?)')->execute([$chat, $name, $art, mb_substr($text, 0, 4000), $file]);
     if ($first) send_mail((string) cfg('mail_from'), 'Neue Nachricht von einem Tester', '<p>Im Tester-Postfach liegt eine neue Nachricht: <a href="' . cfg('site_url') . '/admin/?p=testers&amp;inbox=1">öffnen</a></p>',
         'Im Tester-Postfach liegt eine neue Nachricht: ' . cfg('site_url') . '/admin/?p=testers&inbox=1'); // nur eine Mail, solange noch etwas offen ist
+    if ($art === 'pro') { tg_say($chat, 'Danke, ist notiert! 🎁 Zum Store-Start schalten wir dir das erste Jahr Pro frei. Sollte etwas nicht passen, melden wir uns hier.', TG_MENU); return; }
     tg_say($chat, preg_match('/\d\s*(mg|mcg|µg|ug|iu|ie|i\.e\.|einheiten|units)\b|dosi/iu', $text)
         ? 'Danke, ist angekommen. Wichtig: Zu Mengen und Dosierungen geben wir keine Auskunft, frag dazu bitte deinen Arzt oder deine Ärztin. Deine Nachrichten löschst du bei uns mit /loeschen.'
         : 'Danke, ist angekommen! 🙌 Du kannst direkt weiterschreiben oder etwas anderes auswählen:', TG_MENU);
+}
+
+/** Die E-Mail-Adresse im Text; '' wenn keine oder mehrere verschiedene drinstehen, sonst bekäme das falsche Konto Pro. */
+function tg_email(string $text): string
+{
+    $mails = [];
+    foreach (preg_split('/[\s<>,;:()]+/u', $text) as $w) if (filter_var($w = rtrim($w, '.!?'), FILTER_VALIDATE_EMAIL)) $mails[strtolower($w)] = 1;
+    return count($mails) === 1 ? (string) key($mails) : '';
 }
 
 /** Antwort aus dem Dashboard an den Tester. */
