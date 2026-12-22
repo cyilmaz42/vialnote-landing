@@ -1,5 +1,7 @@
 const csrf = document.body.dataset.csrf;
 document.querySelectorAll('form[data-confirm]').forEach(f => f.addEventListener('submit', e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
+// Nach dem Absenden sperren (erst danach, sonst fehlt der Button-Wert im Formular)
+document.querySelectorAll('form[data-once]').forEach(f => f.addEventListener('submit', e => { if (!e.defaultPrevented) setTimeout(() => f.querySelectorAll('button').forEach(b => { b.disabled = true; })); }));
 document.querySelectorAll('[data-autosubmit]').forEach(s => s.addEventListener('change', () => s.form.submit()));
 document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
   await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).value);

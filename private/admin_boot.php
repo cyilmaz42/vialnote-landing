@@ -83,6 +83,7 @@ function csv_out(string $name, array $head, array $rows): void
 $db = admin_db($SCHEMA);
 require __DIR__ . '/admin_ai.php';
 require __DIR__ . '/admin_ig.php';
+require __DIR__ . '/admin_tg.php';
 ig_cols();
 
 // API-Schlüssel: aus config.php oder im Dashboard hinterlegt (liegt in der SQLite-Datei außerhalb des Web-Ordners)
@@ -105,8 +106,8 @@ const TESTER_DEFAULTS = [
     'tester_link_iphone' => 'https://testflight.apple.com/join/ZavQbuHC',
     'tester_link_android' => 'https://play.google.com/apps/internaltest/4700016886326301625',
     'tester_play_console' => 'https://play.google.com/console/u/1/developers/5245828836886194965/app/4976092659472400499/tracks/internal-testing?tab=testers',
-    'tester_text_iphone' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf dem iPhone:\n1. TestFlight aus dem App Store laden: https://apps.apple.com/app/testflight/id899247664\n2. Diesen Link öffnen: {link}\n3. „Akzeptieren“ und „Installieren“ tippen.\n\nFeedback gern einfach hier per WhatsApp. Danke dir! 🙏\nCetin",
-    'tester_text_android' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf Android:\n1. Diesen Link öffnen, angemeldet mit deinem Google-Konto {gmail}: {link}\n2. „Tester werden“ tippen.\n3. Dann „Bei Google Play herunterladen“ tippen und installieren.\n\nFalls der Link „nicht verfügbar“ sagt: kurz Bescheid geben, dann trage ich dich nach. Feedback gern einfach hier per WhatsApp. Danke dir! 🙏\nCetin",
+    'tester_text_iphone' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf dem iPhone:\n1. TestFlight aus dem App Store laden: https://apps.apple.com/app/testflight/id899247664\n2. Diesen Link öffnen: {link}\n3. „Akzeptieren“ und „Installieren“ tippen.\n\nFeedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
+    'tester_text_android' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf Android:\n1. Diesen Link öffnen, angemeldet mit deinem Google-Konto {gmail}: {link}\n2. „Tester werden“ tippen.\n3. Dann „Bei Google Play herunterladen“ tippen und installieren.\n\nFalls der Link „nicht verfügbar“ sagt: kurz Bescheid geben, dann trage ich dich nach. Feedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
 ];
 function tester_cfg(string $k): string { return setting($k) ?: TESTER_DEFAULTS[$k]; }
 
@@ -147,7 +148,7 @@ function tester_message(array $t): string
     return fill(tester_cfg("tester_text_$dev"), [
         'vorname' => trim(explode(' ', trim((string) $t['name']))[0] ?? ''), 'name' => (string) $t['name'],
         'link' => tester_cfg("tester_link_$dev"), 'gmail' => $t['gmail'] ?? null,
-    ]);
+    ]) . (ig_get('tg_invite') !== '' && ($t['kontakt'] ?? '') !== 'mail' ? "\n\nPS: Neuigkeiten zum Test gibt es im Telegram-Kanal: " . ig_get('tg_invite') : '');
 }
 
 $SUGGEST = require __DIR__ . '/admin_suggest.php';

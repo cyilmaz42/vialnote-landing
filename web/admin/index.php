@@ -25,7 +25,7 @@ if (!logged_in()) {
     }
     $db->exec("DELETE FROM admin_logins WHERE created_at < datetime('now','-30 days')");
     ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261220i"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
+<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261222a"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
 <body class="login"><div class="bg" aria-hidden="true"></div><form method="post" class="card loginbox">
 <div class="brand"><span class="dot"></span>Vialnote <small>Admin</small></div>
 <?php if ($error): ?><p class="err"><?= h($error) ?></p><?php endif; ?>
@@ -192,6 +192,49 @@ if ($method === 'POST') {
         go("p=testers&invite=$id");
     }
 
+    if ($p === 'testers' && $action === 'invite_mail') {
+        $id = (int) ($_POST['id'] ?? 0);
+        $st = $db->prepare('SELECT * FROM a_testers WHERE id=?'); $st->execute([$id]);
+        $t = $st->fetch() ?: go('p=testers');
+        $text = str_replace("\r\n", "\n", trim((string) ($_POST['text'] ?? '')));
+        if (tester_mail($t) === '' || $text === '') flash('Nicht gesendet: E-Mail-Adresse oder Text fehlt.');
+        elseif (!tester_send_mail(tester_mail($t), 'Dein Zugang zum Vialnote-Test', $text)) flash('Der Server hat die Mail nicht angenommen. Bitte später noch einmal versuchen.');
+        else {
+            $db->prepare("UPDATE a_testers SET status=CASE WHEN status IS NULL OR status='neu' THEN 'eingeladen' ELSE status END, eingeladen_am=date('now','localtime'), updated_at=datetime('now') WHERE id=?")->execute([$id]);
+            flash('Einladung per E-Mail gesendet.');
+        }
+        go("p=testers&invite=$id");
+    }
+
+    if ($p === 'testers' && in_array($action, ['tg_connect', 'tg_find', 'tg_link', 'tg_disconnect'], true)) {
+        try {
+            if ($action === 'tg_connect') {
+                $t = trim((string) ($_POST['tg_token'] ?? ''));
+                if (!preg_match('/^\d{5,20}:[A-Za-z0-9_-]{30,60}$/', $t)) throw new RuntimeException('Das sieht nicht nach einem Bot-Token aus (Zahlen, Doppelpunkt, lange Zeichenkette).');
+                $bot = tg_call('getMe', [], $t);
+                ig_set('tg_token', $t);
+                ig_set('tg_bot', (string) $bot['username']);
+            }
+            if ($action === 'tg_disconnect') {
+                foreach (['tg_token', 'tg_bot', 'tg_chat', 'tg_title', 'tg_invite'] as $k) ig_set($k, '');
+                flash('Telegram getrennt. Kanal und Mitglieder bleiben in Telegram bestehen.');
+            } else flash($action === 'tg_link' ? tg_new_link() : tg_find_channel());
+        } catch (RuntimeException $e) { flash($e->getMessage()); }
+        go('p=testers&msg=1');
+    }
+
+    if ($p === 'testers' && $action === 'broadcast') {
+        $text = str_replace("\r\n", "\n", trim((string) ($_POST['text'] ?? '')));
+        $subject = mb_substr(trim((string) ($_POST['betreff'] ?? '')), 0, 150) ?: 'Neues zum Vialnote-Test';
+        $nonce = (string) ($_POST['nonce'] ?? '');
+        $tg = !empty($_POST['tg']) && ig_get('tg_chat') !== '';
+        $mail = !empty($_POST['mail']);
+        $err = $text === '' || $nonce === '' ? 'Bitte erst einen Text schreiben.' : (mb_strlen($text) > 3500 ? 'Der Text ist zu lang (höchstens 3500 Zeichen).' : (!$tg && !$mail ? 'Bitte Telegram oder E-Mail auswählen.' : ''));
+        if ($err !== '') $_SESSION['tmsg'] = [$subject, $text]; // Entwurf behalten
+        flash($err ?: tester_broadcast($nonce, $subject, $text, $tg, $mail));
+        go('p=testers&msg=1');
+    }
+
     if ($p === 'testers' && $action === 'tester_cfg') {
         $bad = 0;
         foreach (TESTER_DEFAULTS as $k => $d) {
@@ -244,7 +287,7 @@ function del_form(string $p, int $id, string $csrf): string
         . '<button name="action" value="delete" class="link danger">Löschen</button></form>';
 }
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261220i"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261220i" defer></script></head>
+<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261222a"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261222a" defer></script></head>
 <body data-csrf="<?= h($csrf) ?>"><div class="bg" aria-hidden="true"></div><div class="shell">
 <nav class="side">
   <div class="brand"><span class="logo"><img src="/favicon.svg" alt=""></span><span class="bt">Vialnote <small>Admin</small></span><button type="button" class="iconbtn sm" data-rail title="Leiste ein-/ausklappen" aria-label="Leiste ein- oder ausklappen"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 4v16"/></svg></button></div>
@@ -564,7 +607,49 @@ elseif ($def && isset($def['outreach']) && isset($_GET['contact'])):
   </div>
 
 <?php
-// ===== Tester per WhatsApp einladen =====
+// ===== Nachricht an alle Tester =====
+elseif ($p === 'testers' && isset($_GET['msg'])):
+    $hidden = '<input type="hidden" name="csrf" value="' . h($csrf) . '"><input type="hidden" name="p" value="testers">';
+    $tgOn = ig_get('tg_chat') !== '';
+    $members = null;
+    if ($tgOn) try { $members = max(0, (int) tg_call('getChatMemberCount', ['chat_id' => ig_get('tg_chat')]) - 2); } catch (RuntimeException $e) { $tgErr = $e->getMessage(); } // ohne dich und den Bot
+    $mails = tester_mail_list();
+    $open = $db->query("SELECT name FROM a_testers WHERE (kontakt IS NULL OR kontakt='') AND COALESCE(status,'neu') != 'inaktiv'")->fetchAll(PDO::FETCH_COLUMN);
+    $hist = tester_msgs()->query('SELECT * FROM a_tester_msgs ORDER BY id DESC LIMIT 20')->fetchAll();
+    [$dSub, $dText] = $_SESSION['tmsg'] ?? ['', ''];
+    unset($_SESSION['tmsg']);
+    foreach ($hist as $m) if ((int) $m['id'] === (int) ($_GET['from'] ?? 0)) [$dSub, $dText] = [$m['betreff'], $m['text']];
+?>
+  <div class="head"><h2 class="pagetitle">Nachricht an Tester</h2><a class="btn ghost" href="?p=testers">Zurück</a></div>
+  <form method="post" class="card form" data-confirm="Jetzt an die ausgewählten Tester senden?" data-once><?= $hidden ?><input type="hidden" name="nonce" value="<?= bin2hex(random_bytes(8)) ?>">
+    <label>Text<textarea name="text" rows="9" maxlength="3500" required placeholder="z. B. Neue Version ist da: …"><?= h($dText) ?></textarea></label>
+    <label>Betreff (nur für E-Mail)<input name="betreff" maxlength="150" value="<?= h($dSub ?: 'Neues zum Vialnote-Test') ?>"></label>
+    <div class="row wrap">
+      <label class="check"><input type="checkbox" name="tg" value="1"<?= $tgOn ? ' checked' : ' disabled' ?>> Telegram-Kanal <?= $tgOn ? '„' . h(ig_get('tg_title')) . '“' . ($members === null ? '' : " ($members Mitglieder)") : '(noch nicht verbunden)' ?></label>
+      <label class="check"><input type="checkbox" name="mail" value="1"<?= $mails ? ' checked' : ' disabled' ?>> E-Mail (<?= count($mails) ?> Tester)</label></div>
+    <?php if (isset($tgErr)): ?><p class="late"><?= h($tgErr) ?></p><?php endif; ?>
+    <div class="actions"><button name="action" value="broadcast" class="btn">Senden</button></div>
+    <p class="muted small">Jede Mail geht einzeln raus, niemand sieht andere Tester. E-Mails bekommen nur eingeladene Tester, bei denen „Neuigkeiten über“ auf E-Mail steht<?= $mails ? ': ' . h(implode(', ', $mails)) : '' ?>.</p>
+    <?php if ($open): ?><p class="small">Noch nicht gefragt, ob Telegram oder E-Mail: <?= h(implode(', ', $open)) ?>. Schick ihnen einmal den Kanal-Link<?= $tgOn ? ' (unten)' : '' ?> oder trag beim Tester E-Mail ein, wenn das für sie passt.</p><?php endif; ?>
+  </form>
+
+  <div class="card form" style="margin-top:18px"><div class="cardhead"><h2>Telegram-Kanal</h2><span class="tag <?= $tgOn ? 's-erledigt' : 's-offen' ?>"><?= $tgOn ? 'verbunden' : 'offen' ?></span></div>
+  <?php if (ig_get('tg_token') === ''): ?>
+    <ol class="small"><li>In Telegram <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> öffnen, <b>/newbot</b> schicken und einen Namen vergeben. Du bekommst einen Token.</li><li>In deinem Kanal: Administratoren, „Administrator hinzufügen“, den Bot suchen und bestätigen.</li><li>Token hier einfügen und verbinden.</li></ol>
+    <form method="post" class="row wrap"><?= $hidden ?><input name="tg_token" type="password" autocomplete="off" placeholder="123456789:AA…" aria-label="Bot-Token" required><button name="action" value="tg_connect" class="btn">Verbinden</button></form>
+  <?php else: ?>
+    <p>Bot @<?= h(ig_get('tg_bot')) ?><?= $tgOn ? ' schreibt in „' . h(ig_get('tg_title')) . '“.' : ' ist erkannt, der Kanal fehlt noch.' ?></p>
+    <?php if (ig_get('tg_invite') !== ''): ?><div class="row wrap"><input id="tg-inv" value="<?= h(ig_get('tg_invite')) ?>" readonly aria-label="Einladungslink"><button type="button" class="btn ghost" data-copy="tg-inv">Link kopieren</button></div>
+    <p class="muted small">Tester, die auf der Anmeldeseite Telegram wählen, sehen diesen Link sofort. In der Einladung steht er auch.</p><?php endif; ?>
+    <form method="post" class="actions"><?= $hidden ?><button name="action" value="<?= $tgOn ? 'tg_link' : 'tg_find' ?>" class="btn ghost"><?= $tgOn ? 'Neuer Einladungslink' : 'Kanal suchen' ?></button><button name="action" value="tg_disconnect" class="btn ghost">Trennen</button></form>
+  <?php endif; ?></div>
+
+  <?php if ($hist): ?><div class="card tablewrap msghist" style="margin-top:18px"><table><thead><tr><th>Gesendet</th><th>Text</th><th>Ergebnis</th><th></th></tr></thead><tbody>
+  <?php foreach ($hist as $m): ?><tr><td class="small"><?= h(date('d.m. H:i', strtotime($m['created_at'] . ' UTC'))) ?></td><td class="small"><?= h(mb_strimwidth($m['text'], 0, 120, '…')) ?></td><td class="small"><?= h($m['ergebnis']) ?></td><td class="right"><a href="?p=testers&amp;msg=1&amp;from=<?= (int) $m['id'] ?>" title="Text noch einmal verwenden">Kopie</a></td></tr><?php endforeach; ?>
+  </tbody></table></div><?php endif; ?>
+
+<?php
+// ===== Tester einladen =====
 elseif ($p === 'testers' && isset($_GET['invite'])):
     $st = $db->prepare('SELECT * FROM a_testers WHERE id=?');
     $st->execute([(int) $_GET['invite']]);
@@ -577,7 +662,8 @@ elseif ($p === 'testers' && isset($_GET['invite'])):
   <div class="head"><h2 class="pagetitle">Einladen: <?= h($row['name']) ?></h2><a class="btn ghost" href="?p=testers&amp;edit=<?= (int) $row['id'] ?>">Daten bearbeiten</a></div>
   <p class="intro"><span class="tag s-<?= h($row['status']) ?>"><?= h(TESTER_STATUS[$row['status']] ?? 'Neu') ?></span>
     · <?= $android ? 'Android' : ($row['geraet'] === 'iphone' ? 'iPhone' : '<span class="late">Gerät fehlt</span>') ?>
-    · <?= $num ? '+' . h($num) : '<span class="late">keine WhatsApp-Nummer</span>' ?>
+    <?= $num ? '· +' . h($num) : '' ?>
+    · <?= ($to = tester_mail($row)) !== '' ? h($to) : '<span class="late">keine E-Mail erlaubt</span>' ?>
     <?php if ($row['eingeladen_am']): ?> · eingeladen am <?= h(date('d.m.Y', strtotime($row['eingeladen_am']))) ?><?php endif; ?></p>
   <?php if (!$row['geraet']): ?><p class="late">Bitte erst das Gerät eintragen, sonst weiß ich nicht, welcher Link in die Nachricht gehört (gerade: iPhone).</p><?php endif; ?>
   <?php if ($android): ?>
@@ -593,15 +679,16 @@ elseif ($p === 'testers' && isset($_GET['invite'])):
   </div>
   <?php endif; ?>
   <div class="card form">
-    <div class="cardhead"><h2><?= $android ? 'Schritt 2: ' : '' ?>Nachricht per WhatsApp</h2><span class="muted small">kannst du vor dem Senden ändern</span></div>
-    <label>Text<textarea id="t-msg" rows="14"><?= h($msg) ?></textarea></label>
+    <div class="cardhead"><h2><?= $android ? 'Schritt 2: ' : '' ?>Einladung senden</h2><span class="muted small">kannst du vor dem Senden ändern</span></div>
+    <label>Text<textarea id="t-msg" name="text" form="t-mail" rows="14"><?= h($msg) ?></textarea></label>
     <?php if (preg_match('/\{\w+\}/', $msg)): ?><p class="late">Einige Platzhalter sind noch leer (z. B. Gmail). Bitte ergänzen.</p><?php endif; ?>
     <div class="actions">
-      <?php if ($android && !$row['gmail']): ?><span class="late">Erst die Gmail-Adresse eintragen, dann kannst du einladen.</span><?php elseif ($num): ?><a class="btn wa" id="t-wa" data-num="<?= h($num) ?>" data-id="<?= (int) $row['id'] ?>" href="https://wa.me/<?= h($num) ?>?text=<?= h(rawurlencode($msg)) ?>" target="_blank" rel="noopener">Per WhatsApp einladen</a><?php endif; ?>
+      <?php if ($android && !$row['gmail']): ?><span class="late">Erst die Gmail-Adresse eintragen, dann kannst du einladen.</span><?php else: ?><?php if ($to !== ''): ?><form method="post" class="inline" id="t-mail" data-confirm="Einladung jetzt per E-Mail senden?" data-once><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="testers"><input type="hidden" name="id" value="<?= (int) $row['id'] ?>"><button name="action" value="invite_mail" class="btn">Per E-Mail einladen</button></form><?php endif; ?>
+      <?php if ($num): ?><a class="btn wa" id="t-wa" data-num="<?= h($num) ?>" data-id="<?= (int) $row['id'] ?>" href="https://wa.me/<?= h($num) ?>?text=<?= h(rawurlencode($msg)) ?>" target="_blank" rel="noopener">Per WhatsApp einladen</a><?php endif; ?><?php endif; ?>
       <button type="button" class="btn ghost" data-copy="t-msg">Text kopieren</button>
       <form method="post" class="inline"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="testers"><input type="hidden" name="id" value="<?= (int) $row['id'] ?>"><button name="action" value="invited" class="btn ghost">Als eingeladen markieren</button></form>
     </div>
-    <p class="muted">Der Button öffnet WhatsApp mit fertigem Text an <?= $num ? '+' . h($num) : 'die Nummer' ?>. Du tippst dort nur noch auf Senden. Der Tester wird dabei automatisch als eingeladen markiert.</p>
+    <p class="muted"><?= $to !== '' ? 'Die E-Mail kommt von ' . h(cfg('mail_from')) . ', nicht von deinem Handy.' : 'Per E-Mail geht es erst, wenn eine Adresse da ist und bei „Neuigkeiten über“ Telegram oder E-Mail steht.' ?> Nach dem Senden steht der Tester auf „Eingeladen“.</p>
   </div>
 
 <?php
@@ -646,7 +733,7 @@ elseif ($def):
     $rows = $db->query('SELECT * FROM ' . tbl($p) . ' ORDER BY ' . $def['order'])->fetchAll();
     $appOf = $p === 'testers' ? tester_app($db, $rows) : [];
 ?>
-  <div class="head"><span></span><span><a class="btn ghost" href="?p=<?= $p ?>&amp;csv=1">CSV</a> <a class="btn" href="?p=<?= $p ?>&amp;edit=new">+ <?= h($def['one']) ?></a></span></div>
+  <div class="head"><span></span><span><?php if ($p === 'testers'): ?><a class="btn" href="?p=testers&amp;msg=1">Nachricht an Tester</a> <?php endif; ?><a class="btn ghost" href="?p=<?= $p ?>&amp;csv=1">CSV</a> <a class="btn" href="?p=<?= $p ?>&amp;edit=new">+ <?= h($def['one']) ?></a></span></div>
   <p class="intro"><?= h($def['intro']) ?></p>
   <?php $sug = open_suggestions($db, $p, $SUGGEST); if ($sug): $sk = $SUGGEST[$p]['key']; ?>
   <div class="card suggest"><div><span class="eyebrow">Vorschlag von Claude</span><h3><?= h($SUGGEST[$p]['label']) ?> · <?= count($sug) ?> Einträge</h3>
@@ -675,7 +762,7 @@ elseif ($def):
       <?php else: ?><?= h(opt_label($fd, $v)) ?><?php endif; ?></td>
     <?php endforeach; ?>
     <?php if ($p === 'testers'): $a = $appOf[$r['id']] ?? null; ?><td class="small"><?php if ($a): ?>Konto seit <?= h(date('d.m.', strtotime($a['created_at'] . ' UTC'))) ?><br><span class="muted">zuletzt aktiv <?= h(date('d.m. H:i', strtotime($a['last'] . ' UTC'))) ?><?= $a['synced'] ? '' : ' · noch nichts gesichert' ?></span><?php else: ?><span class="muted" title="Kein App-Konto mit der E-Mail dieses Testers gefunden">kein Konto</span><?php endif; ?></td><?php endif; ?>
-    <td class="right"><?php if (isset($def['outreach'])): ?><a href="?p=<?= $p ?>&amp;contact=<?= (int) $r['id'] ?>">Mail</a><?php elseif ($p === 'testers'): ?><a class="walink" href="?p=testers&amp;invite=<?= (int) $r['id'] ?>">WhatsApp</a><?php if ($r['geraet'] === 'android' && $r['play_liste'] !== 'ja'): ?> <span class="tag s-offen" title="Gmail noch nicht in der Play-Testerliste">Play</span><?php endif; ?><?php endif; ?></td></tr>
+    <td class="right"><?php if (isset($def['outreach'])): ?><a href="?p=<?= $p ?>&amp;contact=<?= (int) $r['id'] ?>">Mail</a><?php elseif ($p === 'testers'): ?><a class="walink" href="?p=testers&amp;invite=<?= (int) $r['id'] ?>">Einladen</a><?php if ($r['geraet'] === 'android' && $r['play_liste'] !== 'ja'): ?> <span class="tag s-offen" title="Gmail noch nicht in der Play-Testerliste">Play</span><?php endif; ?><?php endif; ?></td></tr>
   <?php endforeach; if (!$rows): ?><tr><td colspan="<?= count($def['list']) + ($p === 'testers' ? 2 : 1) ?>" class="muted">Noch keine Einträge.</td></tr><?php endif; ?>
   </tbody></table></div>
   <?php if ($p === 'testers'): ?>

@@ -27,7 +27,9 @@
 .dev input{accent-color:var(--k);width:18px;height:18px}
 .dev label:has(input:checked){border-color:var(--cy);background:rgba(34,211,238,.12)}
 #tf .btn{width:100%}
-#tf label.l[hidden]{display:none}
+#tf [hidden]{display:none!important}
+a#tg{display:flex;align-items:center;justify-content:center;box-sizing:border-box;text-decoration:none}
+.dev .hint{flex-basis:100%}
 </style>
 </head>
 <body>
@@ -38,33 +40,38 @@
 
 <h2>So wirst du Tester</h2>
 <ol class="steps">
-<li class="glass"><span><b>Unten eintragen.</b> Name, WhatsApp-Nummer und ob du ein iPhone oder Android-Handy hast. Bei Android brauchen wir zusätzlich die Google-Adresse deines Play Store.</span></li>
-<li class="glass"><span><b>Link per WhatsApp bekommen.</b> Wir schalten dich frei und schicken dir den Download-Link, meistens innerhalb eines Tages.</span></li>
-<li class="glass"><span><b>Installieren und loslegen.</b> Link öffnen, App installieren, ausprobieren. Feedback schickst du einfach per WhatsApp zurück.</span></li>
+<li class="glass"><span><b>Unten eintragen.</b> Name, E-Mail und ob du ein iPhone oder Android-Handy hast. Bei Android brauchen wir zusätzlich die Google-Adresse deines Play Store.</span></li>
+<li class="glass"><span><b>Link per E-Mail bekommen.</b> Wir schalten dich frei und schicken dir den Download-Link, meistens innerhalb eines Tages.</span></li>
+<li class="glass"><span><b>Installieren und loslegen.</b> Link öffnen, App installieren, ausprobieren. Feedback schickst du einfach als Antwort auf unsere Mail.</span></li>
 </ol>
 
 <div class="two">
 <div class="glass"><h3>iPhone</h3>
-<ol><li>Lade die kostenlose App <b>TestFlight</b> von Apple aus dem App Store.</li><li>Öffne unseren Link aus WhatsApp.</li><li>Tippe auf „Akzeptieren“ und „Installieren“.</li></ol></div>
+<ol><li>Lade die kostenlose App <b>TestFlight</b> von Apple aus dem App Store.</li><li>Öffne unseren Link aus der E-Mail.</li><li>Tippe auf „Akzeptieren“ und „Installieren“.</li></ol></div>
 <div class="glass"><h3>Android</h3>
-<ol><li>Wir tragen deine Google-Adresse in die Testerliste bei Google Play ein. Ohne diesen Schritt lässt Google dich nicht in den Test.</li><li>Öffne unseren Link aus WhatsApp mit genau diesem Google-Konto.</li><li>Tippe auf „Tester werden“ und dann „Bei Google Play herunterladen“.</li></ol></div>
+<ol><li>Wir tragen deine Google-Adresse in die Testerliste bei Google Play ein. Ohne diesen Schritt lässt Google dich nicht in den Test.</li><li>Öffne unseren Link aus der E-Mail mit genau diesem Google-Konto.</li><li>Tippe auf „Tester werden“ und dann „Bei Google Play herunterladen“.</li></ol></div>
 </div>
 
 <h2 id="anmelden">Jetzt eintragen</h2>
 <form id="tf" class="glass" novalidate>
 <label class="l">Vorname<input class="field" name="name" autocomplete="given-name" maxlength="60" required></label>
-<label class="l">WhatsApp-Nummer<span class="hint">Dorthin schicken wir dir den Link.</span><input class="field" name="telefon" type="tel" inputmode="tel" autocomplete="tel" placeholder="+49 171 1234567" maxlength="25" required></label>
 <fieldset class="dev"><legend>Dein Handy</legend>
 <label><input type="radio" name="geraet" value="iphone" required> iPhone</label>
 <label><input type="radio" name="geraet" value="android"> Android</label>
 </fieldset>
 <label class="l" id="gm" hidden>Google-Adresse deines Play Store<span class="hint">So findest du sie: Play Store öffnen, oben rechts auf dein Profilbild tippen. Die E-Mail-Adresse steht unter deinem Namen, meistens endet sie auf @gmail.com.</span><input class="field" name="gmail" type="email" autocomplete="email" placeholder="name@gmail.com" maxlength="254"></label>
-<label class="l">E-Mail für dein App-Konto <span class="hint">Optional. Mit dieser Adresse registrierst du dich später in der App. So sehen wir, ob bei dir alles geklappt hat. Leer lassen, wenn sie dieselbe ist wie deine Google-Adresse.</span><input class="field" name="konto_email" type="email" autocomplete="email" placeholder="du@beispiel.de" maxlength="254"></label>
+<label class="l">E-Mail<span class="hint" id="mh">Dorthin schicken wir dir den Link. Nimm am besten die Adresse, mit der du dich später in der App registrierst.</span><input class="field" name="konto_email" type="email" autocomplete="email" placeholder="du@beispiel.de" maxlength="254"></label>
+<fieldset class="dev"><legend>Wo möchtest du Neuigkeiten zum Test lesen?</legend>
+<label><input type="radio" name="kontakt" value="telegram" required> Telegram</label>
+<label><input type="radio" name="kontakt" value="mail"> E-Mail</label>
+<span class="hint">Zum Beispiel, wenn eine neue Version da ist. Im Telegram-Kanal sehen dich andere Tester nicht.</span>
+</fieldset>
 <input name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
 <label class="consent"><input type="checkbox" name="adult" required> <span>Ich bin mindestens 18 Jahre alt.</span></label>
-<label class="consent"><input type="checkbox" name="consent" required> <span>Ich bin einverstanden, dass Vialnote meine Angaben speichert und mich per WhatsApp zum Test kontaktiert. Bei Android wird meine Google-Adresse in die Testerliste bei Google Play eingetragen. Widerruf jederzeit per Mail an hallo@vialnote.de. Mehr in der <a href="/datenschutz.html#tester">Datenschutzerklärung</a>.</span></label>
+<label class="consent"><input type="checkbox" name="consent" required> <span>Ich bin einverstanden, dass Vialnote meine Angaben speichert und mich per E-Mail und, wenn ich das wähle, über den Telegram-Kanal zum Test kontaktiert. Bei Android wird meine Google-Adresse in die Testerliste bei Google Play eingetragen. Widerruf jederzeit per Mail an hallo@vialnote.de. Mehr in der <a href="/datenschutz.html#tester">Datenschutzerklärung</a>.</span></label>
 <button type="submit" class="btn">Als Tester eintragen</button>
 <div class="msg" role="status" aria-live="polite"></div>
+<a class="btn" id="tg" target="_blank" rel="noopener" hidden>Telegram-Kanal öffnen</a>
 </form>
 
 <h2>Gut zu wissen</h2>
@@ -75,6 +82,6 @@
 </ul>
 <p style="font-size:13px;color:#A3A8C3;margin-top:40px"><a href="/impressum.html" style="color:inherit">Impressum</a> · <a href="/datenschutz.html" style="color:inherit">Datenschutz</a></p>
 </main>
-<script src="tester.js?v=4"></script>
+<script src="tester.js?v=5"></script>
 </body>
 </html>

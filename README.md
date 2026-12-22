@@ -63,3 +63,4 @@ Geschützte Steuerzentrale mit Login, Glass-Design hell/dunkel, als App installi
   3. Zurück: `git apply -R tools/ki-eu.patch` und dieselben drei Dateien hochladen.
 - **Test:** `php tools/ai_request_test.php` (ohne Netz, mit lokalem Ersatz-Server).
 - **Schnittstelle für eine Admin-App:** `GET /admin/api.php?r=stats` mit Header `Authorization: Bearer <admin_token>` liefert alle Kennzahlen der Übersicht als JSON.
+- **Tester:** Einladung per E-Mail (oder WhatsApp), Rundnachrichten unter `?p=testers&msg=1` an einen privaten Telegram-Kanal (Bot-Token wird dort hinterlegt) und per E-Mail an Tester mit „Neuigkeiten über: E-Mail“. Code: `private/admin_tg.php`, Test: `python3 tools/test_tester.py`.
