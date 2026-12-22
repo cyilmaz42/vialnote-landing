@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/../../private/lib.php';
+require __DIR__ . '/../../private/mail_tpl.php';
 
 $body = require_post();
 if (!empty($body['website'])) respond(['ok' => true]); // honeypot
@@ -32,12 +33,8 @@ if ($existing) {
 }
 
 $link = cfg('site_url') . '/bestaetigen.html?t=' . $confirm;
-$text = "Hallo,\n\nbitte bestätige deine Anmeldung für den Früh-Zugang zu Vialnote:\n$link\n\n"
-    . "Wenn du dich nicht eingetragen hast, ignoriere diese Mail einfach. Ohne Bestätigung löschen wir deine Adresse nach 7 Tagen.\n\nVialnote";
-$html = '<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#111">'
-    . '<p>Hallo,</p><p>bitte bestätige deine Anmeldung für den Früh-Zugang zu Vialnote:</p>'
-    . '<p><a href="' . $link . '" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#4C82FF;color:#fff;text-decoration:none;font-weight:bold">Anmeldung bestätigen</a></p>'
-    . '<p style="font-size:13px;color:#555">Wenn du dich nicht eingetragen hast, ignoriere diese Mail einfach. Ohne Bestätigung löschen wir deine Adresse nach 7 Tagen.</p>'
-    . '<p>Vialnote</p></div>';
+$note = 'Du hast dich nicht eingetragen? Dann ignoriere diese E-Mail einfach. Ohne Bestätigung löschen wir deine Adresse nach 7 Tagen.';
+$text = "Hallo,\n\nbitte bestätige deine Anmeldung für den Früh-Zugang zu Vialnote:\n$link\n\n$note\n\nVialnote";
+$html = mail_html('Bestätige deine Anmeldung', 'Ein Klick noch, dann stehst du auf der Liste für den Früh-Zugang zu Vialnote. Wir melden uns zum Start bei dir.', 'Anmeldung bestätigen', $link, $note);
 if (!send_mail($email, 'Bitte bestätige deine Anmeldung bei Vialnote', $html, $text)) respond(['ok' => false, 'error' => 'mail'], 502);
 respond(['ok' => true]);
