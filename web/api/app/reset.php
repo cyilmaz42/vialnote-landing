@@ -7,7 +7,7 @@ $b = read_json();
 $db = app_db();
 if (isset($b['token'])) {
     limit_attempts('reset_set', 20);
-    $st = $db->prepare("SELECT id, email, verified FROM app_users WHERE reset_hash=? AND reset_until > datetime('now')");
+    $st = $db->prepare("SELECT id, email FROM app_users WHERE reset_hash=? AND reset_until > datetime('now')");
     $st->execute([hash('sha256', (string) $b['token'])]);
     $u = $st->fetch();
     if (!$u) respond(['ok' => false, 'error' => 'Der Link ist abgelaufen. Bitte fordere einen neuen an.'], 400);
@@ -15,8 +15,8 @@ if (isset($b['token'])) {
     check_password((string) ($b['password'] ?? ''), $u['email']);
     $db->prepare('UPDATE app_users SET pw_hash=?, reset_hash=NULL, reset_until=NULL, verified=1 WHERE id=?')->execute([password_hash((string) $b['password'], PASSWORD_DEFAULT), $id]);
     $db->prepare('DELETE FROM app_sessions WHERE user_id=?')->execute([$id]);
-    // Adresse war nie bestätigt: das Konto kann ein Fremder angelegt haben, dessen Passkey darf nicht bleiben
-    if (!$u['verified']) $db->prepare('DELETE FROM app_passkeys WHERE user_id=?')->execute([$id]);
+    // Zurücksetzen sperrt jeden anderen aus, auch wer sich einen Passkey zu diesem Konto angelegt hat
+    $db->prepare('DELETE FROM app_passkeys WHERE user_id=?')->execute([$id]);
     respond(['ok' => true]);
 }
 limit_attempts('reset_mail', 5);
