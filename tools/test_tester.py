@@ -10,14 +10,18 @@ calls, updates, fail = [], [], set()
 
 class Bot(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
-        q = {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(int(self.headers['content-length'])).decode()).items()}
+        body = self.rfile.read(int(self.headers.get('content-length', 0)))
+        q = {'multipart': len(body)} if 'multipart' in self.headers.get('content-type', '') else {k: v[0] for k, v in urllib.parse.parse_qs(body.decode()).items()}
         token, m = self.path[4:].split('/')
         calls.append((m, q))
-        res = {'getMe': {'username': 'vialnote_test_bot'}, 'getUpdates': updates, 'getChatMemberCount': 5,
+        res = {'getMe': {'username': 'vialnote_test_bot'}, 'getUpdates': updates, 'getChatMemberCount': 5, 'getChatMember': {'status': 'member' if q.get('user_id') != '666' else 'left'}, 'sendMessage': {'message_id': 7},
+               'sendPoll': {'poll': {'id': 'P1'}}, 'getFile': {'file_path': 'photos/a.jpg'},
                'createChatInviteLink': {'invite_link': f'https://t.me/+link{len(calls)}'}}.get(m, True)
         ok = token == TOKEN and m not in fail
         self.send_response(200 if ok else 401); self.end_headers()
         self.wfile.write(json.dumps({'ok': True, 'result': res} if ok else {'ok': False, 'description': 'Unauthorized'}).encode())
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b'JPEGDATA')
     def log_message(self, *a): pass
 
 tmp = Path(tempfile.mkdtemp())
@@ -36,6 +40,17 @@ def signup(**kw):
     req = urllib.request.Request(f'http://localhost:{PORT}/api/tester.php', json.dumps(d).encode(), {'content-type': 'application/json'})
     try: return json.load(web.open(req))
     except urllib.error.HTTPError as e: return json.load(e)
+def hook(update, secret=None):
+    secret = secret or sql("SELECT v FROM a_settings WHERE k='tg_secret'")[0][0]
+    req = urllib.request.Request(f'http://localhost:{PORT}/api/tg.php', json.dumps(update).encode(), {'content-type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': secret})
+    try: return web.open(req).status
+    except urllib.error.HTTPError as e: return e.code
+def write(text=None, chat=42, name='Bea', **kw):
+    n = len(calls); assert hook({'message': {'chat': {'id': chat, 'type': 'private', 'first_name': name}, **({'text': text} if text else {}), **kw}}) == 200
+    return ' '.join(q.get('text', '') for m, q in calls[n:] if m == 'sendMessage')
+def tap(data, chat=42):
+    n = len(calls); assert hook({'callback_query': {'id': '1', 'data': data, 'message': {'chat': {'id': chat, 'type': 'private', 'first_name': 'Bea'}}}}) == 200
+    return ' '.join(q.get('text', '') for m, q in calls[n:] if m == 'sendMessage')
 def get(q=''): return web.open(f'http://localhost:{PORT}/admin/?{q}').read().decode()
 def post(action, **kw):
     d = {'action': action, 'p': 'testers', 'csrf': csrf, **kw}
@@ -83,6 +98,51 @@ try:
     assert 'NICHT gesendet' in post('broadcast', nonce='d', text='x', tg='1')
     page = post('broadcast', nonce='e', text='Mein Entwurf')
     assert 'Bitte Telegram oder E-Mail' in page and '>Mein Entwurf</textarea>' in page
+    fail.clear()
+
+    # Kanal und Bot einrichten, Postfach, Umfragen
+    n = len(calls)
+    assert 'Kanal und Bot sind eingerichtet' in post('tg_setup', tg_about='', tg_welcome='')
+    done = {m: q for m, q in calls[n:]}
+    assert done['setWebhook']['url'].endswith('/api/tg.php') and done['setChatPhoto']['multipart'] > 10000 and done['pinChatMessage']['message_id'] == '7'
+    assert '@vialnote_test_bot' in done['setChatDescription']['description'] and '{bot}' not in done['sendMessage']['text']
+    assert len(done['setMyDescription']['description']) <= 512 and len(done['setMyShortDescription']['short_description']) <= 120
+    n = len(calls); post('tg_setup', tg_about='', tg_welcome='Neu')
+    assert 'editMessageText' in [m for m, _ in calls[n:]] and 'sendMessage' not in [m for m, _ in calls[n:]]
+    assert 'setChatPhoto' not in [m for m, _ in calls[n:]], 'Bild nur einmal setzen'
+    assert 'zu lang' in post('tg_setup', tg_about='x' * 256, tg_welcome='')
+    post('tg_setup', tg_about='', tg_welcome='')
+
+    assert hook({}, 'falsch') == 403
+    assert 'nur für Tester' in write('Spam', chat=666) and not sql('SELECT 1 FROM a_tg_inbox')
+    assert 'Hallo Bea' in write('/start kanal') and 'Datenschutz' in write('/datenschutz', chat=666)
+    assert 'Screenshot' in tap('m:fehler')
+    m0 = mails().count('Neue Nachricht von einem Tester')
+    assert 'angekommen' in write('Absturz <b>beim</b> Start') and 'Dosierungen geben wir keine' in write('Wie viel mg soll ich nehmen, 5 mg?')
+    write(photo=[{'file_id': 'klein'}, {'file_id': 'gross'}], caption='Bild')
+    assert mails().count('Neue Nachricht von einem Tester') == m0 + 1, 'nur eine Mail, solange etwas offen ist'
+    rows = sql('SELECT id, art, text, file_id FROM a_tg_inbox ORDER BY id')
+    assert [r[1] for r in rows] == ['fehler'] * 3 and rows[2][3] == 'gross'
+    page = get('p=testers&inbox=1')
+    assert 'Absturz &lt;b&gt;beim' in page and 'Postfach (3)' in get('p=testers')
+    assert web.open(f'http://localhost:{PORT}/admin/api.php?r=tgfile&id={rows[2][0]}').read() == b'JPEGDATA'
+    assert 'Antwort gesendet' in post('tg_reply', id=rows[0][0], text='Danke!') and calls[-1][1]['chat_id'] == '42'
+    assert '1 von 5' in tap('u:0') and '2 von 5' in tap('u:0:1') and 'Danke' in tap('u:4:0') and tap('u:0:9') == '' and tap('u:9:0') == ''
+    assert dict(sql('SELECT frage, antwort FROM a_tg_umfrage')) == {'einrichten': 'Ging so', 'empfehlen': 'Ja'}
+    tap('m:idee'); write('Dunkles Widget')
+    assert 'Dunkles Widget' in get('p=testers&poll=wuensche')
+    assert '2 bis 10 Antworten' in post('tg_poll', nonce='p0', frage='Q', optionen='A')
+    assert 'Umfrage ist im Kanal' in post('tg_poll', nonce='p1', frage='Welches Widget?', optionen='Klein\r\nGroß')
+    assert 'schon gesendet' in post('tg_poll', nonce='p1', frage='Welches Widget?', optionen='Klein\r\nGroß')
+    hook({'poll': {'id': 'P1', 'options': [{'text': 'Klein', 'voter_count': 0}, {'text': 'Groß', 'voter_count': 4}]}})
+    assert 'Groß: <b>4</b>' in get('p=testers&poll=1') and 'Neue Version von Vialnote ist da' in get('p=testers&msg=1&version=1')
+    write('/loeschen')
+    assert not sql('SELECT 1 FROM a_tg_inbox') and not sql('SELECT 1 FROM a_tg_umfrage') and not sql('SELECT 1 FROM a_tg_users')
+
+    # Pro als Dankeschön mit Enddatum
+    code = 'require "%s/private/app_lib.php"; foreach ([[null], ["2020-01-01"], [gmdate("Y-m-d")]] as [$d]) echo user_plan(["id"=>0,"email"=>"x@example.com","plan"=>"free","plan_checked_at"=>null,"comp_plan"=>"pro","comp_until"=>$d]), " ";' % ROOT
+    assert subprocess.run(['php', '-r', code], env=env, capture_output=True, text=True).stdout.split() == ['pro', 'free', 'pro']
+    for q in ('p=testers&inbox=1', 'p=testers&poll=1', 'p=appusers'): assert not re.search(r'<b>(Warning|Notice|Deprecated|Fatal)', get(q)), q
     assert not re.search(r'Warning|Notice|Deprecated|Fatal', (tmp / 'php.log').read_text() + get('p=testers') + get('p=testers&msg=1') + get(f'p=testers&invite={anna}') + get(f'p=testers&invite={alt}'))
     print('alles ok')
     if '--serve' in sys.argv: fail.clear(); print(f'http://localhost:{PORT}/admin/  Passwort: {PW}', flush=True); php.wait()

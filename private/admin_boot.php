@@ -84,6 +84,7 @@ $db = admin_db($SCHEMA);
 require __DIR__ . '/admin_ai.php';
 require __DIR__ . '/admin_ig.php';
 require __DIR__ . '/admin_tg.php';
+require __DIR__ . '/tg_bot.php';
 ig_cols();
 
 // API-Schlüssel: aus config.php oder im Dashboard hinterlegt (liegt in der SQLite-Datei außerhalb des Web-Ordners)

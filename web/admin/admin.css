@@ -376,3 +376,4 @@ a.walink{color:#1fa855;font-weight:600}
 label.check{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .row.wrap label.check{white-space:normal;flex-direction:row}.row.wrap label.check input{flex:none;width:18px;height:18px}
 .msghist td{overflow-wrap:anywhere}.msghist td.right{white-space:nowrap;overflow-wrap:normal}
+.tgmsg{margin-bottom:14px}.tgmsg p{overflow-wrap:anywhere}

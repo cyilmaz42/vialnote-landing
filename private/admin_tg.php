@@ -2,13 +2,20 @@
 declare(strict_types=1);
 // Nachrichten an Tester: Telegram-Kanal (Bot ist dort Admin) und E-Mail. Braucht lib.php und admin_ig.php (ig_get/ig_set = a_settings).
 
+// Startwerte, im Dashboard änderbar. {bot} wird ersetzt.
+const TG_DEFAULTS = [
+    'tg_about' => 'Neues zum Vialnote-Test: neue Versionen, Änderungen, kurze Umfragen. Andere Tester sehen dich hier nicht. Keine Beratung zu Dosierungen. Fehler und Ideen an @{bot}. Datenschutz: vialnote.de/datenschutz.html#tester',
+    'tg_welcome' => "👋 Willkommen beim Vialnote-Test!\n\nSchön, dass du dabei bist. Hier erfährst du als Erstes, wenn eine neue Version da ist und was sich geändert hat.\n\n💬 So hilfst du uns\nSchreib unserem Bot @{bot}, wenn etwas hakt, dir etwas fehlt oder du eine Frage hast. Ein Screenshot hilft sehr.\n\n🔒 Datenschutz\n• Andere Tester sehen dich hier nicht. Nur wir sehen dein Telegram-Profil.\n• Bitte schick keine Gesundheitsdaten, Mengen oder Dosierungen.\n• Du kannst den Kanal jederzeit verlassen.\n• Alles Weitere: https://www.vialnote.de/datenschutz.html#tester\n\nℹ️ Vialnote ist ein Tagebuch, kein Medizinprodukt. Wir geben keine Dosierungsempfehlungen. Ab 18 Jahren.\n\nDanke, dass du mitmachst! 🙏\nDein Vialnote-Team",
+];
+function tg_text(string $k): string { return str_replace('{bot}', ig_get('tg_bot'), ig_get($k) ?: TG_DEFAULTS[$k]); }
+
 /** @return mixed Feld "result" der Bot API; bei Fehlern RuntimeException mit deutschem Text (nie mit Token) */
 function tg_call(string $method, array $params = [], ?string $token = null)
 {
     $token ??= ig_get('tg_token');
     if ($token === '') throw new RuntimeException('Telegram ist nicht verbunden.');
     $ch = curl_init((string) (cfg('tg_api_base') ?: 'https://api.telegram.org') . "/bot$token/$method"); // tg_api_base nur für lokale Tests
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 15, CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($params)]);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 15, CURLOPT_POST => true, CURLOPT_POSTFIELDS => array_filter($params, 'is_object') ? $params : http_build_query($params)]);
     $raw = curl_exec($ch);
     $errno = curl_errno($ch);
     curl_close($ch);
@@ -21,6 +28,7 @@ function tg_call(string $method, array $params = [], ?string $token = null)
 /** Sucht den Kanal, in dem der Bot zuletzt Admin wurde oder einen Beitrag gesehen hat (Telegram hält das 24 Stunden vor). */
 function tg_find_channel(): string
 {
+    tg_call('deleteWebhook'); // sonst verweigert Telegram getUpdates
     $found = null;
     foreach (tg_call('getUpdates', ['allowed_updates' => '["my_chat_member","channel_post"]']) as $u) {
         $m = $u['my_chat_member'] ?? null;
