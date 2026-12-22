@@ -58,3 +58,4 @@ Geschützte Steuerzentrale mit Login, Glass-Design hell/dunkel, als App installi
 - Deploy: `web/admin/` wird mit dem `web/`-Ordner hochgeladen, `private/admin_schema.php` mit `private/`.
 - **KI-Assistent:** schreibt Mails, Captions und Antworten über die Claude API (`anthropic_api_key` in `private/config.php`). Regeln (keine Heilversprechen, keine Dosierangaben, keine Werbung für Substanzen/Shops) stehen in `private/admin_ai.php`. E-Mail-Adressen werden nicht an die KI geschickt.
 - **Schnittstelle für eine Admin-App:** `GET /admin/api.php?r=stats` mit Header `Authorization: Bearer <admin_token>` liefert alle Kennzahlen der Übersicht als JSON.
+- **Tester:** Einladung per E-Mail (oder WhatsApp), Rundnachrichten unter `?p=testers&msg=1` an einen privaten Telegram-Kanal (Bot-Token wird dort hinterlegt) und per E-Mail an Tester mit „Neuigkeiten über: E-Mail“. Code: `private/admin_tg.php`, Test: `python3 tools/test_tester.py`.

@@ -9,14 +9,15 @@ const TESTER_STATUS = ['neu' => 'Neu', 'eingeladen' => 'Eingeladen', 'installier
 return [
     'testers' => [
         'title' => 'Tester', 'one' => 'Tester', 'order' => "CASE status WHEN 'neu' THEN 0 WHEN 'eingeladen' THEN 1 WHEN 'inaktiv' THEN 3 ELSE 2 END, id DESC",
-        'intro' => 'Leute zum Testen per WhatsApp einladen. iPhone bekommt den TestFlight-Link, Android den Play-Testlink. Bei Android muss die Gmail-Adresse vorher in der Play-Testerliste stehen.',
+        'intro' => 'Leute zum Testen einladen, per E-Mail oder WhatsApp. Neuigkeiten an alle gehen über „Nachricht an Tester“. iPhone bekommt den TestFlight-Link, Android den Play-Testlink. Bei Android muss die Gmail-Adresse vorher in der Play-Testerliste stehen.',
         'whatsapp' => true,
         'fields' => [
             'name' => ['Name', 'text'],
-            'telefon' => ['WhatsApp-Nummer', 'text'],
+            'telefon' => ['WhatsApp-Nummer (optional)', 'text'],
             'geraet' => ['Gerät', 'select', ['iphone' => 'iPhone', 'android' => 'Android']],
             'gmail' => ['Google-Konto (Gmail, nur Android)', 'email'],
             'konto_email' => ['E-Mail des App-Kontos (leer = Gmail)', 'email'],
+            'kontakt' => ['Neuigkeiten über (leer = nicht gefragt, keine Mails)', 'select', ['telegram' => 'Telegram', 'mail' => 'E-Mail']],
             'play_liste' => ['In Play-Testerliste', 'select', ['nein' => 'Noch nicht', 'ja' => 'Eingetragen']],
             'status' => ['Status', 'select', TESTER_STATUS],
             'eingeladen_am' => ['Eingeladen am', 'date'],
