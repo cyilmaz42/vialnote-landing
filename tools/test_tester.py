@@ -74,7 +74,9 @@ try:
     n = len(mails())
     assert 'schon gesendet' in post('broadcast', nonce='b', text='Neu', betreff='B', mail='1') and len(mails()) == n
     assert signup(name='Alt', geraet='android', gmail='ALT@gmail.com', konto_email='')['ok']
-    assert sql('SELECT kontakt, status FROM a_testers WHERE id=?', alt) == [('mail', 'installiert')]
+    k, notiz = sql('SELECT kontakt, notiz FROM a_testers WHERE id=?', alt)[0]
+    assert k is None and 'Erneut eingetragen' in notiz, 'fremde Adresse schaltet keine Mails frei'
+    sql("UPDATE a_testers SET kontakt='mail' WHERE id=?", alt)
     post('broadcast', nonce='c', text='Zwei', betreff='B', mail='1')
     assert '[to alt@gmail.com] B' in mails() and 'tim@example.com' not in mails()
     fail.add('sendMessage')
