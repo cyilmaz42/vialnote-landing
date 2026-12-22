@@ -42,13 +42,16 @@ $note = 'eingetragen über vialnote.de/tester am ' . (new DateTime('now', new Da
     . ', Neuigkeiten per ' . ($kontakt === 'mail' ? 'E-Mail' : 'Telegram') . '. Einwilligung: „' . TESTER_CONSENT . '“ 18+ bestätigt.';
 $done = ['ok' => true, 'kanal' => $kontakt === 'telegram' ? ig_get('tg_invite') : ''];
 
-// Dieselbe Adresse nur einmal. Vorhandene Angaben bleiben, damit Fremde nichts austauschen können; nur wer noch
-// nicht nach Telegram/E-Mail gefragt wurde (Tester aus der WhatsApp-Zeit), bekommt die Wahl und Einwilligung nachgetragen.
-$st = $db->prepare("SELECT id, kontakt FROM a_testers WHERE lower(trim(konto_email)) IN (:k, :g) OR lower(trim(gmail)) IN (:k, :g) ORDER BY COALESCE(kontakt, '') = '' DESC LIMIT 1");
+// Dieselbe Adresse nur einmal. Vorhandene Angaben bleiben, weil jeder eine fremde Adresse eintippen kann. Wurde ein Tester
+// noch nicht nach Telegram/E-Mail gefragt, kommt der Wunsch einmal in die Notiz, freischalten muss ihn Cetin.
+$st = $db->prepare("SELECT id, kontakt, notiz FROM a_testers WHERE lower(trim(konto_email)) IN (:k, :g) OR lower(trim(gmail)) IN (:k, :g) ORDER BY COALESCE(kontakt, '') = '' DESC LIMIT 1");
 $st->execute(['k' => $konto ?: $gmail, 'g' => $gmail ?: $konto]);
 if ($t = $st->fetch()) {
-    if ((string) $t['kontakt'] === '') {
-        $db->prepare("UPDATE a_testers SET kontakt=?, notiz=trim(COALESCE(notiz, '') || char(10) || ?), updated_at=datetime('now') WHERE id=?")->execute([$kontakt, 'Erneut ' . $note, $t['id']]);
+    if ((string) $t['kontakt'] === '' && !str_contains((string) $t['notiz'], 'Erneut eingetragen')) {
+        $db->prepare("UPDATE a_testers SET notiz=?, updated_at=datetime('now') WHERE id=?")
+            ->execute([trim($t['notiz'] . "\nErneut $note Bitte kurz nachfragen und dann „Neuigkeiten über“ setzen."), $t['id']]);
+        send_mail((string) cfg('mail_from'), 'Tester möchte Neuigkeiten', '<p>Ein bekannter Tester hat sich erneut eingetragen. Der Wunsch steht in seiner Notiz: <a href="' . cfg('site_url') . '/admin/?p=testers">Tester-Liste</a></p>',
+            "Ein bekannter Tester hat sich erneut eingetragen. Der Wunsch steht in seiner Notiz:\n" . cfg('site_url') . '/admin/?p=testers');
     }
     respond($done);
 }

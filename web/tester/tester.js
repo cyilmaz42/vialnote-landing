@@ -8,7 +8,7 @@ const ERR = {
   name: 'Bitte gib deinen Vornamen ein.',
   geraet: 'Bitte wähl aus, ob du ein iPhone oder Android hast.',
   gmail: 'Bitte gib die Google-Adresse deines Play Store ein (meistens …@gmail.com).',
-  konto_email: 'Bitte gib deine E-Mail-Adresse ein.',
+  konto_email: 'Bitte gib eine gültige E-Mail-Adresse ein.',
   kontakt: 'Bitte wähl aus, ob du Neuigkeiten per Telegram oder E-Mail möchtest.',
   adult: 'Der Test ist erst ab 18 Jahren.',
   consent: 'Bitte bestätige die Einwilligung, damit wir dir den Link schicken dürfen.',

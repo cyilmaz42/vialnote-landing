@@ -71,7 +71,7 @@ function tester_mail_list(): array
 function tester_send_mail(string $to, string $subject, string $text): bool
 {
     $text .= "\n\n--\nDu bekommst diese Mail, weil du Vialnote testest. Keine Mails mehr? Antworte einfach mit „Stopp“.\nLuminexSolutions GbR, Kleiststr. 31a, 53757 Sankt Augustin · " . cfg('site_url') . '/datenschutz.html#tester';
-    $html = preg_replace('#https?://[^\s<]*[^\s<.,;:!?)]#', '<a href="$0">$0</a>', htmlspecialchars($text, ENT_NOQUOTES, 'UTF-8'));
+    $html = preg_replace('#https?://[^\s<]*[^\s<.,;:!?)]#', '<a href="$0">$0</a>', htmlspecialchars($text, ENT_QUOTES, 'UTF-8'));
     return send_mail($to, trim(preg_replace('/\s+/u', ' ', $subject)), '<div style="font-family:sans-serif;font-size:15px;line-height:1.5">' . nl2br($html) . '</div>', $text);
 }
 
