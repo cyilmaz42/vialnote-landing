@@ -130,7 +130,8 @@ try:
     assert '1 von 5' in tap('u:0') and '2 von 5' in tap('u:0:1') and 'Danke' in tap('u:4:0') and tap('u:0:9') == '' and tap('u:9:0') == ''
     assert dict(sql('SELECT frage, antwort FROM a_tg_umfrage')) == {'einrichten': 'Ging so', 'empfehlen': 'Ja'}
     tap('m:idee'); write('Dunkles Widget')
-    assert 'Dunkles Widget' in get('p=testers&poll=wuensche')
+    page = get('p=testers&poll=wuensche')
+    assert '<li>Dunkles Widget' in page and re.search(r'name="optionen"[^>]*></textarea>', page), 'Tester-Texte nie vorausfüllen, sie gingen sonst an alle'
     assert '2 bis 10 Antworten' in post('tg_poll', nonce='p0', frage='Q', optionen='A')
     assert 'Umfrage ist im Kanal' in post('tg_poll', nonce='p1', frage='Welches Widget?', optionen='Klein\r\nGroß')
     assert 'schon gesendet' in post('tg_poll', nonce='p1', frage='Welches Widget?', optionen='Klein\r\nGroß')

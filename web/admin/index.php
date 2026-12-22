@@ -231,7 +231,7 @@ if ($method === 'POST') {
         $q = trim((string) ($_POST['frage'] ?? ''));
         $opts = array_values(array_unique(array_filter(array_map('trim', explode("\n", (string) ($_POST['optionen'] ?? ''))), 'strlen')));
         $err = $q === '' || mb_strlen($q) > 300 ? 'Bitte eine Frage mit höchstens 300 Zeichen schreiben.' : (count($opts) < 2 || count($opts) > 10 ? 'Bitte 2 bis 10 Antworten eintragen, jede in eine eigene Zeile.' : (max(array_map('mb_strlen', $opts)) > 100 ? 'Eine Antwort ist länger als 100 Zeichen.' : ''));
-        try { flash($err ?: tg_poll((string) ($_POST['nonce'] ?? ''), $q, $opts, !empty($_POST['mehrfach']))); } catch (RuntimeException $e) { $err = $e->getMessage(); flash('Nicht gesendet. ' . $err); }
+        try { flash($err ?: tg_poll((string) ($_POST['nonce'] ?? ''), $q, $opts, !empty($_POST['mehrfach']))); } catch (RuntimeException $e) { $err = $e->getMessage(); flash('Senden fehlgeschlagen. ' . $err . ' Schau bitte im Kanal nach, bevor du es noch einmal versuchst.'); }
         if ($err) $_SESSION['tpoll'] = [$q, implode("\n", $opts)];
         go('p=testers&poll=1');
     }
@@ -676,15 +676,16 @@ elseif ($p === 'testers' && isset($_GET['poll'])):
     $ideen = $db->query("SELECT text FROM a_tg_inbox WHERE art IN ('idee','umfrage') AND text != '' ORDER BY id DESC LIMIT 10")->fetchAll(PDO::FETCH_COLUMN);
     [$pq, $po] = $_SESSION['tpoll'] ?? ['', ''];
     unset($_SESSION['tpoll']);
-    if ($pq === '' && $_GET['poll'] === 'wuensche') [$pq, $po] = ['Was sollen wir als Nächstes bauen?', implode("\n", array_map(fn($t) => mb_strimwidth(trim(preg_replace('/\s+/u', ' ', $t)), 0, 90, '…'), $ideen))];
+    if ($pq === '' && $_GET['poll'] === 'wuensche') $pq = 'Was sollen wir als Nächstes bauen?';
 ?>
   <div class="head"><h2 class="pagetitle">Umfrage im Kanal</h2><a class="btn ghost" href="?p=testers&amp;msg=1">Zurück</a></div>
   <form method="post" class="card form" data-confirm="Umfrage jetzt in den Kanal senden?" data-once><?= $hidden ?><input type="hidden" name="nonce" value="<?= bin2hex(random_bytes(8)) ?>">
     <label>Frage<input name="frage" maxlength="300" required value="<?= h($pq) ?>" placeholder="z. B. Welches Widget nutzt du?"></label>
+    <?php if ($_GET['poll'] === 'wuensche' && $ideen): ?><div class="small"><b>Ideen aus dem Postfach, nur für dich sichtbar</b><ul><?php foreach ($ideen as $t): ?><li><?= h($t) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
     <label>Antworten, jede in eine eigene Zeile (2 bis 10)<textarea name="optionen" rows="7" required><?= h($po) ?></textarea></label>
     <div class="row wrap"><label class="check"><input type="checkbox" name="mehrfach" value="1"<?= $_GET['poll'] === 'wuensche' ? ' checked' : '' ?>> Mehrere Antworten erlauben</label></div>
-    <div class="actions"><button name="action" value="tg_poll" class="btn"<?= ig_get('tg_chat') === '' ? ' disabled' : '' ?>>In den Kanal senden</button><a class="btn ghost" href="?p=testers&amp;poll=wuensche">Wünsche aus dem Postfach übernehmen</a></div>
-    <p class="muted small">Umfragen sind anonym: Weder du noch andere Tester sehen, wer was gewählt hat. Übernommene Wünsche bitte kürzen und alles Persönliche entfernen. Frag nichts zu Gesundheit oder Dosierung.</p>
+    <div class="actions"><button name="action" value="tg_poll" class="btn"<?= ig_get('tg_chat') === '' ? ' disabled' : '' ?>>In den Kanal senden</button><a class="btn ghost" href="?p=testers&amp;poll=wuensche">Ideen aus dem Postfach ansehen</a></div>
+    <p class="muted small">Umfragen sind anonym: Weder du noch andere Tester sehen, wer was gewählt hat. Schreib Ideen in eigenen Worten auf, denn was Tester dem Bot schicken, haben wir ihnen als vertraulich zugesagt. Frag nichts zu Gesundheit oder Dosierung.</p>
   </form>
   <?php if ($polls): ?><div class="card tablewrap msghist" style="margin-top:18px"><table><thead><tr><th>Gesendet</th><th>Frage</th><th>Ergebnis</th></tr></thead><tbody>
   <?php foreach ($polls as $o): ?><tr><td class="small"><?= h(date('d.m. H:i', strtotime($o['created_at'] . ' UTC'))) ?></td><td class="small"><?= h($o['frage']) ?></td><td class="small"><?php foreach (json_decode($o['ergebnis'], true) ?: [] as [$t, $n]): ?><?= h($t) ?>: <b><?= (int) $n ?></b><br><?php endforeach; ?></td></tr><?php endforeach; ?>
@@ -732,7 +733,7 @@ elseif ($p === 'testers' && isset($_GET['msg'])):
 
   <?php if ($tgOn): ?><details class="card form testercfg"><summary><b>Kanal und Bot gestalten</b> <span class="muted small"><?= ig_get('tg_welcome_id') !== '' ? 'eingerichtet' : 'noch nicht eingerichtet' ?></span></summary>
     <form method="post" data-once><?= $hidden ?>
-      <label>Kanal-Beschreibung (höchstens 255 Zeichen)<textarea name="tg_about" rows="4"><?= h(ig_get('tg_about') ?: TG_DEFAULTS['tg_about']) ?></textarea></label>
+      <label>Kanal-Beschreibung (höchstens 255 Zeichen)<textarea name="tg_about" rows="4" maxlength="255"><?= h(ig_get('tg_about') ?: TG_DEFAULTS['tg_about']) ?></textarea></label>
       <label>Willkommenstext (oben im Kanal angeheftet)<textarea name="tg_welcome" rows="16" maxlength="3500"><?= h(ig_get('tg_welcome') ?: TG_DEFAULTS['tg_welcome']) ?></textarea></label>
       <div class="actions"><button name="action" value="tg_setup" class="btn">In Telegram übernehmen</button></div>
       <p class="muted small">Setzt auch das Vialnote-Icon, das Bot-Menü und das Postfach. Ist der Willkommenstext schon im Kanal, wird er still geändert. Feld leeren = Startwert zurück.</p>
