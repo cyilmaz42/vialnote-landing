@@ -78,7 +78,7 @@ function bedrock_test(string $key): string
             'output_config' => ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => $schema]]],
         'KI-Assistent' => ['model' => cfg('ai_model') ?: 'claude-opus-5-5', 'max_tokens' => 1000, 'messages' => $msg, 'output_config' => ['effort' => 'medium']],
     ] as $name => $body) {
-        [$status, $res] = ai_request($body, 60, 'bedrock', $key);
+        [$status, $res] = ai_request($body, 30, 'bedrock', $key);
         if ($status !== 200) return "$name: " . ($res['error']['message'] ?? $res['message'] ?? ($status ? "HTTP $status" : 'Amazon nicht erreichbar')) . ($status ? " ($status)" : '');
     }
     return '';
