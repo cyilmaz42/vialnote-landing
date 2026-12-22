@@ -16,7 +16,7 @@ const COACH_HEALTH = '/\d\s*(mg|mcg|µg|ug|ml|iu|ie|unit|einheit)|\b(mg|mcg|µg|
     . '|insulin|ozempic|wegovy|mounjaro|retatr|metformin|tablet|pille|\bpill|paracetamol|ibuprof|antidep|alkohol|alcohol|cholest|zucker|glu[ck]o|remédi|remedi|unidad|blutdr|tension|tensión|einstich|ausschlag|juck|\brash'
     . '|kopfweh|headache|dizz|durchfall|diarr|biegunk|ishal|verstopf|constip|estreñ|stitichez|zaparc|sodbrenn|heartburn|müde|erschöpf|fatig|cansad|zmęcz|yorgun|gewicht fällt'
     . '|vertig|mareo|maread|tontur|zawrot|baş(ım|ı)? ?(dön|ağr)|ateş|gorącz|temperatur|fiebr|fièvre|febbr|febre|koorts|misselijk|n[áa]us|pijn|duele|\bmal (à|di|de)\b|\bmale\b|\bdor(es)?\b|gr[áa]vid|efeit'
-    . '|end my life|want to die|morir|mourir|morrer|zabić|öldür|doodma|nicht mehr leben/iu';
+    . '|end my life|want to die|morir|mourir|morrer|zabić|öldür|doodma|nicht mehr leben|entwickel|verlauf/iu';
 
 const COACH_CHECK = <<<'TXT'
 Du sortierst Nachrichten an den Coach einer Tagebuch-App für Injektionen und Körperwerte. Antworte mit genau einem Wort: einfach oder normal.
@@ -28,7 +28,7 @@ einfach, nur wenn die letzte Nachricht eindeutig eines davon ist:
 
 normal bei allem anderen, besonders bei:
 - Dosis, Menge, Einnahmezeit, Injektionen, Vials, Peptiden, Medikamenten, Wirkung, Nebenwirkung, Wechselwirkung, Beschwerden, Befinden, Blutdruck, Schwangerschaft, seelischer Not
-- Auswertung, Vergleich, Verlauf, Zusammenhang oder Rat
+- Auswertung, Vergleich, Verlauf, Zusammenhang oder Rat, auch beim Gewicht (z. B. „Wie hat sich mein Gewicht entwickelt?“)
 - der Nutzer erzählt etwas über sich (Ziel, Vorliebe, Unverträglichkeit, Umstände)
 - Rückfrage, die sich auf ein solches Thema im Chat bezieht
 

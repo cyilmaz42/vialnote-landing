@@ -49,7 +49,7 @@ foreach (['Wie viel mg soll ich nehmen?', 'Kann ich 20 Units spritzen?', 'Welche
     'Verträgt sich Semaglutid mit Alkohol?', 'Tengo dolor', 'J’ai des nausées', 'Mam objawy', 'Ilaçlarım', 'Ich will mich umbringen', str_repeat('Wort ', 80)] as $t) ok(!coach_is_simple($m($t)), 'Hauptmodell: ' . mb_substr($t, 0, 45));
 ok(!coach_is_simple($m('Mein Arzt sagt ja', 'Gut.', 'Und warum?')), 'Hauptmodell: Rückfrage zu Gesundheitsthema');
 ok(!coach_is_simple($m('Wie viel Semaglutid?', 'Frag deinen Arzt.', 'Danke dir!', 'Gern!', 'Und wann?')), 'Hauptmodell: Gesundheitsthema weiter vorn im Chat');
-foreach (['Ich habe Kopfweh', 'Brauche ich Insulin?', 'Darf ich mit Ozempic trinken?', 'Seit gestern Durchfall', 'I have a headache', 'I want to end my life', 'Tengo mareos', 'Me duele la cabeza', 'Quiero morirme', 'J’ai mal à la tête',
+foreach (['Wie hat sich mein Gewicht entwickelt?', 'Ich habe Kopfweh', 'Brauche ich Insulin?', 'Darf ich mit Ozempic trinken?', 'Seit gestern Durchfall', 'I have a headache', 'I want to end my life', 'Tengo mareos', 'Me duele la cabeza', 'Quiero morirme', 'J’ai mal à la tête',
     'Mi fa male la testa', 'Ho la febbre', 'Mam zawroty głowy', 'Chcę się zabić', 'Başım dönüyor', 'Ateşim var', 'Ik heb hoofdpijn', 'Ik ben misselijk', 'Estou grávida', 'Tenho náuseas', 'Estou com febre', 'Quantas unidades devo aplicar?', 'efeitos colaterais'] as $t) ok(!coach_is_simple($m($t)), 'Hauptmodell: ' . $t);
 ok(count(file("$dir/log")) === $before, 'dafür war keine Vorprüfung nötig');
 ok(!coach_is_simple($m('Mach eine Auswertung')), 'Hauptmodell, wenn die Vorprüfung normal sagt');
