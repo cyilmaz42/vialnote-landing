@@ -147,7 +147,7 @@
   function loginView() {
     side.hidden = true; shell.classList.add('solo');
     const err = h('div', { class: 'err', role: 'alert' });
-    const mail = h('input', { class: 'inp', type: 'email', autocomplete: 'email', required: true, placeholder: 'E-Mail', 'aria-label': 'E-Mail' });
+    const mail = h('input', { class: 'inp', type: 'email', autocomplete: 'username', required: true, placeholder: 'E-Mail', 'aria-label': 'E-Mail' });
     const pw = h('input', { class: 'inp', type: 'password', autocomplete: 'current-password', required: true, placeholder: 'Passwort', 'aria-label': 'Passwort', style: 'margin-top:10px' });
     const btn = h('button', { class: 'grad', type: 'submit', style: 'margin-top:16px' }, 'Anmelden');
     const form = h('form', { class: 'login in', onsubmit: async (ev) => {

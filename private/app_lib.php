@@ -62,6 +62,15 @@ function app_db(): PDO
         id TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
         at TEXT NOT NULL, mime TEXT NOT NULL, bytes INTEGER NOT NULL,
         PRIMARY KEY (user_id, id))");
+    $db->exec("CREATE TABLE IF NOT EXISTS app_passkeys (
+        cred_id TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+        pem TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')))");
+    $db->exec("CREATE TABLE IF NOT EXISTS app_challenges (
+        challenge TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')))"); // user_id 0 = Anmelden, sonst Einrichten für dieses Konto
     $db->exec("CREATE TABLE IF NOT EXISTS app_attempts (ip_hash TEXT NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))");
     $db->exec('CREATE INDEX IF NOT EXISTS idx_attempts ON app_attempts(ip_hash, kind, created_at)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mem_user ON app_memory(user_id)');
@@ -127,10 +136,31 @@ function clean_email(string $e): string
     return $e;
 }
 
-function check_password(string $p): void
+/** Regeln für neue Passwörter. Anmelden prüft sie nicht: ältere, kürzere Passwörter gelten weiter. */
+function check_password(string $p, string $email): void
 {
-    if (mb_strlen($p) < 8) respond(['ok' => false, 'error' => 'Das Passwort braucht mindestens 8 Zeichen.'], 400);
+    if (mb_strlen($p) < 10) respond(['ok' => false, 'error' => 'Das Passwort braucht mindestens 10 Zeichen.'], 400);
     if (strlen($p) > 200) respond(['ok' => false, 'error' => 'Das Passwort ist zu lang.'], 400);
+    if (weak_password($p, $email)) respond(['ok' => false, 'error' => 'Das Passwort ist zu leicht zu erraten. Nimm zum Beispiel drei Wörter, die nichts miteinander zu tun haben.'], 400);
+}
+
+/** Nur Ziffern, Tastaturreihen, kaum verschiedene Zeichen, oder ein übliches Wort bzw. der eigene Name mit etwas Beiwerk. */
+function weak_password(string $p, string $email): bool
+{
+    $p = mb_strtolower($p);
+    if (ctype_digit($p) || count(array_unique(mb_str_split($p))) < 5) return true;
+    $words = ['passwort', 'password', 'kennwort', 'geheim', 'secret', 'vialnote', 'peptid', 'peptide', 'welcome', 'willkommen', 'iloveyou', 'ichliebedich',
+        'hallo', 'hello', 'admin', 'login', 'letmein', 'schatz', 'sommer', 'winter', 'summer', 'fussball', 'football', 'baseball', 'princess', 'dragon', 'monkey', 'master',
+        'qwertzuiopü', 'qwertyuiop', 'asdfghjklöä', 'yxcvbnm', 'zxcvbnm', 'qwertz', 'qwerty', 'asdfgh', 'asdf', 'abcdefghijklmnopqrstuvwxyz', 'abcdef', 'abc', 'qwe', 'asd',
+        ...array_filter(preg_split('/[^a-zäöüß]+/u', explode('@', mb_strtolower($email))[0]), fn($w) => mb_strlen($w) > 3)];
+    usort($words, fn($a, $b) => strlen($b) - strlen($a)); // lange zuerst, damit "passwort" nicht halb stehen bleibt
+    foreach ([$p, strtr($p, ['4' => 'a', '@' => 'a', '3' => 'e', '1' => 'i', '0' => 'o', '5' => 's', '$' => 's'])] as $v) {
+        $letters = preg_replace('/[^a-zäöüß]/u', '', $v);
+        $rest = str_replace($words, '', $letters);
+        if ($rest !== $letters && mb_strlen($rest) < 4) return true;
+        if (mb_strlen($letters) > 5 && str_contains('abcdefghijklmnopqrstuvwxyz qwertzuiopüasdfghjklöäyxcvbnm qwertyuiopasdfghjklzxcvbnm', $letters)) return true;
+    }
+    return false;
 }
 
 /**
