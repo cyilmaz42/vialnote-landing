@@ -38,7 +38,7 @@ if (!$msgs || end($msgs)['role'] !== 'user') respond(['ok' => false, 'error' => 
 
 $memory = memory_of((int) $u['id']);
 $memText = $memory ? implode("\n", array_map(fn($m) => '- ' . $m['text'], $memory)) : '(noch leer)';
-$context = mb_substr((string) ($b['context'] ?? ''), 0, 13000);
+$context = mb_substr((string) ($b['context'] ?? ''), 0, 13000); // App und Web kürzen selbst auf 12.000 Zeichen
 // Zwei Cache-Marken: Die Regeln sind für alle gleich, die Daten bleiben im selben Chat gleich (auch wenn vorn Nachrichten wegfallen).
 $cache = ['type' => 'ephemeral'];
 $system = [['type' => 'text', 'text' => COACH_SYSTEM, 'cache_control' => $cache], ['type' => 'text', 'cache_control' => $cache, 'text' => "Heute: " . gmdate('Y-m-d') . "\n\nGEDÄCHTNIS:\n$memText\n\nDATEN (vom Nutzer aus der App, Stand jetzt):\n" . ($context !== '' ? $context : '(keine)')]];
@@ -60,6 +60,6 @@ $reply = preg_replace_callback('#<merken>(.*?)</merken>#su', function ($m) use (
 }, $res['text']);
 if ($added && count($memory) < 100) {
     $ins = $db->prepare('INSERT INTO app_memory (user_id, text) VALUES (?, ?)');
-    foreach ($added as $t) $ins->execute([$u['id'], $t]);
+    foreach (array_slice($added, 0, 100 - count($memory)) as $t) $ins->execute([$u['id'], $t]);
 }
 respond(['ok' => true, 'reply' => trim($reply), 'remembered' => $added, 'used' => $used + 1, 'limit' => $limit, 'plan' => $plan]);

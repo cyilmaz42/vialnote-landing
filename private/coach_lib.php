@@ -12,7 +12,11 @@ const COACH_CHEAP_MODEL = 'claude-haiku-5-5'; // 'coach_cheap_model': '' schalte
 const COACH_HEALTH = '/\d\s*(mg|mcg|µg|ug|ml|iu|ie|unit|einheit)|\b(mg|mcg|µg|iu|units?|einheit(en)?)\b|einnehm|absetz|dos(is|ier|e|a|y)|doz|wirk(?!lich)|effe[ckt]|efect|efek|etki|intera[ckgz]|schmerz|\bpain|dolor|douleur|dolore|\bból|\bbol[iu]|ağrı'
     . '|arzt|ärzt|doctor|doktor|dokter|médec|medi[ckz]|médic|ilaç|\blek[iua]?\b|spritz|inje[ckt]|inyec|iniez|iniekc|zastrzyk|enjek|iğne|piqûre|peptid|péptid|\bvial|fläschch|glutid|zepatid|trutid'
     . '|blut|blood|sang|krew|tansiyon|bloed|herz|heart|cœur|coraz|\bcuore|serc|kalp|\bhart|schwanger|pregn|embaraz|enceint|gravid|incint|ciąż|hamile|zwanger|all?erg|alerj'
-    . '|übel|naus|nudno|mdło|bulant|schwind|dizz|erbrech|vomi|kusma|fieber|fever|krank|symptom|síntom|sintom|objaw|belirti|sui[zc]|umbring|sterben|verletz|kill|intihar|samob|notfall|emergenc/iu';
+    . '|übel|naus|nudno|mdło|bulant|schwind|dizz|erbrech|vomi|kusma|fieber|fever|krank|symptom|síntom|sintom|objaw|belirti|sui[zc]|umbring|sterben|verletz|kill|intihar|samob|notfall|emergenc'
+    . '|insulin|ozempic|wegovy|mounjaro|retatr|metformin|tablet|pille|\bpill|paracetamol|ibuprof|antidep|alkohol|alcohol|cholest|zucker|glu[ck]o|remédi|remedi|unidad|blutdr|tension|tensión|einstich|ausschlag|juck|\brash'
+    . '|kopfweh|headache|dizz|durchfall|diarr|biegunk|ishal|verstopf|constip|estreñ|stitichez|zaparc|sodbrenn|heartburn|müde|erschöpf|fatig|cansad|zmęcz|yorgun|gewicht fällt'
+    . '|vertig|mareo|maread|tontur|zawrot|baş(ım|ı)? ?(dön|ağr)|ateş|gorącz|temperatur|fiebr|fièvre|febbr|febre|koorts|misselijk|n[áa]us|pijn|duele|\bmal (à|di|de)\b|\bmale\b|\bdor(es)?\b|gr[áa]vid|efeit'
+    . '|end my life|want to die|morir|mourir|morrer|zabić|öldür|doodma|nicht mehr leben/iu';
 
 const COACH_CHECK = <<<'TXT'
 Du sortierst Nachrichten an den Coach einer Tagebuch-App für Injektionen und Körperwerte. Antworte mit genau einem Wort: einfach oder normal.
@@ -63,9 +67,8 @@ function coach_is_simple(array $msgs): bool
 {
     $model = (string) coach_cfg('coach_cheap_model', COACH_CHEAP_MODEL);
     if ($model === '' || mb_strlen(end($msgs)['content']) > 300) return false;
-    $recent = array_slice($msgs, -3); // vorige Frage, Antwort darauf, neue Frage
-    foreach ($recent as $m) if (preg_match(COACH_HEALTH, $m['content']) !== 0) return false;
-    $chat = implode("\n", array_map(fn($m) => ($m['role'] === 'user' ? 'Nutzer: ' : 'Coach: ') . mb_substr($m['content'], 0, 500), $recent));
+    foreach ($msgs as $m) if (preg_match(COACH_HEALTH, $m['content']) !== 0) return false;
+    $chat = implode("\n", array_map(fn($m) => ($m['role'] === 'user' ? 'Nutzer: ' : 'Coach: ') . mb_substr($m['content'], 0, 500), $msgs)); // ganzer Chat, damit Rückfragen zu einem früheren Gesundheitsthema auffallen
     [$status, $res] = ai_request('coach_check', [
         'model' => $model, 'max_tokens' => 20, 'thinking' => ['type' => 'disabled'], 'output_config' => ['effort' => 'low'],
         'system' => COACH_CHECK, 'messages' => [['role' => 'user', 'content' => "<chat>\n$chat\n</chat>\n\neinfach oder normal?"]],
