@@ -1184,7 +1184,7 @@
     const ai = coachMe.ai || {};
     if (!ai.consent) {
       return h('div', {}, top('Fragen zu deinem Verlauf', 'KI-Coach'), h('div', { class: 'grid' }, card('c8', 'Bevor du startest', null,
-        h('p', { style: 'line-height:1.6' }, 'Der Coach liest deinen Verlauf (Vials, Plan, Einträge, Körperwerte) und beantwortet Fragen dazu. Dafür werden diese Daten bei jeder Frage an unseren KI-Anbieter ' + (ai.eu ? 'Amazon Web Services übertragen (Server in der EU)' : 'Anthropic übertragen (Server in den USA)') + '. Fotos werden nie übertragen.'),
+        h('p', { style: 'line-height:1.6' }, 'Der Coach liest deinen Verlauf (Vials, Plan, Einträge, Körperwerte, auch aus Apple Health oder Health Connect) und sein Gedächtnis und beantwortet Fragen dazu. Dafür werden diese Daten bei jeder Frage an unseren KI-Anbieter ' + (ai.eu ? 'Amazon Web Services übertragen (Server in der EU)' : 'Anthropic übertragen (Server in den USA). Dort gilt kein gleichwertiger Datenschutz wie in der EU, US-Behörden können unter Umständen zugreifen') + '. Fotos werden dabei nie übertragen. Details stehen in der Datenschutzerklärung.'),
         h('p', { class: 'muted', style: 'line-height:1.6' }, 'Der Coach gibt keine Dosierempfehlungen und stellt keine Diagnosen. Du kannst die Einwilligung jederzeit in der App widerrufen.'),
         h('button', { class: 'grad', style: 'max-width:320px', onclick: async (e) => { e.currentTarget.disabled = true; try { await api('consent.php', { ai: true }); coachMe = null; render(true); } catch (er) { toast(er.message); } } }, 'Einverstanden'))));
     }
