@@ -285,6 +285,24 @@ function admin_stats(PDO $db, int $days = 30): array
     ];
 }
 
+const EUR_PER_USD = 0.93; // Referenzkurs 18.12.2026: 1 € = 1,0704 $
+const AI_FEATURES = ['coach' => 'Coach', 'coach_check' => 'Coach: Vorprüfung', 'food' => 'Ernährung KI', 'admin' => 'KI-Assistent', 'test' => 'Schlüsseltest'];
+const PRO_NET_MONTH = 4.17; // € je Monat aus dem Jahresabo: 69,99 / 1,19 (MwSt.) * 0,85 (Store-Gebühr) / 12
+
+/** KI-Kosten in Euro aus den Tagessummen von ai_log(), ohne Nutzerbezug. */
+function ai_costs(PDO $db, int $days): array
+{
+    ai_usage_table();
+    $from = date('Y-m-d', strtotime('-' . ($days - 1) . ' days'));
+    $sum = 'SUM(calls) calls, SUM(input) input, SUM(cache_write) cache_write, SUM(cache_read) cache_read, SUM(output) output, SUM(usd)*' . EUR_PER_USD . ' eur, MAX(max_usd)*' . EUR_PER_USD . ' max_eur';
+    $q = function (string $sql) use ($db, $from): array { $st = $db->prepare($sql); $st->execute([$from]); return $st->fetchAll(); };
+    $daily = [];
+    for ($i = $days - 1; $i >= 0; $i--) $daily[date('Y-m-d', strtotime("-$i days"))] = [];
+    foreach ($q('SELECT day, feature, SUM(calls) calls, SUM(usd)*' . EUR_PER_USD . ' eur FROM a_ai_usage WHERE day >= ? GROUP BY day, feature') as $r) if (isset($daily[$r['day']])) $daily[$r['day']][$r['feature']] = $r;
+    return ['daily' => $daily, 'rows' => $q("SELECT feature, model, $sum FROM a_ai_usage WHERE day >= ? GROUP BY feature, model ORDER BY eur DESC"),
+        'since' => $db->query('SELECT MIN(day) FROM a_ai_usage')->fetchColumn() ?: null];
+}
+
 /** Zähler für die Seitenleiste. */
 function nav_counts(PDO $db): array
 {
@@ -347,6 +365,7 @@ function icon(string $k): string
         'instagram' => 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M17.5 6.5h.01',
         'ai' => 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
         'downloads' => 'M12 3v12M7 10l5 5 5-5M4 21h16',
+        'kosten' => 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6',
         'plans' => 'M3 7h18v12H3zM3 11h18M7 15h4',
         'payments' => 'M17 7a5 5 0 1 0 0 10M4 10h9M4 14h9',
         'theme' => 'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10',

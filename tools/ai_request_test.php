@@ -19,7 +19,7 @@ usleep(500_000);
 require __DIR__ . '/../private/lib.php';
 require __DIR__ . '/../private/ai_request.php';
 function ok(bool $c, string $m): void { echo $c ? "ok   $m\n" : "FAIL $m\n"; if (!$c) exit(1); }
-$ask = fn(array $b) => ai_request($b, 5, 'bedrock');
+$ask = fn(array $b) => ai_request('test', $b, 5, 'bedrock');
 $sent = fn(array $r) => json_decode($r[1]['content'][0]['text'], true);
 
 ok(in_array(ai_provider(), ['anthropic', 'bedrock'], true), 'Weg ist gültig');

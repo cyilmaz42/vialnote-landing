@@ -220,8 +220,8 @@ function server_secret(string $k): string
     return (string) $st->fetchColumn();
 }
 
-/** Ein Aufruf der Claude Messages API (raw HTTP, kein Composer auf dem Webspace). */
-function claude(string $system, array $messages, int $maxTokens = 1500, array $extra = []): array
+/** Ein Aufruf der Claude Messages API (raw HTTP, kein Composer auf dem Webspace). $feature: siehe ai_request(). */
+function claude(string $feature, string|array $system, array $messages, int $maxTokens = 1500, array $extra = [], int $timeout = 90): array
 {
     if (ai_provider_key() === '') return ['ok' => false, 'error' => 'Der KI-Coach ist noch nicht eingerichtet.'];
     $body = array_merge([
@@ -231,15 +231,15 @@ function claude(string $system, array $messages, int $maxTokens = 1500, array $e
         'system' => $system,
         'messages' => $messages,
     ], $extra);
-    [$status, $res] = ai_request($body, 90);
+    [$status, $res] = ai_request($feature, $body, $timeout);
     // Sparoptionen (Caching, Denken aus) sind nur Kostenbremsen: lehnt die API sie ab, einmal ohne sie
     if ($status === 400 && array_intersect_key($body, ['cache_control' => 1, 'thinking' => 1])) {
         unset($body['cache_control'], $body['thinking']);
-        [$status, $res] = ai_request($body, 90);
+        [$status, $res] = ai_request($feature, $body, $timeout);
     }
     if ($status === 0) return ['ok' => false, 'error' => 'Der Coach ist gerade nicht erreichbar. Bitte gleich nochmal versuchen.'];
     if ($status !== 200) return ['ok' => false, 'error' => 'Der Coach hatte einen Fehler. Bitte gleich nochmal versuchen.', 'detail' => $res['error']['message'] ?? "HTTP $status"];
-    if (($res['stop_reason'] ?? '') === 'refusal') return ['ok' => true, 'text' => 'Dazu kann ich leider nichts sagen. Frag mich gern etwas zu deinem Verlauf oder deinen Werten.'];
+    if (($res['stop_reason'] ?? '') === 'refusal') return ['ok' => true, 'refused' => true, 'text' => 'Dazu kann ich leider nichts sagen. Frag mich gern etwas zu deinem Verlauf oder deinen Werten.'];
     $text = '';
     foreach ($res['content'] ?? [] as $b) if (($b['type'] ?? '') === 'text') $text .= $b['text'];
     return $text === '' ? ['ok' => false, 'error' => 'Leere Antwort.'] : ['ok' => true, 'text' => trim($text)];

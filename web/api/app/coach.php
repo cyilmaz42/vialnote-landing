@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/../../../private/app_lib.php';
+require __DIR__ . '/../../../private/coach_lib.php';
 
 const COACH_SYSTEM = <<<'TXT'
 Du bist der Coach in der App Vialnote. Nutzer führen dort ein privates Tagebuch über ihre Injektionen (Peptide, GLP-1), ihren Vorrat und Körperwerte (Gewicht, Blutdruck, Befinden, Tagebuch). Du sprichst Deutsch, per Du, warm, klar und knapp (meist 2 bis 6 Sätze, Listen nur wenn sie helfen).
@@ -18,7 +19,9 @@ Feste Regeln, ohne Ausnahme:
 - Nutze nur die Daten aus dem Abschnitt DATEN und dem GEDÄCHTNIS. Erfinde keine Werte. Fehlt etwas, sag es.
 - Du bist eine KI und kein Medizinprodukt; erwähne das, wenn es um Gesundheitsentscheidungen geht.
 
-Gedächtnis: Wenn der Nutzer etwas Dauerhaftes über sich erzählt, das für spätere Gespräche hilft (Ziele, Vorlieben, Unverträglichkeiten, wichtige Umstände), hänge ganz am Ende eine Zeile an: <merken>kurzer Satz in der dritten Person</merken>. Höchstens zwei solcher Zeilen, nur wenn wirklich neu. Keine Doppelungen zum bestehenden Gedächtnis.
+Gedächtnis: Wenn der Nutzer etwas Dauerhaftes über sich erzählt, das für spätere Gespräche hilft (Ziele, Vorlieben, Unverträglichkeiten, wichtige Umstände), hänge ganz am Ende eine Zeile an: <merken>kurzer Satz in der dritten Person</merken>. Höchstens zwei solcher Zeilen, bei langen Nachrichten mit vielen neuen Angaben bis zu vier, nur wenn wirklich neu. Keine Doppelungen zum bestehenden Gedächtnis.
+
+In langen Chats sind ältere Nachrichten gekürzt und enden mit „[gekürzt]“. Fehlt dir daraus etwas, frag kurz nach, statt zu raten. Merke dir Dauerhaftes deshalb sofort, wenn du es zum ersten Mal liest.
 TXT;
 
 $u = auth_user();
@@ -30,21 +33,20 @@ $used = ai_used((int) $u['id']);
 if ($used >= $limit) respond(['ok' => false, 'error' => $limit === 0 ? 'Der Coach ist Teil von Pro und Lifetime.' : 'Dein Coach-Kontingent für diesen Monat ist aufgebraucht.', 'code' => 'limit', 'plan' => $plan, 'used' => $used, 'limit' => $limit], 402);
 limit_attempts('coach', 60);
 
-$msgs = [];
-foreach (array_slice(is_array($b['messages'] ?? null) ? $b['messages'] : [], -20) as $m) {
-    $role = ($m['role'] ?? '') === 'assistant' ? 'assistant' : 'user';
-    $text = trim(mb_substr((string) ($m['content'] ?? ''), 0, 4000));
-    if ($text !== '') $msgs[] = ['role' => $role, 'content' => $text];
-}
-while ($msgs && $msgs[0]['role'] !== 'user') array_shift($msgs);
+[$msgs, $stable] = coach_history(is_array($b['messages'] ?? null) ? $b['messages'] : []);
 if (!$msgs || end($msgs)['role'] !== 'user') respond(['ok' => false, 'error' => 'bad_request'], 400);
 
 $memory = memory_of((int) $u['id']);
 $memText = $memory ? implode("\n", array_map(fn($m) => '- ' . $m['text'], $memory)) : '(noch leer)';
-$context = mb_substr((string) ($b['context'] ?? ''), 0, 30000);
-$system = COACH_SYSTEM . "\n\nHeute: " . gmdate('Y-m-d') . "\n\nGEDÄCHTNIS:\n$memText\n\nDATEN (vom Nutzer aus der App, Stand jetzt):\n" . ($context !== '' ? $context : '(keine)');
+$context = mb_substr((string) ($b['context'] ?? ''), 0, 13000);
+// Zwei Cache-Marken: Die Regeln sind für alle gleich, die Daten bleiben im selben Chat gleich (auch wenn vorn Nachrichten wegfallen).
+$cache = ['type' => 'ephemeral'];
+$system = [['type' => 'text', 'text' => COACH_SYSTEM, 'cache_control' => $cache], ['type' => 'text', 'cache_control' => $cache, 'text' => "Heute: " . gmdate('Y-m-d') . "\n\nGEDÄCHTNIS:\n$memText\n\nDATEN (vom Nutzer aus der App, Stand jetzt):\n" . ($context !== '' ? $context : '(keine)')]];
 
-$res = claude($system, $msgs, 1500, ['cache_control' => ['type' => 'ephemeral']]); // gleicher Vorspann im selben Chat kostet beim nächsten Mal 1/20
+$extra = $stable ? ['cache_control' => $cache] : []; // gleicher Vorspann im selben Chat kostet beim nächsten Mal 1/20
+$res = ['ok' => false];
+if (coach_is_simple($msgs)) $res = claude('coach', $system, $msgs, 1500, ['model' => coach_cfg('coach_cheap_model', COACH_CHEAP_MODEL), 'output_config' => ['effort' => 'low']] + $extra, 20);
+if (!$res['ok'] || !empty($res['refused'])) $res = claude('coach', $system, $msgs, 1500, $extra); // Hauptmodell: der Normalfall, und wenn das günstige nicht antwortet
 if (!$res['ok']) respond(['ok' => false, 'error' => $res['error']], 502);
 
 $db = app_db();
@@ -53,7 +55,7 @@ $db->prepare('INSERT INTO app_ai_usage (user_id, month, count) VALUES (?, ?, 1) 
 $added = [];
 $reply = preg_replace_callback('#<merken>(.*?)</merken>#su', function ($m) use (&$added) {
     $t = trim(mb_substr(strip_tags($m[1]), 0, 200));
-    if ($t !== '' && count($added) < 2) $added[] = $t;
+    if ($t !== '' && count($added) < 4) $added[] = $t;
     return '';
 }, $res['text']);
 if ($added && count($memory) < 100) {

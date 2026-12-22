@@ -323,7 +323,7 @@ $NAV = [
     'Start' => ['overview' => 'Übersicht', 'portale' => 'Zugänge'],
     'Community' => ['subscribers' => 'Anmeldungen', 'testers' => 'Tester', 'feedback' => 'Wünsche', 'reviews' => 'Bewertungen'],
     'Marketing' => ['content' => 'Redaktionsplan', 'influencer' => 'Influencer', 'shops' => 'Shops', 'instagram' => 'Instagram', 'templates' => 'Mail-Vorlagen', 'ai' => 'KI-Assistent'],
-    'App & Umsatz' => ['appusers' => 'App-Konten', 'downloads' => 'Downloads', 'plans' => 'Abo-Pläne', 'payments' => 'Zahlungen'],
+    'App & Umsatz' => ['appusers' => 'App-Konten', 'kosten' => 'KI-Kosten', 'downloads' => 'Downloads', 'plans' => 'Abo-Pläne', 'payments' => 'Zahlungen'],
 ];
 $flash = $_SESSION['flash'] ?? '';
 unset($_SESSION['flash']);
@@ -358,7 +358,7 @@ function del_form(string $p, int $id, string $csrf): string
   <div><h1><?= h($titles[$p] ?? 'Admin') ?></h1><p class="muted small"><?= $p === 'overview' ? h(strftime_de()) . ' · ' . (int) ($_GET['range'] ?? 30) . ' Tage · Vergleich mit dem Zeitraum davor' : 'Vialnote Steuerzentrale' ?></p></div>
   <div class="topright">
     <span class="muted small hide-sm">Stand <?= date('d.m. H:i') ?></span>
-    <?php if ($p === 'overview'): $rg = (int) ($_GET['range'] ?? 30); ?><div class="seg"><?php foreach ([7, 30, 90] as $r): ?><a href="?range=<?= $r ?>"<?= $rg === $r ? ' class="on"' : '' ?>><?= $r ?> T</a><?php endforeach; ?></div><?php endif; ?>
+    <?php if ($p === 'overview' || $p === 'kosten'): $rg = (int) ($_GET['range'] ?? 30); ?><div class="seg"><?php foreach ([7, 30, 90] as $r): ?><a href="?<?= $p === 'kosten' ? 'p=kosten&amp;' : '' ?>range=<?= $r ?>"<?= $rg === $r ? ' class="on"' : '' ?>><?= $r ?> T</a><?php endforeach; ?></div><?php endif; ?>
     <button type="button" class="iconbtn" data-theme-toggle title="Hell / Dunkel" aria-label="Hell / Dunkel umschalten"><?= icon('theme') ?></button>
   </div>
 </header>
@@ -535,6 +535,47 @@ elseif ($p === 'ai'): ?>
     <label>Ergebnis<textarea id="ai-out" rows="16"></textarea></label>
     <div class="actions"><button type="button" class="btn ghost" data-copy="ai-out">Kopieren</button></div>
   </div>
+
+<?php
+// ===== KI-Kosten =====
+elseif ($p === 'kosten'):
+    $range = in_array((int) ($_GET['range'] ?? 30), [7, 30, 90], true) ? (int) ($_GET['range'] ?? 30) : 30;
+    $K = ai_costs($db, $range);
+    $total = array_sum(array_column($K['rows'], 'eur'));
+    $eur = fn(float $v) => $v > 0 && $v < 1 ? number_format($v * 100, 2, ',', '.') . ' ct' : number_format($v, 2, ',', '.') . ' €';
+    $num = fn($n) => number_format((float) $n, 0, ',', '.');
+    $of = fn(string ...$f) => array_filter($K['rows'], fn($r) => in_array($r['feature'], $f, true));
+    $coach = $of('coach'); $msgs = array_sum(array_column($coach, 'calls'));
+    $perMsg = $msgs ? array_sum(array_column($of('coach', 'coach_check'), 'eur')) / $msgs : 0;
+    $cheap = array_sum(array_map(fn($r) => str_starts_with($r['model'], 'claude-haiku') ? $r['calls'] : 0, $coach));
+    $in = array_sum(array_map(fn($r) => $r['input'] + $r['cache_write'] + $r['cache_read'], $coach)); $read = array_sum(array_column($coach, 'cache_read'));
+    $top = $coach ? max(array_column($coach, 'max_eur')) : 0;
+    $dayTotals = array_map(fn($d) => array_sum(array_column($d, 'eur')) * 100, $K['daily']);
+    $cols = array_values(array_filter(array_keys(AI_FEATURES), fn($f) => $of($f))); ?>
+  <p class="intro">Was die KI bei Anthropic kostet, gerechnet aus den Tokens jeder Antwort. Gespeichert werden nur Tagessummen je Funktion und Modell, keine Chat-Inhalte und keine Nutzer. <?= $K['since'] ? 'Gezählt wird seit ' . h(date('d.m.Y', strtotime($K['since']))) . '.' : 'Noch keine Zahlen: Gezählt wird ab der nächsten KI-Antwort.' ?></p>
+  <div class="kpis">
+    <div class="card kpi hero"><span>Kosten in <?= $range ?> Tagen</span><div class="kv"><b><?= $eur($total) ?></b></div><em><?= $num(array_sum(array_column($K['rows'], 'calls'))) ?> KI-Aufrufe</em></div>
+    <div class="card kpi"><span>Coach je Antwort</span><div class="kv"><b><?= $msgs ? $eur($perMsg) : '–' ?></b></div><em><?= $msgs ? '150 im Monat wären ' . $eur($perMsg * 150) . ', das Jahresabo bringt ' . $eur(PRO_NET_MONTH) : 'noch keine Antwort' ?></em></div>
+    <div class="card kpi"><span>Teuerste Coach-Antwort</span><div class="kv"><b><?= $msgs ? $eur($top) : '–' ?></b></div><em>ab <?= $eur(PRO_NET_MONTH / 150) ?> im Schnitt würde ein voll genutztes Jahresabo Verlust machen</em></div>
+    <div class="card kpi"><span>Günstiges Modell</span><div class="kv"><b><?= $msgs ? round($cheap / $msgs * 100) : '–' ?></b><small>%</small></div><em><?= $num($cheap) ?> von <?= $num($msgs) ?> Coach-Antworten</em></div>
+    <div class="card kpi"><span>Aus dem Zwischenspeicher</span><div class="kv"><b><?= $in ? round($read / $in * 100) : '–' ?></b><small>%</small></div><em>der Coach-Eingabe, kostet nur 5 bis 10 % des normalen Preises</em></div>
+  </div>
+  <section class="card"><div class="cardhead"><h2>Kosten je Tag</h2><span class="muted small">in Cent</span></div>
+    <?= area_chart(array_values($dayTotals), []) ?>
+    <div class="axis mono"><?php $keys = array_keys($K['daily']); foreach ([0, .25, .5, .75, 1] as $f): ?><span><?= h(date('d.m.', strtotime($keys[(int) round($f * (count($keys) - 1))]))) ?></span><?php endforeach; ?></div></section>
+  <h2 class="sub">Je Funktion und Modell</h2>
+  <div class="card tablewrap"><table><thead><tr><th>Funktion</th><th>Modell</th><th>Aufrufe</th><th>Kosten</th><th>je Aufruf</th><th>Eingabe</th><th>davon Zwischenspeicher</th><th>Ausgabe</th></tr></thead><tbody>
+  <?php foreach ($K['rows'] as $r): $all = $r['input'] + $r['cache_write'] + $r['cache_read']; ?><tr><td><?= h(AI_FEATURES[$r['feature']] ?? $r['feature']) ?></td><td><?= h($r['model']) ?></td><td class="mono"><?= $num($r['calls']) ?></td>
+    <td class="mono"><?= ai_price($r['model']) ? $eur((float) $r['eur']) : '<span class="tag s-offen">Preis fehlt</span>' ?></td><td class="mono"><?= $r['calls'] && ai_price($r['model']) ? $eur($r['eur'] / $r['calls']) : '–' ?></td>
+    <td class="mono"><?= $num($all) ?></td><td class="mono"><?= $num($r['cache_read']) ?></td><td class="mono"><?= $num($r['output']) ?></td></tr>
+  <?php endforeach; if (!$K['rows']): ?><tr><td colspan="8" class="muted">Noch keine KI-Aufrufe gezählt.</td></tr><?php endif; ?>
+  </tbody></table></div>
+  <?php if ($cols): ?><h2 class="sub">Je Tag</h2>
+  <div class="card tablewrap"><table><thead><tr><th>Tag</th><?php foreach ($cols as $f): ?><th><?= h(AI_FEATURES[$f]) ?></th><?php endforeach; ?><th>Summe</th></tr></thead><tbody>
+  <?php foreach (array_reverse($K['daily'], true) as $day => $d): if (!$d) continue; ?><tr><td class="mono"><?= h(date('d.m.Y', strtotime($day))) ?></td>
+    <?php foreach ($cols as $f): ?><td class="mono"><?= isset($d[$f]) ? $eur((float) $d[$f]['eur']) . ' <span class="muted small">' . $num($d[$f]['calls']) . '×</span>' : '–' ?></td><?php endforeach; ?><td class="mono"><b><?= $eur(array_sum(array_column($d, 'eur'))) ?></b></td></tr><?php endforeach; ?>
+  </tbody></table></div><?php endif; ?>
+  <p class="muted small">Netto in Euro, umgerechnet mit 1 $ = <?= number_format(EUR_PER_USD, 2, ',', '') ?> €. Tokens sind Textstücke von etwa 3 bis 4 Zeichen. Verbindlich ist die Abrechnung in der <a href="https://platform.claude.com" target="_blank" rel="noopener">Anthropic-Konsole</a>.</p>
 
 <?php
 // ===== Instagram: Verbindung und Automat =====
