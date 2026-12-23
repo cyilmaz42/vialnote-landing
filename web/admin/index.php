@@ -188,6 +188,16 @@ if ($method === 'POST') {
         go('p=instagram');
     }
 
+    if ($p === 'appusers' && $action === 'konto_del') {
+        require_once __DIR__ . '/../../private/app_account.php';
+        $id = (int) ($_POST['id'] ?? 0);
+        $st = app_db()->prepare('SELECT email FROM app_users WHERE id=?'); $st->execute([$id]);
+        $mail = $st->fetchColumn();
+        if ($mail !== false) delete_account($id);
+        flash($mail !== false ? "Konto $mail gelöscht." : 'Dieses Konto gibt es nicht mehr.');
+        go('p=appusers');
+    }
+
     if ($p === 'appusers' && $action === 'comp') {
         $v = in_array($_POST['comp'] ?? '', ['pro', 'lifetime'], true) ? $_POST['comp'] : null;
         comp_cols($db);
@@ -679,16 +689,20 @@ elseif ($p === 'instagram'):
 elseif ($p === 'appusers'):
     $hasApp = (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_users'")->fetchColumn();
     if ($hasApp) comp_cols($db);
+    $food = $hasApp && in_array('food', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true) ? 'food' : '0';
     $q = trim((string) ($_GET['q'] ?? ''));
-    $st = $hasApp ? $db->prepare("SELECT id, email, verified, plan, comp_plan, comp_until, created_at FROM app_users WHERE email LIKE ? ESCAPE '\\' ORDER BY comp_plan IS NULL, id DESC LIMIT 200") : null;
+    $st = $hasApp ? $db->prepare("SELECT id, email, verified, plan, comp_plan, comp_until, created_at, $food AS food FROM app_users WHERE email LIKE ? ESCAPE '\\' ORDER BY comp_plan IS NULL, id DESC LIMIT 200") : null;
     if ($st) $st->execute(['%' . addcslashes($q, '%_\\') . '%']);
     $rows = $st ? $st->fetchAll() : [];
     $PN = ['free' => 'ohne Kauf', 'pro' => 'Pro (Store)', 'lifetime' => 'Lifetime (Store)']; ?>
   <p class="intro">Alle Konten aus der App. Mit „Freischalten“ bekommt ein Konto Pro oder Lifetime ohne Kauf, z. B. deine Testkonten oder Tester als Dankeschön. Mit Datum endet es danach von selbst, ohne Datum gilt es unbefristet. Das gilt sofort für den KI-Coach und alles, was Pro braucht, auch in der App-Version, die schon auf dem Handy ist.</p>
+  <p class="intro">„Löschen“ entfernt ein Konto endgültig mit allen Daten auf dem Server. Ein Abo bei Apple oder Google wird dadurch nicht gekündigt, das kann nur die Person selbst im Store.</p>
   <form method="get" class="row"><input type="hidden" name="p" value="appusers"><input type="search" name="q" value="<?= h($q) ?>" placeholder="E-Mail suchen"><button class="btn ghost">Suchen</button></form>
   <div class="card tablewrap"><table><thead><tr><th>E-Mail</th><th class="hide-sm">Angelegt</th><th class="hide-sm">Gekauft</th><th>Freischaltung</th></tr></thead><tbody>
   <?php foreach ($rows as $r): ?><tr>
-    <td><?= h($r['email']) ?><?php if (!$r['verified']): ?> <span class="tag s-offen" title="E-Mail noch nicht bestätigt">unbestätigt</span><?php endif; ?></td>
+    <td><?= h($r['email']) ?><?php if (!$r['verified']): ?> <span class="tag s-offen" title="E-Mail noch nicht bestätigt">unbestätigt</span><?php endif; ?><br><form method="post" class="inline" data-confirm="<?= h("Konto {$r['email']} endgültig löschen?\n\nAlle Einträge, Fotos, das KI-Gedächtnis und die Anmeldungen auf dem Server sind dann weg. Das lässt sich nicht rückgängig machen."
+        . ($r['plan'] === 'pro' || $r['food'] ? "\n\nACHTUNG: Dieses Konto hat ein laufendes Store-Abo. Es wird hier NICHT gekündigt. Die Person zahlt weiter, bis sie selbst bei Apple oder Google kündigt." : '')
+        . ($r['plan'] === 'lifetime' ? "\n\nACHTUNG: Dieses Konto hat Lifetime im Store gekauft. Der Kauf wird dadurch nicht erstattet." : '')) ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="appusers"><input type="hidden" name="id" value="<?= (int) $r['id'] ?>"><button name="action" value="konto_del" class="link danger" aria-label="Konto <?= h($r['email']) ?> löschen">Löschen</button></form></td>
     <td class="mono hide-sm"><?= h(date('d.m.Y', strtotime($r['created_at'] . ' UTC'))) ?></td>
     <td class="hide-sm"><?= h($PN[$r['plan']] ?? $r['plan']) ?></td>
     <td><form method="post" class="inline" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="appusers"><input type="hidden" name="id" value="<?= (int) $r['id'] ?>"><input type="hidden" name="q" value="<?= h($q) ?>">

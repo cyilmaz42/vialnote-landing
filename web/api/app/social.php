@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/../../../private/app_lib.php';
 require __DIR__ . '/../../../private/passkey_lib.php';
-require __DIR__ . '/../../../private/social_lib.php';
+require_once __DIR__ . '/../../../private/social_lib.php';
 // {op}: nonce (Einmal-Aufgabe für Apple) | login {provider, token, code?, healthConsent?} | link (angemeldet: Zugang mit dem Konto verbinden)
 $b = read_json();
 $db = app_db();
