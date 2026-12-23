@@ -20,6 +20,7 @@ function limit_attempts(string $kind, int $max): void
 {
     $db = app_db();
     $db->exec("DELETE FROM app_attempts WHERE created_at < datetime('now','-1 day')");
+    $db->exec("DELETE FROM subscribers WHERE status='pending' AND created_at < datetime('now','-7 days')"); // Datenschutz: höchstens 7 Tage, auch wenn sich lange niemand neu einträgt
     $st = $db->prepare("SELECT COUNT(*) FROM app_attempts WHERE ip_hash=? AND kind=? AND created_at > datetime('now','-1 hour')");
     $st->execute([ip_hash(), $kind]);
     $n = (int) $st->fetchColumn();
