@@ -38,7 +38,7 @@ main.page{max-width:980px}
 .steps li::before{content:counter(s);width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:18px;color:var(--bg);background:var(--c);box-shadow:0 0 30px var(--c)}
 .steps li:nth-child(1){--c:var(--k)}.steps li:nth-child(2){--c:var(--cy)}.steps li:nth-child(3){--c:var(--em)}
 .banner{margin-top:28px;border-radius:22px;overflow:hidden;background:linear-gradient(135deg,rgba(var(--k-rgb),.18),rgba(var(--em-rgb),.12));border:1px solid rgba(255,255,255,.12);display:flex;flex-wrap:wrap;align-items:center}
-.banner img{display:block;flex:1 1 320px;max-width:min(100%,440px);height:auto}
+.banner .mini{flex:1 1 300px;display:flex;gap:14px;justify-content:center;padding:22px 16px 0}.banner .mini .ph{width:140px;border-bottom:0;border-radius:24px 24px 0 0;aspect-ratio:520/900}
 .banner div{flex:1 1 260px;padding:22px 24px}
 .banner h3{margin:0 0 6px;font-family:var(--head);font-size:20px;color:#fff}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:16px}
@@ -78,11 +78,11 @@ a#tg{display:flex;align-items:center;justify-content:center;box-sizing:border-bo
 <div class="hero"><div>
 <span class="eyebrow">● Beta · iPhone &amp; Android</span>
 <h1 class="big">Teste Vialnote vor allen anderen</h1>
-<p class="lead">Vialnote ist ein privates Tagebuch für Peptide, Vials und Körperwerte. Bevor die App in den Stores startet, suchen wir Leute, die sie im Alltag ausprobieren und uns ehrlich sagen, was gut ist und was nervt. Der Test kostet dich nichts.</p>
+<p class="lead">Vialnote ist dein digitales Vial-Tagebuch: Plan, Vorrat, Körperwerte, Ernährung und Training an einem Ort. Bevor die App in den Stores startet, suchen wir Leute, die sie im Alltag ausprobieren und uns ehrlich sagen, was gut ist und was nervt. Der Test kostet dich nichts.</p>
 <div class="ctarow"><a class="btn cta" href="#anmelden">Jetzt Tester werden</a><span class="places" hidden></span></div>
-<div class="chips"><span>Plan &amp; Erinnerungen</span><span>Vials &amp; Vorrat</span><span>Ziele</span><span>Verlauf &amp; Grafiken</span><span>KI-Coach</span><span>Widget &amp; Uhr</span></div>
+<div class="chips"><span>Plan &amp; Erinnerungen</span><span>Vials &amp; Vorrat</span><span>Ziele</span><span>Ernährung &amp; Training</span><span>KI-Coach</span><span>Widget &amp; Uhr</span></div>
 </div>
-<div class="phones" aria-hidden="true"><div class="ph l"><img src="/img/f-ziele.webp" alt="" width="520" height="1125" decoding="async"></div><div class="ph m"><img src="/img/f-highlight.webp" alt="" width="520" height="1125" decoding="async"></div><div class="ph r"><img src="/img/f-verlauf.webp" alt="" width="520" height="1125" decoding="async"></div></div>
+<div class="phones" aria-hidden="true"><div class="ph l"><img src="/img/f-ziele.webp" alt="" width="520" height="1125" decoding="async"></div><div class="ph m"><img src="/img/f-highlight.webp" alt="" width="520" height="1125" decoding="async"></div><div class="ph r"><img src="/img/f-training.webp" alt="" width="520" height="1125" decoding="async"></div></div>
 </div>
 <p class="gift"><b>Unser Dankeschön: 1 Jahr Pro.</b> Wer bis zum Store-Start mittestet, bekommt ab dann das erste Jahr Pro geschenkt. Es endet von selbst, ohne Abo. Du brauchst dafür nur ein Konto in der App mit der E-Mail, die du unten einträgst.</p>
 
@@ -93,7 +93,7 @@ a#tg{display:flex;align-items:center;justify-content:center;box-sizing:border-bo
 <li class="glass"><span><b>Installieren und loslegen.</b> Link öffnen, App installieren, ausprobieren. Feedback schickst du einfach als Antwort auf unsere Mail.</span></li>
 </ol>
 
-<div class="banner"><img src="/img/f-pens.webp" alt="Vials in der App mit Füllstand und Reichweite" width="800" height="457" loading="lazy" decoding="async"><div><h3>Alles an einem Ort</h3><p style="margin:0">Vials mit Füllstand, Plan mit Erinnerungen, Körperwerte und Ziele. Du testest die echte App, so wie sie in die Stores kommt.</p></div></div>
+<div class="banner"><div class="mini"><div class="ph"><img src="/img/f-zufuhr.webp" alt="Zufuhr mit Wasser, Eiweiß und Kalorien" width="520" height="1125" loading="lazy" decoding="async"></div><div class="ph"><img src="/img/f-essen.webp" alt="Essen eintragen mit Foto-Erkennung" width="390" height="844" loading="lazy" decoding="async"></div></div><div><h3>Alles an einem Ort</h3><p style="margin:0">Plan mit Erinnerungen, Vorrat, Körperwerte, Ernährung, Training und Ziele. Du testest die echte App, so wie sie in die Stores kommt.</p></div></div>
 
 <h2>Auf deinem Handy</h2>
 <div class="two">
@@ -129,7 +129,7 @@ a#tg{display:flex;align-items:center;justify-content:center;box-sizing:border-bo
 <h2>Gut zu wissen</h2>
 <ul class="good">
 <li class="glass">Es ist eine Testversion. Wenn etwas hakt, sag uns Bescheid, genau dafür ist der Test da.</li>
-<li class="glass">Vialnote ist ein Tagebuch, kein Medizinprodukt, und gibt keine Dosierempfehlungen.</li>
+<li class="glass">Vialnote ist ein Tagebuch, kein Medizinprodukt, und gibt keine medizinischen Empfehlungen.</li>
 <li class="glass">Die App ist ab 18 Jahren.</li>
 </ul>
 <p style="font-size:13px;color:#A3A8C3;margin-top:40px"><a href="/impressum.html" style="color:inherit">Impressum</a> · <a href="/datenschutz.html" style="color:inherit">Datenschutz</a></p>
