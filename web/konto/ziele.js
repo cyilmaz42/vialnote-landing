@@ -129,6 +129,8 @@ var VNZ = (() => { // var: konto.js liest es als window.VNZ
   const pausedOn = (p, key) => (p.pauses || []).find((x) => key >= x.from && (!x.to || key <= x.to));
   /** Verbraucht dieser Plan heute Vorrat? Nicht, wenn er vorbei ist oder das Peptid pausiert. */
   const running = (p, s, now) => s.peptideId === p.id && !(s.until && s.until < dayKey(now)) && !pausedOn(p, dayKey(now));
+  /** Alle laufenden Pläne enden, bevor der Vorrat (days Tage) leer ist: nichts nachzubestellen. */
+  const lastsToEnd = (p, sch, days, now) => { const end = noKey(dayNo(dayKey(now)) + days); return sch.filter((s) => running(p, s, now)).every((s) => !!s.until && s.until < end); };
   const takenOn = (s, key, d) => d.logs.find((l) => l.scheduleId === s.id && dayKey(new Date(l.at)) === key);
   /** Geplante Einträge eines Tages: { sc, p, log }. */
   function plannedFor(day, d) {
@@ -145,5 +147,5 @@ var VNZ = (() => { // var: konto.js liest es als window.VNZ
     return hit && hit.id;
   }
 
-  return { dueOn, pausedOn, running, plannedFor, planFor, KINDS, isDaily, goalSeries, goalStages, goalState, goalProblem, HEALTH, healthValue, healthSummary };
+  return { dueOn, pausedOn, running, lastsToEnd, plannedFor, planFor, KINDS, isDaily, goalSeries, goalStages, goalState, goalProblem, HEALTH, healthValue, healthSummary };
 })();

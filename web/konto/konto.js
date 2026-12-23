@@ -61,6 +61,7 @@
   const expiryDays = (p) => { if (!p.expiresAt) return null; const [y, m, dd] = p.expiresAt.split('-').map(Number), n = new Date(); return Math.round((new Date(y, m - 1, dd) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5); };
   const expiryNote = (p) => { const x = expiryDays(p); if (x === null) return null; if (x < 0) return { text: `Abgelaufen seit ${fmtDe(p.expiresAt)}`, warn: true }; if (x <= 30) return { text: x === 0 ? 'Läuft heute ab' : `Läuft in ${x} ${x === 1 ? 'Tag' : 'Tagen'} ab (${fmtDe(p.expiresAt)})`, warn: true }; return { text: `Haltbar bis ${fmtDe(p.expiresAt)}`, warn: false }; };
   const daysLeft = (p, sch) => { const u = dailyUse(p, sch); return u > 0 ? Math.floor(totalLeft(p) / u) : null; };
+  const isLow = (p, sch) => { const n = daysLeft(p, sch); return n !== null && n <= p.reorderDays && !VNZ.lastsToEnd(p, sch, n, new Date()); };
   const monthCost = (p, sch) => { const u = dailyUse(p, sch); return p.price && p.mgPerVial > 0 && u > 0 ? (p.price / p.mgPerVial) * u * 30 : null; };
   const plannedFor = (day) => VNZ.plannedFor(day, state.data);
   const inUse = (d) => d.peptides.filter((p) => !p.archived);
@@ -434,7 +435,7 @@
     const moodAvg = mood.length ? mood.reduce((n, x) => n + x.mood, 0) / mood.length : null;
     const bp = metricsOf('bp').filter((m) => inRange(m.at));
     const cost = d.peptides.reduce((n, p) => n + (monthCost(p, d.schedules) || 0), 0);
-    const low = inUse(d).map((p) => ({ p, days: daysLeft(p, d.schedules) })).filter((x) => x.days !== null && x.days <= x.p.reorderDays);
+    const low = inUse(d).map((p) => ({ p, days: daysLeft(p, d.schedules) })).filter((x) => isLow(x.p, d.schedules));
     const perPep = d.peptides.map((p) => ({ p, n: doses.filter((l) => l.peptideId === p.id).length })).filter((x) => x.n).sort((a, b) => b.n - a.n);
     const sym = {}; d.metrics.filter((m) => m.kind === 'symptom' && inRange(m.at)).forEach((m) => (m.tags || []).forEach((t) => (sym[t] = (sym[t] || 0) + 1)));
     const now = new Date();
@@ -456,7 +457,7 @@
         card('c6', 'Plan-Kalender', `${range} Tage`, heatmap(days)),
         card('c6', 'Blutdruck', bp.length ? `${bp.length} Messungen` : null, lineChart([{ name: 'Oben', color: '#4C82FF', points: bp.map((m) => [Date.parse(m.at), m.sys]) }, { name: 'Unten', color: '#22D3EE', points: bp.map((m) => [Date.parse(m.at), m.dia]) }], { noArea: true, h: 200, fmt: (v) => String(Math.round(v)), empty: 'Noch kein Blutdruck im Zeitraum.' })),
         card('c4', 'Vorrat', 'Tage bei deinem Plan', bars(inUse(d).map((p) => ({ p, days: daysLeft(p, d.schedules) })).filter((x) => x.days !== null).sort((a, b) => a.days - b.days)
-          .map((x) => ({ label: x.p.name, value: x.days, mark: x.p.reorderDays, color: x.days <= x.p.reorderDays ? 'var(--warn)' : hsl(x.p.hue || 200), text: `${x.days} T` })), { max: 90, empty: 'Kein Plan, darum keine Vorratsrechnung.' })),
+          .map((x) => ({ label: x.p.name, value: x.days, mark: x.p.reorderDays, color: isLow(x.p, d.schedules) ? 'var(--warn)' : hsl(x.p.hue || 200), text: `${x.days} T` })), { max: 90, empty: 'Kein Plan, darum keine Vorratsrechnung.' })),
         card('c4', 'Injektionen je Peptid', `${range} Tage`, bars(perPep.map((x) => ({ label: x.p.name, value: x.n, color: hsl(x.p.hue || 200), text: String(x.n) })), { empty: 'Keine Injektionen im Zeitraum.' })),
         card('c4', 'Nebenwirkungen', `${range} Tage`, bars(Object.entries(sym).sort((a, b) => b[1] - a[1]).map(([t, n]) => ({ label: t, value: n, color: 'var(--warn)', text: `${n}×` })), { empty: 'Keine Nebenwirkungen eingetragen.' })),
         card('c12', 'Zuletzt', null, recent.length ? table(recent, false) : empty('Noch keine Einträge.'),
@@ -705,7 +706,7 @@
         h('td', { class: 'mono' }, `${de(p.mgPerVial)} mg`, p.pen ? null : h('div', { class: 'muted small' }, `${de(p.waterMl)} ml Wasser`)),
         h('td', { class: 'mono' }, `${de(p.currentLeft)} mg`, h('div', { class: 'meter' }, h('i', { style: `width:${p.mgPerVial > 0 ? Math.min(100, (p.currentLeft / p.mgPerVial) * 100) : 0}%;background:${hsl(p.hue || 200)}` }))),
         h('td', { class: 'mono' }, String(stockCount(p)), stockCount(p) ? h('div', { class: 'muted small' }, p.stock.map((g) => `${g.count}×${de(g.mg)} mg`).join(', ')) : null),
-        h('td', { class: 'mono', style: days !== null && days <= p.reorderDays ? 'color:var(--warn)' : '' }, days === null ? '–' : tage(days)),
+        h('td', { class: 'mono', style: isLow(p, d.schedules) ? 'color:var(--warn)' : '' }, days === null ? '–' : tage(days)),
         h('td', { style: 'min-width:170px' }, plans.length ? plans.map((x) => h('div', { class: 'small' }, h('span', { class: 'mono' }, x.time), ` · ${planText(x)} · `, h('span', { class: 'mono' }, p.pen ? doseText(p, x.units) : `${de(x.units)} U = ${mgx(x.units * mgPerUnit(p))}`))) : h('span', { class: 'muted' }, 'kein Plan'), (() => { const x = VNZ.pausedOn(p, todayKey); return x ? h('div', { class: 'small', style: 'color:var(--warn);font-weight:600' }, x.to ? `Pausiert bis ${fmtDe(x.to)}` : 'Pausiert') : null; })()),
         h('td', { class: 'mono' }, cost !== null ? money(cost) : '–'),
         h('td', { class: 'small muted' }, [p.lot ? `Charge ${p.lot}` : '', p.vendor || ''].filter(Boolean).join(' · ') || '–', (() => { const e = expiryNote(p); return e ? h('div', { style: e.warn ? 'color:var(--warn);font-weight:600' : '' }, e.text) : null; })()),

@@ -26,6 +26,7 @@ assert.match(Z.goalProblem({ ...g, target: 55 }, 'male', 178), /Untergewicht/); 
       const every = maybe(0.7, () => int(1, 15)), S = { id: 's', peptideId: 'p', time: one(['08:00', '20:00']), units: 10, days: every ? [] : [1, 4], every, from: every ? key(int(1, 20)) : undefined, until: maybe(0.3, () => key(int(20, 60))), fixed: maybe(0.3, () => true), moves };
       const logs = Array.from({ length: int(0, 8) }, (_, j) => ({ id: 'l' + j, peptideId: 'p', scheduleId: one(['s', 's', undefined]), units: 10, mg: 1, at: new Date(2026, 10, int(1, 60), 9).toISOString() }));
       const D = { peptides: [{ id: 'p', name: 'X', mgPerVial: 10, waterMl: 1, stock: [], currentLeft: 5, pauses: maybe(0.3, () => [{ from: key(int(1, 60)), to: maybe(0.6, () => key(60)) }]) }], schedules: [S, { ...S, id: 's2', time: '12:00', every: 3, days: [], from: key(2) }], logs, metrics: [] };
+      { const pep = { ...D.peptides[0], reorderDays: 30 }, n = L.daysLeft(pep, D.schedules); assert.equal(n !== null && n <= 30 && !Z.lastsToEnd(pep, D.schedules, n, new Date()), L.needsReorder(pep, D.schedules)); }
       for (let n = 1; n <= 70; n++) {
         const day = new Date(2026, 10, n, 11), web = Z.plannedFor(day, D).map((x) => [x.sc.id, x.log && x.log.id]), app = L.plannedFor(day, D).map((x) => [x.schedule.id, x.log && x.log.id]);
         assert.deepEqual(web, app); assert.equal(Z.planFor(D, 'p', day), L.planFor(D, 'p', day));
