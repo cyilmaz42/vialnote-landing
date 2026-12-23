@@ -378,3 +378,13 @@ label.check{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .msghist td{overflow-wrap:anywhere}.msghist td.right{white-space:nowrap;overflow-wrap:normal}
 .tgmsg{margin-bottom:14px}.tgmsg p{overflow-wrap:anywhere}
 tr.grp th{padding-top:22px;font-size:13px;color:var(--text)}a.ext{white-space:nowrap}
+/* Schlüssel */
+.key-ok{--kc:var(--green)}.key-miss{--kc:var(--amber)}.key-opt{--kc:var(--faint)}
+.keydot{display:inline-block;width:9px;height:9px;flex:none;border-radius:50%;background:var(--kc)}
+.keysum{display:flex;gap:14px 24px;flex-wrap:wrap;align-items:center;justify-content:space-between}.keysum p{margin:4px 0 0}.keysum .chips{margin:0}
+.keysum .chip{display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.keycard{scroll-margin-top:16px}.keycard.key-miss{border-color:color-mix(in srgb,var(--amber) 50%,transparent)}
+.keycard h3{margin:0;font-size:15px;display:flex;align-items:center;gap:10px}.keycard .cardhead{margin-bottom:6px}.keycard>p{margin:0}
+.keycard dl{margin:12px 0;display:flex;flex-wrap:wrap;gap:8px 32px}.keycard dt{font-size:12px;color:var(--muted)}.keycard dd{margin:2px 0 0;font-size:14px;overflow-wrap:anywhere}
+.keycard summary{cursor:pointer;font-size:13.5px;font-weight:500;padding:6px 0}.keycard textarea{margin-bottom:10px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

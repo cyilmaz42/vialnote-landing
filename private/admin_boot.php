@@ -346,7 +346,7 @@ function admin_insights(array $S): array
     if ($S['reviews']['open']) $out[] = ['warn', $S['reviews']['open'] . ' Bewertung' . ($S['reviews']['open'] > 1 ? 'en warten' : ' wartet') . ' auf eine Antwort.', '?p=reviews'];
     $top = array_key_first(array_filter($S['feedback']['votes']));
     if ($top) $out[] = ['info', 'Meistgewünscht ist „' . (VOTE_LABELS[$top] ?? $top) . '“ mit ' . $S['feedback']['votes'][$top] . ' Stimmen.', '?p=feedback'];
-    if (!ai_provider_key()) $out[] = ['info', 'KI-Assistent wartet noch auf den API-Schlüssel.', '?p=ai'];
+    if (!ai_provider_key()) $out[] = ['info', 'KI-Assistent wartet noch auf den API-Schlüssel.', '?p=keys#k-anthropic'];
     return $out;
 }
 
@@ -364,6 +364,7 @@ function icon(string $k): string
         'templates' => 'M4 6h16v12H4zM4 7l8 6 8-6',
         'instagram' => 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M17.5 6.5h.01',
         'ai' => 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
+        'keys' => 'M6 11h12v10H6zM8.5 11V7a3.5 3.5 0 0 1 7 0v4M12 15v2',
         'downloads' => 'M12 3v12M7 10l5 5 5-5M4 21h16',
         'kosten' => 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6',
         'plans' => 'M3 7h18v12H3zM3 11h18M7 15h4',
