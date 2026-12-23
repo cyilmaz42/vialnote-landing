@@ -7,6 +7,18 @@ $SCHEMA = require __DIR__ . '/../../private/admin_schema.php';
 const TESTER_CONSENT = 'Ich bin einverstanden, dass Vialnote meine Angaben speichert und mich per E-Mail und, wenn ich das wähle, über den Telegram-Kanal zum Test kontaktiert. '
     . 'Bei Android wird meine Google-Adresse in die Testerliste bei Google Play eingetragen. Widerruf jederzeit per Mail an hallo@vialnote.de.';
 
+// Plätze: Höchstzahl im Dashboard (Tester → Links und Einladungstexte), inaktive Tester zählen nicht.
+function tester_places(): array
+{
+    $db = db();
+    $max = ig_get('tester_max');
+    $max = ctype_digit($max) && (int) $max > 0 ? (int) $max : 20;
+    $used = $db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='a_testers'")->fetchColumn()
+        ? (int) $db->query("SELECT COUNT(*) FROM a_testers WHERE COALESCE(status, '') != 'inaktiv'")->fetchColumn() : 0;
+    return ['max' => $max, 'frei' => max(0, $max - $used)];
+}
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') respond(['ok' => true] + tester_places());
+
 $body = require_post();
 foreach (['name', 'kontakt', 'geraet', 'gmail', 'konto_email'] as $k) if (isset($body[$k]) && !is_string($body[$k])) respond(['ok' => false, 'error' => 'bad_request'], 400);
 if (!empty($body['website'])) respond(['ok' => true]); // honeypot
@@ -55,6 +67,8 @@ if ($t = $st->fetch()) {
     }
     respond($done);
 }
+
+if (tester_places()['frei'] < 1) respond(['ok' => false, 'error' => 'voll'], 409); // Bekannte Tester (oben) kommen trotzdem durch
 
 $db->prepare("INSERT INTO a_testers (name, geraet, gmail, konto_email, kontakt, play_liste, status, notiz, ip_hash) VALUES (?,?,?,?,?,?,?,?,?)")
     ->execute([$name, $dev, $gmail ?: null, $konto ?: null, $kontakt, $dev === 'android' ? 'nein' : null, 'neu', 'Selbst ' . $note, $hash]);

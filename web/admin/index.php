@@ -312,10 +312,11 @@ if ($method === 'POST') {
         $bad = 0;
         foreach (TESTER_DEFAULTS as $k => $d) {
             $v = str_replace("\r\n", "\n", trim((string) ($_POST[$k] ?? '')));
+            if ($k === 'tester_max' && $v !== '' && !ctype_digit($v)) { $bad++; continue; }
             if (str_starts_with($k, 'tester_link') || $k === 'tester_play_console') { if ($v !== '' && !preg_match('#^https://#', $v)) { $bad++; continue; } }
             setting($k, $v === $d ? '' : mb_substr($v, 0, 4000)); // leer = Startwert
         }
-        flash($bad ? 'Gespeichert, aber ein Link ohne https:// wurde nicht übernommen.' : 'Einladung gespeichert.');
+        flash($bad ? 'Gespeichert, aber ein Link ohne https:// oder eine ungültige Platzzahl wurde nicht übernommen.' : 'Einladung gespeichert.');
         go('p=testers');
     }
 
@@ -1027,6 +1028,7 @@ elseif ($def):
   <?php if ($p === 'testers'): ?>
   <details class="card form testercfg"><summary><b>Links und Einladungstexte</b> <span class="muted small">Platzhalter: {vorname}, {name}, {link}, {gmail}</span></summary>
     <form method="post" class="grid"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="testers">
+      <label>Plätze auf der Tester-Seite (inaktive zählen nicht)<input name="tester_max" type="number" min="1" value="<?= h(tester_cfg('tester_max')) ?>"></label>
       <label>iPhone: TestFlight-Link<input name="tester_link_iphone" value="<?= h(tester_cfg('tester_link_iphone')) ?>"></label>
       <label>Android: Play-Testlink<input name="tester_link_android" value="<?= h(tester_cfg('tester_link_android')) ?>"></label>
       <label class="wide">Play Console: Seite mit der Testerliste<input name="tester_play_console" value="<?= h(tester_cfg('tester_play_console')) ?>"></label>

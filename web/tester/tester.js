@@ -12,6 +12,7 @@ const ERR = {
   kontakt: 'Bitte wähl aus, ob du Neuigkeiten per Telegram oder E-Mail möchtest.',
   adult: 'Der Test ist erst ab 18 Jahren.',
   consent: 'Bitte bestätige die Einwilligung, damit wir dir den Link schicken dürfen.',
+  voll: 'Leider sind gerade alle Plätze vergeben. Schau in ein paar Tagen wieder vorbei.',
   rate: 'Zu viele Versuche. Bitte probier es in einer Stunde noch einmal.',
 };
 const say = (t, ok) => { msg.textContent = t; msg.className = 'msg ' + (ok ? 'ok' : 'err'); };
@@ -47,8 +48,28 @@ form.addEventListener('submit', async (ev) => {
     form.reset(); gm.hidden = true; mh.textContent = mhText;
     tg.hidden = !r.kanal;
     if (r.kanal) tg.href = r.kanal;
+    loadPlaces(true);
     say((d.geraet === 'iphone'
       ? 'Danke, du bist eingetragen! Wir schicken dir den Link per E-Mail (schau auch im Spam-Ordner nach). Lade dir schon mal die App TestFlight aus dem App Store.'
       : 'Danke, du bist eingetragen! Wir schalten deine Google-Adresse frei und schicken dir den Link per E-Mail (schau auch im Spam-Ordner nach).') + (r.kanal ? ' Tritt jetzt noch unserem Telegram-Kanal bei:' : ''), true);
-  } else say(ERR[r.error] || 'Da ist etwas schiefgelaufen. Bitte versuch es später noch einmal.');
+  } else {
+    if (r.error === 'voll') loadPlaces(false);
+    say(ERR[r.error] || 'Da ist etwas schiefgelaufen. Bitte versuch es später noch einmal.');
+  }
 });
+
+// Freie Plätze anzeigen; bei 0 ersetzt ein Hinweis das Formular.
+const showPlaces = (frei, max, keepForm) => {
+  document.querySelectorAll('.places').forEach((el) => {
+    el.textContent = frei > 0 ? `Noch ${frei} von ${max} Plätzen frei` : 'Alle Plätze vergeben';
+    el.classList.toggle('low', frei > 0 && frei <= 5);
+    el.classList.toggle('zero', frei < 1);
+    el.hidden = false;
+  });
+  if (keepForm) return; // nach der eigenen Anmeldung bleibt die Bestätigung im Formular sichtbar
+  form.hidden = frei < 1;
+  document.getElementById('full').hidden = frei > 0;
+};
+const loadPlaces = (keepForm) => fetch('/api/tester.php', { cache: 'no-store' }).then((r) => r.json())
+  .then((r) => { if (r.ok) showPlaces(r.frei, r.max, keepForm); }).catch(() => {});
+loadPlaces(false);

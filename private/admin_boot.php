@@ -104,6 +104,7 @@ function ai_key(): string { return (string) cfg('anthropic_api_key') ?: setting(
 
 // Tester-Einladung: Links und Texte sind im Dashboard änderbar, das hier sind die Startwerte.
 const TESTER_DEFAULTS = [
+    'tester_max' => '20', // Plätze auf vialnote.de/tester (inaktive Tester zählen nicht)
     'tester_link_iphone' => 'https://testflight.apple.com/join/ZavQbuHC',
     'tester_link_android' => 'https://play.google.com/apps/internaltest/4700016886326301625',
     'tester_play_console' => 'https://play.google.com/console/u/1/developers/5245828836886194965/app/4976092659472400499/tracks/internal-testing?tab=testers',
