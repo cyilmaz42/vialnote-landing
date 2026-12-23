@@ -1,4 +1,4 @@
-// Ziele und Health-Werte: reine Rechenlogik, gleiche Regeln wie src/logic.ts der App (goalSeries, goalStages, goalState, goalProblem, healthValue, healthSummary).
+// Ziele und Health-Werte: reine Rechenlogik, gleiche Regeln wie src/logic.ts der App (dueOn, plannedFor, planFor, goalSeries, goalStages, goalState, goalProblem, healthValue, healthSummary).
 // Ändert sich dort etwas, hier nachziehen. Selbsttest: node tools/ziele_test.js
 'use strict';
 var VNZ = (() => { // var: konto.js liest es als window.VNZ
@@ -91,5 +91,59 @@ var VNZ = (() => { // var: konto.js liest es als window.VNZ
     }
     return out;
   }
-  return { KINDS, isDaily, goalSeries, goalStages, goalState, goalProblem, HEALTH, healthValue, healthSummary };
+  // --- Plan: nächster Termin zählt ab der echten Spritze, verschoben/ausgelassen, Pause, Enddatum (dueOn, pausedOn, planFor in logic.ts) ---
+  const dayNo = (key) => { const [y, m, d] = key.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+  const noKey = (n) => new Date(n * 864e5).toISOString().slice(0, 10);
+  const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  function plannedOn(s, day) {
+    const key = dayKey(day);
+    if (s.from && key < s.from) return false; // Plan hat noch nicht begonnen
+    if (!s.every) return s.days.includes(day.getDay());
+    return (dayNo(key) - dayNo(s.from || key)) % s.every === 0;
+  }
+  const floating = (s) => (s.every || 0) > 1 && !s.fixed && !!s.from;
+  const chains = new WeakMap();
+  function chain(s, logs, to) {
+    const hit = chains.get(s);
+    if (hit && hit.logs === logs && hit.end >= to) return hit.days;
+    const end = to + 400, days = new Set(), moves = s.moves || {};
+    const taken = logs.filter((l) => l.scheduleId === s.id).map((l) => dayNo(dayKey(new Date(l.at)))).sort((a, b) => a - b);
+    let due = dayNo(s.from), last = due - 1, i = 0;
+    while (due <= end) {
+      let next; // kann mehrmals verschoben sein, immer nach hinten
+      while ((next = moves[noKey(due)]) && dayNo(next) > due) due = dayNo(next);
+      while (i < taken.length && taken[i] <= last) i++;
+      if (taken[i] < due + s.every) due = taken[i];
+      else if (next === '') { last = due; due += s.every; continue; }
+      days.add(due); last = due; due += s.every;
+    }
+    chains.set(s, { logs, end, days });
+    return days;
+  }
+  function dueOn(s, day, logs) {
+    const key = dayKey(day);
+    if (s.until && key > s.until) return false;
+    if (floating(s)) return chain(s, logs, dayNo(key)).has(dayNo(key));
+    return (s.moves || {})[key] === undefined && (plannedOn(s, day) || Object.values(s.moves || {}).includes(key));
+  }
+  const pausedOn = (p, key) => (p.pauses || []).find((x) => key >= x.from && (!x.to || key <= x.to));
+  /** Verbraucht dieser Plan heute Vorrat? Nicht, wenn er vorbei ist oder das Peptid pausiert. */
+  const running = (p, s, now) => s.peptideId === p.id && !(s.until && s.until < dayKey(now)) && !pausedOn(p, dayKey(now));
+  const takenOn = (s, key, d) => d.logs.find((l) => l.scheduleId === s.id && dayKey(new Date(l.at)) === key);
+  /** Geplante Einträge eines Tages: { sc, p, log }. */
+  function plannedFor(day, d) {
+    const key = dayKey(day);
+    return d.schedules.filter((s) => dueOn(s, day, d.logs)).map((sc) => ({ sc, p: d.peptides.find((p) => p.id === sc.peptideId), log: takenOn(sc, key, d) }))
+      .filter((x) => x.p && (x.log || !pausedOn(x.p, key))).sort((a, b) => a.sc.time.localeCompare(b.sc.time));
+  }
+  /** Zu welchem Plan eine Injektion gehört: der offene Termin des Tages, sonst ein mitwandernder Plan. */
+  function planFor(d, pid, when) {
+    const t = when.getHours() * 60 + when.getMinutes(), key = dayKey(when), p = d.peptides.find((x) => x.id === pid);
+    const near = (a, b) => Math.abs(mins(a.time) - t) - Math.abs(mins(b.time) - t);
+    const hit = plannedFor(when, d).filter((x) => x.p.id === pid && !x.log).map((x) => x.sc).sort(near)[0]
+      || d.schedules.filter((s) => s.peptideId === pid && floating(s) && key >= s.from && !(s.until && key > s.until) && p && !pausedOn(p, key) && !takenOn(s, key, d)).sort(near)[0];
+    return hit && hit.id;
+  }
+
+  return { dueOn, pausedOn, running, plannedFor, planFor, KINDS, isDaily, goalSeries, goalStages, goalState, goalProblem, HEALTH, healthValue, healthSummary };
 })();

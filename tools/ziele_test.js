@@ -20,6 +20,17 @@ assert.match(Z.goalProblem({ ...g, target: 55 }, 'male', 178), /Untergewicht/); 
       assert.deepEqual(Z.goalState(G, ms), L.goalState(G, ms)); assert.deepEqual(Z.healthSummary(ms, at(8)), L.healthSummary(ms, at(8)));
       assert.equal(!!Z.goalProblem(G, 'female', 170), !!L.goalProblem(G, 'female', 170)); ms.filter((m) => m.kind === 'health').forEach((m) => assert.equal(Z.healthValue(m), L.healthValue(m)));
     }
+    const key = (n) => new Date(Date.UTC(2026, 10, n)).toISOString().slice(0, 10), maybe = (p, v) => (Math.random() < p ? v() : undefined), int = (a, b) => Math.floor(r(a, b));
+    for (let i = 0; i < 1500; i++) { // Pläne: verschoben, ausgelassen, Pause, Enddatum, früher/später gespritzt
+      const moves = maybe(0.6, () => Object.fromEntries(Array.from({ length: 4 }, () => { const k = int(1, 60); return [key(k), Math.random() < 0.4 ? '' : key(k + int(1, 7))]; })));
+      const every = maybe(0.7, () => int(1, 15)), S = { id: 's', peptideId: 'p', time: one(['08:00', '20:00']), units: 10, days: every ? [] : [1, 4], every, from: every ? key(int(1, 20)) : undefined, until: maybe(0.3, () => key(int(20, 60))), fixed: maybe(0.3, () => true), moves };
+      const logs = Array.from({ length: int(0, 8) }, (_, j) => ({ id: 'l' + j, peptideId: 'p', scheduleId: one(['s', 's', undefined]), units: 10, mg: 1, at: new Date(2026, 10, int(1, 60), 9).toISOString() }));
+      const D = { peptides: [{ id: 'p', name: 'X', mgPerVial: 10, waterMl: 1, stock: [], currentLeft: 5, pauses: maybe(0.3, () => [{ from: key(int(1, 60)), to: maybe(0.6, () => key(60)) }]) }], schedules: [S, { ...S, id: 's2', time: '12:00', every: 3, days: [], from: key(2) }], logs, metrics: [] };
+      for (let n = 1; n <= 70; n++) {
+        const day = new Date(2026, 10, n, 11), web = Z.plannedFor(day, D).map((x) => [x.sc.id, x.log && x.log.id]), app = L.plannedFor(day, D).map((x) => [x.schedule.id, x.log && x.log.id]);
+        assert.deepEqual(web, app); assert.equal(Z.planFor(D, 'p', day), L.planFor(D, 'p', day));
+      }
+    }
     console.log('gleich wie die App');
   }
   console.log('ok');
