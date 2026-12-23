@@ -3,7 +3,7 @@ const { chromium } = require('playwright'), { spawn, execFileSync } = require('c
 const root = path.join(__dirname, '..'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vn')), O = 'http://127.0.0.1:8921';
 const php = (code) => execFileSync('php', ['-r', `putenv('VIALNOTE_CONFIG=${dir}/c.php'); require '${root}/private/app_lib.php'; ${code}`]).toString();
 fs.writeFileSync(dir + '/c.php', `<?php return ['db_path'=>'${dir}/db.sqlite','ip_salt'=>'x','site_url'=>'${O}','mail_log'=>true,'beta_plan'=>'free'];`);
-const token = php(`app_db()->exec("INSERT INTO app_users (id,email,pw_hash,verified,health_consent_at) VALUES (1,'a@b.de','x',1,CURRENT_TIMESTAMP)"); echo new_session(1);`);
+const token = php(`app_db()->exec('ALTER TABLE app_users ADD COLUMN comp_until TEXT'); app_db()->exec("INSERT INTO app_users (id,email,pw_hash,verified,health_consent_at) VALUES (1,'a@b.de','x',1,CURRENT_TIMESTAMP)"); echo new_session(1);`);
 const srv = spawn('php', ['-S', '127.0.0.1:8921', '-t', root + '/web'], { env: { ...process.env, VIALNOTE_CONFIG: dir + '/c.php', PHP_CLI_SERVER_WORKERS: '4' }, stdio: 'ignore' });
 process.on('exit', () => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
 const api = (p, b) => fetch(O + '/api/app/' + p, { method: b ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: b && JSON.stringify(b) }).then((r) => r.json());
@@ -20,7 +20,7 @@ const data = { peptides: [{ id: 'p', name: 'BPC-157', mgPerVial: 10, waterMl: 2,
   const walled = async (name, loc) => { await loc.click(); await p.waitForSelector('#sheet [aria-label="Eintragen mit Pro"]', { timeout: 3000 }).catch(() => { throw new Error(name + ' ist nicht gesperrt'); }); await p.click('#sheet >> text=Schließen'); };
   const btn = (t, n = 0) => p.locator('#app button', { hasText: t }).nth(n);
   await go('start');
-  assert.match(await p.innerText('#app'), /Ohne Pro kannst du hier alles ansehen/);
+  assert.match(await p.innerText('#app'), /Ohne Pro kannst du hier alles ansehen/); assert.match(await p.innerText('#app'), /Paket: Ohne Pro/);
   await walled('Injektion', p.locator('.addbtn')); await walled('Körperwert', p.locator('.addbtn2')); await walled('Abhaken', p.locator('#app button.ok').first());
   await go('body');
   await walled('Ziel', btn('+ Neues Ziel')); await walled('Messung', p.locator('#app button', { hasText: '+ Messung' })); await walled('Zufuhr', p.locator('.irow button').first()); await walled('Foto', btn('+ Foto hochladen'));
@@ -37,6 +37,10 @@ const data = { peptides: [{ id: 'p', name: 'BPC-157', mgPerVial: 10, waterMl: 2,
   php(`app_db(); db()->exec("UPDATE app_users SET comp_plan='lifetime'");`);
   await again.click(); await p.waitForSelector('text=Eintragen ist freigeschaltet');
   assert.doesNotMatch(await p.innerText('#app'), /Ohne Pro/); await p.click('.addbtn'); await p.waitForSelector('#sheet button.grad');
+  const paket = async (sql, want) => { php(`app_db(); db()->exec("UPDATE app_users SET ${sql}");`); await go('acct'); assert.match((await p.innerText('#app')).replace(/\s+/g, ' '), want); };
+  await paket("comp_plan='lifetime'", /Lifetime Ohne Kauf freigeschaltet, ohne Ablaufdatum\./);
+  await paket("comp_plan='pro', comp_until='2099-01-06'", /Pro Ohne Kauf freigeschaltet, gültig bis 06\.01\.2099\./);
+  await paket('comp_until=NULL', /Pro Ohne Kauf freigeschaltet, ohne Ablaufdatum\./);
   await p.route('**/me.php*', (r) => r.abort()); await go('start'); assert.doesNotMatch(await p.innerText('#app'), /Ohne Pro/); // Tarif nicht lesbar: nicht sperren
   assert.deepEqual(errs, []); await b.close(); console.log('ok'); process.exit(0);
 })().catch((e) => { console.error('FEHLER:', e.message); process.exit(1); });

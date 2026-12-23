@@ -23,6 +23,8 @@ function app_db(): PDO
     if (!in_array('health_consent_at', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true))
         $db->exec('ALTER TABLE app_users ADD COLUMN health_consent_at TEXT'); // Testdatenbanken von vor dieser Spalte
     comp_column($db);
+    if (!in_array('plan_info', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true))
+        $db->exec('ALTER TABLE app_users ADD COLUMN plan_info TEXT'); // Ablauf, Testphase usw. des Store-Kaufs, siehe store_info()
     if (!in_array('food', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true))
         $db->exec('ALTER TABLE app_users ADD COLUMN food INTEGER NOT NULL DEFAULT 0');
     $db->exec("CREATE TABLE IF NOT EXISTS app_food_usage (

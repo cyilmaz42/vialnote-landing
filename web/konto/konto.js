@@ -213,7 +213,7 @@
   async function load() {
     app.replaceChildren(h('div', { class: 'login', style: 'display:grid;place-items:center;gap:16px;margin-top:20vh' }, orb(56), h('p', { class: 'muted' }, 'Lade deine Daten …')));
     const [r, me] = await Promise.all([api('sync.php'), api('me.php').catch(() => null)]);
-    locked = !!me && me.plan === 'free'; // Tarif gerade nicht lesbar: nicht sperren, wer bezahlt hat soll eintragen können
+    account = me; locked = !!me && me.plan === 'free'; // Tarif gerade nicht lesbar: nicht sperren, wer bezahlt hat soll eintragen können
     state = { data: Object.assign({ peptides: [], schedules: [], logs: [], metrics: [] }, r.data || {}), version: r.version, updatedAt: r.updatedAt };
     render();
     webReminders();
@@ -221,14 +221,24 @@
 
   // --- ohne Pro: ansehen, exportieren, löschen; eintragen und ändern nicht (App: requirePro) ---
   // shortcut: nur im Portal gesperrt. sync.php nimmt weiter alles an, weil auch die App ohne Pro darüber abgleicht.
-  let locked = false;
+  let locked = false, account = null; // account = me.php, null wenn gerade nicht lesbar
+  /** Paket als [Name, Erklärung], z. B. ['Pro · Jahresabo', 'Verlängert sich am 06.01.2027.']. */
+  function planLabel() {
+    if (!account) return ['nicht abrufbar', 'Dein Paket lässt sich gerade nicht abrufen. Bitte später neu laden.'];
+    const i = account.planInfo || {}, name = account.plan === 'pro' ? 'Pro' : 'Lifetime', on = i.until && new Date(i.until).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    if (account.plan === 'free') return ['Ohne Pro', 'Du kannst alles ansehen und exportieren. Pro oder Lifetime buchst du in der App.'];
+    if (i.source === 'gift') return [name, `Ohne Kauf freigeschaltet, ${on ? `gültig bis ${on}` : 'ohne Ablaufdatum'}.`];
+    if (name === 'Lifetime') return [name, 'Einmal gekauft, läuft nicht ab.'];
+    return [`Pro${i.trial ? ' · Testphase' : i.period ? (i.period === 'year' ? ' · Jahresabo' : ' · Monatsabo') : ''}`,
+      !on ? 'In der App gebucht.' : i.ends ? `Gekündigt, läuft noch bis ${on}.` : i.trial ? `Kostenlos bis ${on}, danach startet das bezahlte Abo.` : `Verlängert sich am ${on}.`];
+  }
   function proHint() {
     const msg = h('span', { class: 'muted small', role: 'status' });
     return h('div', {}, h('p', { style: 'margin:0 0 12px;line-height:1.6' }, 'Ohne Pro kannst du hier alles ansehen, exportieren und löschen. Zum Eintragen und Ändern brauchst du Pro oder Lifetime. Beides buchst du in der App.'),
       h('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap' }, h('button', { type: 'button', class: 'ghost sm', onclick: async (e) => {
         const b = e.currentTarget; b.disabled = true; msg.textContent = 'Prüfe …';
         try {
-          locked = (await api('me.php?refresh=1')).plan === 'free';
+          account = await api('me.php?refresh=1'); locked = account.plan === 'free';
           if (!locked) { coachMe = null; sheet.replaceChildren(); render(true); return toast('Eintragen ist freigeschaltet'); }
           msg.textContent = 'Für dieses Konto finden wir gerade weder Pro noch Lifetime. Prüfe, ob du in der App mit demselben Konto angemeldet bist, und versuch es dann noch einmal.';
         } catch (er) { msg.textContent = er.message; }
@@ -436,7 +446,7 @@
     const todayPlan = d.schedules.filter((sc) => plannedOn(sc, now)).map((sc) => ({ sc, p: d.peptides.find((p) => p.id === sc.peptideId), log: d.logs.find((l) => l.scheduleId === sc.id && dayKey(new Date(l.at)) === dayKey(now)) })).filter((x) => x.p).sort((a, b) => a.sc.time.localeCompare(b.sc.time));
     const recent = feed().filter((e) => e.kind !== 'health').slice(0, 8);
     return h('div', {},
-      top(now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }), 'Übersicht', rangeSwitch()),
+      top(now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }), 'Übersicht', h('button', { class: 'ghost sm', title: 'Dein Paket ansehen', onclick: () => go('acct') }, `Paket: ${planLabel()[0]}`), rangeSwitch()),
       low.length ? h('div', { class: 'alert in' }, h('b', {}, 'Vorrat knapp: '), low.map((x) => `${x.p.name} (~${tage(x.days)})`).join(', ')) : null,
       h('div', { class: 'grid' },
         kpi('Plan eingehalten', planned ? (done / planned) * 100 : null, (n) => `${Math.round(n)} %`, planned ? `${done} von ${planned} geplanten Einträgen` : 'kein Plan im Zeitraum', planned && done / planned >= 0.9 ? 'var(--emerald)' : null, 0),
@@ -815,6 +825,7 @@
       h('div', { class: 'grid' },
         card('c6', 'Dein Konto', null, h('div', { class: 'row', style: 'gap:14px' }, orb(44), h('div', { style: 'min-width:0' }, h('b', { style: 'overflow-wrap:anywhere' }, email), h('div', { class: 'muted small' }, `Zuletzt abgeglichen: ${st}`))),
           h('div', { class: 'row', style: 'margin-top:16px;gap:10px;flex-wrap:wrap' }, h('button', { class: 'ghost', onclick: () => load().catch(() => {}) }, 'Neu laden'), h('button', { class: 'ghost', onclick: signOut }, 'Abmelden'))),
+        card('c6', 'Dein Paket', null, h('div', { class: 'kv mono' }, planLabel()[0]), h('p', { class: 'muted', style: 'margin:6px 0 0;line-height:1.6' }, planLabel()[1])),
         card('c6', 'Deine Daten', null, h('div', { class: 'stats' },
           h('div', {}, h('b', {}, String(d.logs.length)), h('span', {}, 'Injektionen')), h('div', {}, h('b', {}, String(d.metrics.length)), h('span', {}, 'Körperwerte & Notizen')), h('div', {}, h('b', {}, String(d.peptides.length)), h('span', {}, 'Vials')))),
         card('c6', 'Bericht für dich oder deine Ärztin', null, h('p', { class: 'muted', style: 'margin:0 0 12px' }, 'Alle Einträge als Bericht. Im Druckfenster kannst du „Als PDF speichern“ wählen.'),
