@@ -391,3 +391,4 @@ html[data-theme] .navi[aria-current=page]{background:linear-gradient(90deg,color
 .vr>.row{flex-wrap:wrap}
 .vr>.row>b{flex:1;min-width:0;overflow-wrap:anywhere}
 .bar{grid-template-columns:minmax(70px,38%) 1fr minmax(48px,auto)}
+fieldset.ro{border:0;margin:0 0 16px;padding:0;min-width:0}

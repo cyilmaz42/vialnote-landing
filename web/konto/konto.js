@@ -212,11 +212,31 @@
 
   async function load() {
     app.replaceChildren(h('div', { class: 'login', style: 'display:grid;place-items:center;gap:16px;margin-top:20vh' }, orb(56), h('p', { class: 'muted' }, 'Lade deine Daten …')));
-    const r = await api('sync.php');
+    const [r, me] = await Promise.all([api('sync.php'), api('me.php').catch(() => null)]);
+    locked = !!me && me.plan === 'free'; // Tarif gerade nicht lesbar: nicht sperren, wer bezahlt hat soll eintragen können
     state = { data: Object.assign({ peptides: [], schedules: [], logs: [], metrics: [] }, r.data || {}), version: r.version, updatedAt: r.updatedAt };
     render();
     webReminders();
   }
+
+  // --- ohne Pro: ansehen, exportieren, löschen; eintragen und ändern nicht (App: requirePro) ---
+  // shortcut: nur im Portal gesperrt. sync.php nimmt weiter alles an, weil auch die App ohne Pro darüber abgleicht.
+  let locked = false;
+  function proHint() {
+    const msg = h('span', { class: 'muted small', role: 'status' });
+    return h('div', {}, h('p', { style: 'margin:0 0 12px;line-height:1.6' }, 'Ohne Pro kannst du hier alles ansehen, exportieren und löschen. Zum Eintragen und Ändern brauchst du Pro oder Lifetime. Beides buchst du in der App.'),
+      h('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap' }, h('button', { type: 'button', class: 'ghost sm', onclick: async (e) => {
+        const b = e.currentTarget; b.disabled = true; msg.textContent = 'Prüfe …';
+        try {
+          locked = (await api('me.php?refresh=1')).plan === 'free';
+          if (!locked) { coachMe = null; sheet.replaceChildren(); render(true); return toast('Eintragen ist freigeschaltet'); }
+          msg.textContent = 'Für dieses Konto finden wir gerade weder Pro noch Lifetime. Prüfe, ob du in der App mit demselben Konto angemeldet bist, und versuch es dann noch einmal.';
+        } catch (er) { msg.textContent = er.message; }
+        b.disabled = false;
+      } }, 'Schon gebucht? Neu prüfen'), msg));
+  }
+  /** Vor jedem neuen Eintrag: true = gesperrt, der Hinweis ist offen. */
+  const wall = () => locked && !!modal('Eintragen mit Pro', proHint());
 
   // --- shell -------------------------------------------------------------
   const pages = [
@@ -253,7 +273,7 @@
     if (!state) return;
     drawSide();
     const view = { start: viewStart, body: viewBody, vials: viewVials, log: viewLog, wissen: viewWissen, calc: viewRechner, coach: viewCoach, acct: viewAcct }[page] || viewStart;
-    app.replaceChildren(h('div', { class: again ? '' : 'in' }, view(), foot()));
+    app.replaceChildren(h('div', { class: again ? '' : 'in' }, locked ? h('div', { class: 'card', style: 'margin-bottom:18px' }, proHint()) : null, view(), foot()));
   }
 
   // --- 3D body (lazy: three.js only loads when a figure is shown) ----------
@@ -446,10 +466,10 @@
     const mood = pts('mood', (m) => m.mood), spotPts = pts('measure', (m) => measureOf(m, spotSel)), fat = pts('measure', (m) => m.fat || null);
     const spotName = (MEASURES.find((x) => x[0] === spotSel) || MEASURES[4])[1];
     const cmIn = h('input', { class: 'inp', inputmode: 'decimal', placeholder: 'cm', 'aria-label': `${spotName} in cm`, style: 'width:110px' }), cmErr = h('span', { class: 'err', role: 'alert' });
-    const addCm = async () => { const v = Number(cmIn.value.replace(',', '.')); if (!(v >= 5 && v <= 250)) return (cmErr.textContent = 'Bitte 5 bis 250 cm eingeben.'); await change((d) => ({ ...d, metrics: [{ id: uid(), at: new Date().toISOString(), kind: 'measure', spot: spotSel, cm: v }, ...(d.metrics || [])] })); };
+    const addCm = async () => { if (wall()) return; const v = Number(cmIn.value.replace(',', '.')); if (!(v >= 5 && v <= 250)) return (cmErr.textContent = 'Bitte 5 bis 250 cm eingeben.'); await change((d) => ({ ...d, metrics: [{ id: uid(), at: new Date().toISOString(), kind: 'measure', spot: spotSel, cm: v }, ...(d.metrics || [])] })); };
     const spotPick = h('select', { class: 'inp', 'aria-label': 'Messstelle', style: 'width:auto', onchange: (e) => { spotSel = e.target.value; sessionStorage.setItem('vn_spot', spotSel); render(); } }, MEASURES.map(([k, n]) => h('option', { value: k, selected: k === spotSel ? true : null }, n)));
     const goals = (state.data.settings || {}).goals || {}, today = intakeOn(new Date());
-    const addIntake = (k, n) => change((d) => ({ ...d, metrics: [{ id: uid(), at: new Date().toISOString(), kind: 'intake', [k]: n }, ...(d.metrics || [])] }));
+    const addIntake = (k, n) => wall() || change((d) => ({ ...d, metrics: [{ id: uid(), at: new Date().toISOString(), kind: 'intake', [k]: n }, ...(d.metrics || [])] }));
     const intakeRow = (k, label, unit, quick) => { const own = h('input', { class: 'inp', inputmode: 'decimal', placeholder: unit, 'aria-label': `${label} in ${unit}`, style: 'width:90px' });
       return h('div', { class: 'irow' }, h('div', {}, h('b', {}, label), h('div', { class: 'mono' }, `${de(today[k])} ${unit}${goals[k] ? ` von ${de(goals[k])}` : ''}`), goals[k] ? h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, (today[k] / goals[k]) * 100)}%` })) : null),
         h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' }, quick.map((q) => h('button', { type: 'button', class: 'ghost sm', onclick: () => addIntake(k, q) }, `+${de(q)}`)), own, h('button', { type: 'button', class: 'ghost sm', onclick: () => { const v = Number(own.value.replace(',', '.')); if (v > 0 && v <= 10000) addIntake(k, v); } }, '+'))); };
@@ -510,6 +530,7 @@
       shelf.length ? [h('div', { class: 'sec' }, 'Erreicht'), h('div', { class: 'shelf goalshelf' }, shelf.map((x) => h('div', { class: 'vial' }, vialOf(x.g, 1, 28), h('b', {}, x.text), h('span', { class: 'muted small' }, `${goalName(x.g)} · ${dm(x.at)}`))))] : null);
   }
   function openGoal(g) {
+    if (!g && wall()) return;
     const set = state.data.settings || {}, id = g ? g.id : uid();
     let kind = g ? g.kind : 'weight', spot = (g && g.spot) || 'taille', days = (g && g.days) || 10, stages = (g && g.stages) || 4;
     const day = () => VNZ.isDaily(kind), k = () => (kind === 'sleep' ? 60 : 1);
@@ -539,7 +560,7 @@
       del.disabled = true;
       try { await change((d) => ({ ...d, settings: { ...d.settings, targets: ((d.settings || {}).targets || []).filter((x) => x.id !== id) }, deleted: forget(d, [id]) })); toast('Ziel gelöscht'); } catch (e) { del.disabled = false; del.textContent = e.message; }
     } }, 'Ziel löschen');
-    const title = g ? `Ziel ändern: ${goalName(g)}` : 'Neues Ziel';
+    const title = g ? (locked ? goalName(g) : `Ziel ändern: ${goalName(g)}`) : 'Neues Ziel';
     const kinds = g ? null : chips('Art', Object.entries(VNZ.KINDS).map(([v, x]) => [v, x[0]]), () => kind, (v) => { kind = v; prefill(); });
     const stageChips = chips('Etappen', [2, 3, 4, 5].map((n) => [n, n]), () => stages, (n) => (stages = n));
     upd();
@@ -652,7 +673,7 @@
       }));
     };
     (photoList ? Promise.resolve(photoList) : api('photos.php').then((r) => (photoList = r.photos))).then(show, () => grid.replaceChildren(empty('Fotos lassen sich gerade nicht laden.')));
-    return h('div', {}, grid, h('div', { class: 'row', style: 'margin-top:12px;gap:10px;flex-wrap:wrap' }, h('button', { type: 'button', class: 'ghost sm', onclick: () => file.click() }, '+ Foto hochladen'), msg), file);
+    return h('div', {}, grid, h('div', { class: 'row', style: 'margin-top:12px;gap:10px;flex-wrap:wrap' }, h('button', { type: 'button', class: 'ghost sm', onclick: () => wall() || file.click() }, '+ Foto hochladen'), msg), file);
   }
   function openPhoto(x, m) {
     const img = h('img', { alt: 'Fortschrittsfoto', class: 'bigphoto' });
@@ -682,7 +703,7 @@
         h('td', { style: 'min-width:170px' }, plans.length ? plans.map((x) => h('div', { class: 'small' }, h('span', { class: 'mono' }, x.time), ` · ${planText(x)} · `, h('span', { class: 'mono' }, p.pen ? doseText(p, x.units) : `${de(x.units)} U = ${mgx(x.units * mgPerUnit(p))}`))) : h('span', { class: 'muted' }, 'kein Plan')),
         h('td', { class: 'mono' }, cost !== null ? money(cost) : '–'),
         h('td', { class: 'small muted' }, [p.lot ? `Charge ${p.lot}` : '', p.vendor || ''].filter(Boolean).join(' · ') || '–', (() => { const e = expiryNote(p); return e ? h('div', { style: e.warn ? 'color:var(--warn);font-weight:600' : '' }, e.text) : null; })()),
-        h('td', { class: 'nowrap' }, h('button', { class: 'ghost sm0', onclick: () => openDose({ peptideId: p.id }) }, '+ Injektion'), ' ', h('button', { class: 'ghost sm0', onclick: () => openVial(p) }, 'Bearbeiten')));
+        h('td', { class: 'nowrap' }, h('button', { class: 'ghost sm0', onclick: () => openDose({ peptideId: p.id }) }, '+ Injektion'), ' ', h('button', { class: 'ghost sm0', onclick: () => openVial(p) }, locked ? 'Ansehen' : 'Bearbeiten')));
     });
     // week grid: which peptide on which weekday
     const monday = startOfDay(Date.now()); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
@@ -890,6 +911,7 @@
   }
   /** Add unopened vials to a peptide's stock; a new peptide goes to "Neues Vial". */
   function openStock(pre) {
+    if (wall()) return;
     const d = state.data;
     let p = pre || d.peptides[0];
     const sel = h('select', { class: 'inp', 'aria-label': 'Peptid' }, d.peptides.map((x) => h('option', { value: x.id, selected: x.id === p.id ? true : null }, x.name)));
@@ -967,6 +989,7 @@
   }
   /** Dialog with a save button; onSave returns a text to show it as an error. */
   function modal(title, body, onSave, opts = {}) {
+    if (locked && onSave) { onSave = null; body = h('div', {}, h('fieldset', { class: 'ro', disabled: true }, body), proHint()); } // nur ansehen
     const err = h('div', { class: 'err', role: 'alert' });
     const esc = (e) => { if (e.key === 'Escape') close(); };
     const close = () => { sheet.replaceChildren(); document.removeEventListener('keydown', esc); };
@@ -1046,6 +1069,7 @@
   const sites = ['Bauch links', 'Bauch rechts', 'Oberschenkel links', 'Oberschenkel rechts', 'Oberarm links', 'Oberarm rechts', 'Gesäß links', 'Gesäß rechts'];
   const localInput = (t) => { const d = new Date(t); return `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   function openDose(pre = {}) {
+    if (wall()) return;
     const d = state.data;
     if (!d.peptides.length) return modal('Injektion eintragen', h('p', { class: 'muted', style: 'margin:0 0 14px' }, 'Leg zuerst ein Vial an.'), () => openVial(), { save: '+ Neues Vial' });
     let p = d.peptides.find((x) => x.id === pre.peptideId) || d.peptides[0];
@@ -1096,12 +1120,14 @@
   }
   const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   async function tick(x) {
+    if (wall()) return;
     try { await logDose(x.p.id, x.sc.units, new Date().toISOString(), '', x.sc.id); toast(`${x.p.name} abgehakt`); } catch (e) { toast(e.message); }
   }
 
   // --- Vial anlegen / bearbeiten ------------------------------------------------
   const knownNames = () => Object.values((window.VN || {}).groups || {}).flat();
   function openVial(orig) {
+    if (!orig && wall()) return;
     const d = state.data, isNew = !orig, mix = !!(orig && (orig.parts || []).length);
     const p = orig ? clean(orig) : { id: uid(), name: '', mgPerVial: 0, waterMl: 0, syringe: 100, stock: [], currentLeft: 0, reorderDays: 7, hue: Math.floor(Math.random() * 360) };
     let pen = !!p.pen, syr = p.syringe || 100;
@@ -1167,7 +1193,7 @@
       b.disabled = true;
       try { await deletePeptide(p.id); toast(`${p.name} gelöscht`); } catch (er) { b.textContent = er.message; }
     } }, 'Vial löschen');
-    modal(isNew ? 'Neues Vial' : `${p.name} bearbeiten`, h('div', {},
+    modal(isNew ? 'Neues Vial' : locked ? p.name : `${p.name} bearbeiten`, h('div', {},
       h('datalist', { id: 'vn-names' }, knownNames().map((n) => h('option', { value: n }))),
       kindChips, name.el, hl, h('div', { class: 'fields', style: 'margin-top:12px' }, mg.el, ml.el, left.el, capEl), syrChips, conv,
       h('div', { class: 'sec' }, 'Lager'), stockBox,
@@ -1210,6 +1236,7 @@
 
   // --- Backwasser --------------------------------------------------------------
   function openWater() {
+    if (wall()) return;
     const w = state.data.water || { ml: 0, reorderDays: 7 };
     const total = field('Backwasser gesamt (ml)', { value: val(w.ml), inputmode: 'decimal' });
     const re = field('Warnen, wenn es unter … Tagen reicht', { value: w.reorderDays ?? 7, inputmode: 'numeric' });
@@ -1345,6 +1372,9 @@
     }
     if (coachMe.error) return h('div', {}, top('Fragen zu deinem Verlauf', 'KI-Coach'), h('div', { class: 'grid' }, card('c12', null, null, h('p', { class: 'err' }, coachMe.error))));
     const ai = coachMe.ai || {};
+    if (locked) {
+      return h('div', {}, top('Fragen zu deinem Verlauf', 'KI-Coach'), h('div', { class: 'grid' }, card('c12', 'Der Coach ist Teil von Pro und Lifetime', null, h('p', { class: 'muted', style: 'margin:0' }, 'Sobald eins davon aktiv ist, kannst du ihm hier Fragen zu deinem Verlauf stellen.'))));
+    }
     if (!ai.consent) {
       return h('div', {}, top('Fragen zu deinem Verlauf', 'KI-Coach'), h('div', { class: 'grid' }, card('c8', 'Bevor du startest', null,
         h('p', { style: 'line-height:1.6' }, 'Der Coach liest deinen Verlauf (Vials, Plan, Einträge, Körperwerte, Befinden, Symptome, Notizen, Trainings und Mahlzeiten, auch aus Apple Health oder Health Connect), nutzt sein Gedächtnis und beantwortet Fragen dazu. Dafür werden diese Daten bei jeder Frage an unseren KI-Anbieter ' + (ai.eu ? 'Amazon Web Services übertragen (Server in der EU)' : 'Anthropic übertragen (Server in den USA). Dort gilt kein gleichwertiger Datenschutz wie in der EU, und US-Behörden können unter Umständen zugreifen') + '. Fotos werden dabei nie übertragen. Details stehen in der Datenschutzerklärung.'),
@@ -1421,6 +1451,7 @@
   const symptomTags = ['Übelkeit', 'Kopfschmerzen', 'Müdigkeit', 'Rötung an der Stelle', 'Schlaf schlecht', 'Weniger Hunger', 'Wassereinlagerung', 'Sonstiges'];
 
   function openAdd(start) {
+    if (wall()) return;
     if (start) kind = start;
     const err = h('div', { class: 'err', role: 'alert' });
     const num = (v) => Number(String(v).replace(',', '.'));
