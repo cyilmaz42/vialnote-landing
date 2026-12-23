@@ -52,8 +52,8 @@
   // --- data logic (same rules as the app) -----------------------------
   const mgPerUnit = (p) => (p.waterMl > 0 ? p.mgPerVial / (p.waterMl * 100) : 0);
   const perWeek = (sc) => (sc.every ? 7 / sc.every : sc.days.length);
-  const planText = (sc) => (sc.every ? (sc.every === 1 ? 'täglich' : `alle ${sc.every} Tage`) : sc.days.length === 7 ? 'täglich' : sc.days.map((x) => wd[x]).join(' '));
-  const dailyUse = (p, sch) => sch.filter((x) => x.peptideId === p.id).reduce((n, x) => n + (x.units * mgPerUnit(p) * perWeek(x)) / 7, 0);
+  const planText = (sc) => (sc.every ? (sc.every === 1 ? 'täglich' : `alle ${sc.every} Tage`) : sc.days.length === 7 ? 'täglich' : sc.days.map((x) => wd[x]).join(' ')) + (sc.until ? ` bis ${fmtDe(sc.until)}` : '');
+  const dailyUse = (p, sch) => sch.filter((x) => VNZ.running(p, x, new Date())).reduce((n, x) => n + (x.units * mgPerUnit(p) * perWeek(x)) / 7, 0);
   const totalLeft = (p) => p.currentLeft + (p.stock || []).reduce((n, g) => n + g.mg * g.count, 0);
   const stockCount = (p) => (p.stock || []).reduce((n, g) => n + g.count, 0);
   const fmtDe = (k) => (k ? k.split('-').reverse().join('.') : '');
@@ -61,14 +61,10 @@
   const expiryDays = (p) => { if (!p.expiresAt) return null; const [y, m, dd] = p.expiresAt.split('-').map(Number), n = new Date(); return Math.round((new Date(y, m - 1, dd) - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5); };
   const expiryNote = (p) => { const x = expiryDays(p); if (x === null) return null; if (x < 0) return { text: `Abgelaufen seit ${fmtDe(p.expiresAt)}`, warn: true }; if (x <= 30) return { text: x === 0 ? 'Läuft heute ab' : `Läuft in ${x} ${x === 1 ? 'Tag' : 'Tagen'} ab (${fmtDe(p.expiresAt)})`, warn: true }; return { text: `Haltbar bis ${fmtDe(p.expiresAt)}`, warn: false }; };
   const daysLeft = (p, sch) => { const u = dailyUse(p, sch); return u > 0 ? Math.floor(totalLeft(p) / u) : null; };
+  const isLow = (p, sch) => { const n = daysLeft(p, sch); return n !== null && n <= p.reorderDays && !VNZ.lastsToEnd(p, sch, n, new Date()); };
   const monthCost = (p, sch) => { const u = dailyUse(p, sch); return p.price && p.mgPerVial > 0 && u > 0 ? (p.price / p.mgPerVial) * u * 30 : null; };
-  function plannedOn(sc, day) {
-    if (sc.from && dayKey(day) < sc.from) return false; // plan hasn't started yet
-    if (!sc.every) return sc.days.includes(day.getDay());
-    const [y, m, dd] = (sc.from || dayKey(day)).split('-').map(Number);
-    const diff = Math.round((new Date(day.getFullYear(), day.getMonth(), day.getDate()) - new Date(y, m - 1, dd)) / DAY);
-    return diff >= 0 && diff % sc.every === 0;
-  }
+  const plannedFor = (day) => VNZ.plannedFor(day, state.data);
+  const inUse = (d) => d.peptides.filter((p) => !p.archived);
   /** mg with the mcg value next to it, e.g. "1,25 mg (1.250 mcg)". */
   const SYM = { EUR: '€', CHF: 'CHF', USD: '$', GBP: '£', PLN: 'zł', TRY: '₺' };
   const cur = () => (state && state.data.settings && state.data.settings.currency) || 'EUR';
@@ -392,8 +388,8 @@
     for (let i = range - 1; i >= 0; i--) {
       const day = new Date(today); day.setDate(day.getDate() - i);
       const key = dayKey(day);
-      const planned = d.schedules.filter((sc) => day >= since.get(sc.id) && plannedOn(sc, day) && d.peptides.some((p) => p.id === sc.peptideId));
-      const done = planned.filter((sc) => d.logs.some((l) => l.scheduleId === sc.id && dayKey(new Date(l.at)) === key)).length;
+      const planned = plannedFor(day).filter((x) => day >= since.get(x.sc.id));
+      const done = planned.filter((x) => x.log).length;
       const doses = d.logs.filter((l) => dayKey(new Date(l.at)) === key).length;
       days.push({ day, planned: planned.length, done, doses, today: i === 0 });
     }
@@ -439,11 +435,11 @@
     const moodAvg = mood.length ? mood.reduce((n, x) => n + x.mood, 0) / mood.length : null;
     const bp = metricsOf('bp').filter((m) => inRange(m.at));
     const cost = d.peptides.reduce((n, p) => n + (monthCost(p, d.schedules) || 0), 0);
-    const low = d.peptides.map((p) => ({ p, days: daysLeft(p, d.schedules) })).filter((x) => x.days !== null && x.days <= x.p.reorderDays);
+    const low = inUse(d).map((p) => ({ p, days: daysLeft(p, d.schedules) })).filter((x) => isLow(x.p, d.schedules));
     const perPep = d.peptides.map((p) => ({ p, n: doses.filter((l) => l.peptideId === p.id).length })).filter((x) => x.n).sort((a, b) => b.n - a.n);
     const sym = {}; d.metrics.filter((m) => m.kind === 'symptom' && inRange(m.at)).forEach((m) => (m.tags || []).forEach((t) => (sym[t] = (sym[t] || 0) + 1)));
     const now = new Date();
-    const todayPlan = d.schedules.filter((sc) => plannedOn(sc, now)).map((sc) => ({ sc, p: d.peptides.find((p) => p.id === sc.peptideId), log: d.logs.find((l) => l.scheduleId === sc.id && dayKey(new Date(l.at)) === dayKey(now)) })).filter((x) => x.p).sort((a, b) => a.sc.time.localeCompare(b.sc.time));
+    const todayPlan = plannedFor(now);
     const recent = feed().filter((e) => e.kind !== 'health').slice(0, 8);
     return h('div', {},
       top(now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }), 'Übersicht', h('button', { class: 'ghost sm', title: 'Dein Paket ansehen', onclick: () => go('acct') }, `Paket: ${planLabel()[0]}`), rangeSwitch()),
@@ -460,8 +456,8 @@
           h('button', { class: 'ghost sm', onclick: () => openDose() }, '+ Andere Injektion eintragen')),
         card('c6', 'Plan-Kalender', `${range} Tage`, heatmap(days)),
         card('c6', 'Blutdruck', bp.length ? `${bp.length} Messungen` : null, lineChart([{ name: 'Oben', color: '#4C82FF', points: bp.map((m) => [Date.parse(m.at), m.sys]) }, { name: 'Unten', color: '#22D3EE', points: bp.map((m) => [Date.parse(m.at), m.dia]) }], { noArea: true, h: 200, fmt: (v) => String(Math.round(v)), empty: 'Noch kein Blutdruck im Zeitraum.' })),
-        card('c4', 'Vorrat', 'Tage bei deinem Plan', bars(d.peptides.map((p) => ({ p, days: daysLeft(p, d.schedules) })).filter((x) => x.days !== null).sort((a, b) => a.days - b.days)
-          .map((x) => ({ label: x.p.name, value: x.days, mark: x.p.reorderDays, color: x.days <= x.p.reorderDays ? 'var(--warn)' : hsl(x.p.hue || 200), text: `${x.days} T` })), { max: 90, empty: 'Kein Plan, darum keine Vorratsrechnung.' })),
+        card('c4', 'Vorrat', 'Tage bei deinem Plan', bars(inUse(d).map((p) => ({ p, days: daysLeft(p, d.schedules) })).filter((x) => x.days !== null).sort((a, b) => a.days - b.days)
+          .map((x) => ({ label: x.p.name, value: x.days, mark: x.p.reorderDays, color: isLow(x.p, d.schedules) ? 'var(--warn)' : hsl(x.p.hue || 200), text: `${x.days} T` })), { max: 90, empty: 'Kein Plan, darum keine Vorratsrechnung.' })),
         card('c4', 'Injektionen je Peptid', `${range} Tage`, bars(perPep.map((x) => ({ label: x.p.name, value: x.n, color: hsl(x.p.hue || 200), text: String(x.n) })), { empty: 'Keine Injektionen im Zeitraum.' })),
         card('c4', 'Nebenwirkungen', `${range} Tage`, bars(Object.entries(sym).sort((a, b) => b[1] - a[1]).map(([t, n]) => ({ label: t, value: n, color: 'var(--warn)', text: `${n}×` })), { empty: 'Keine Nebenwirkungen eingetragen.' })),
         card('c12', 'Zuletzt', null, recent.length ? table(recent, false) : empty('Noch keine Einträge.'),
@@ -702,15 +698,16 @@
     const newBtn = h('button', { class: 'grad sm', onclick: () => openVial() }, '+ Neues Vial');
     if (!d.peptides.length) return h('div', {}, top('Vorrat & Plan', 'Vials & Plan', newBtn), h('div', { class: 'grid' }, card('c12', null, null, empty('Noch keine Vials. Leg dein erstes Vial an.'), newBtn.cloneNode(true)), waterCard(d)));
     const total = d.peptides.reduce((n, p) => n + (monthCost(p, d.schedules) || 0), 0);
-    const rows = d.peptides.map((p) => {
+    const todayKey = dayKey(new Date()), use = inUse(d), away = d.peptides.filter((p) => p.archived);
+    const rows = use.map((p) => {
       const days = daysLeft(p, d.schedules), cost = monthCost(p, d.schedules), plans = d.schedules.filter((x) => x.peptideId === p.id);
       return h('tr', {},
         h('td', {}, h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${hsl(p.hue || 200)}` }), h('b', {}, p.name)), p.pen ? h('div', { class: 'muted small' }, 'Fertigpen') : (p.parts || []).length ? h('div', { class: 'muted small' }, p.parts.map((x) => `${de(x.mg)} mg ${x.name}`).join(' + ')) : null),
         h('td', { class: 'mono' }, `${de(p.mgPerVial)} mg`, p.pen ? null : h('div', { class: 'muted small' }, `${de(p.waterMl)} ml Wasser`)),
         h('td', { class: 'mono' }, `${de(p.currentLeft)} mg`, h('div', { class: 'meter' }, h('i', { style: `width:${p.mgPerVial > 0 ? Math.min(100, (p.currentLeft / p.mgPerVial) * 100) : 0}%;background:${hsl(p.hue || 200)}` }))),
         h('td', { class: 'mono' }, String(stockCount(p)), stockCount(p) ? h('div', { class: 'muted small' }, p.stock.map((g) => `${g.count}×${de(g.mg)} mg`).join(', ')) : null),
-        h('td', { class: 'mono', style: days !== null && days <= p.reorderDays ? 'color:var(--warn)' : '' }, days === null ? '–' : tage(days)),
-        h('td', { style: 'min-width:170px' }, plans.length ? plans.map((x) => h('div', { class: 'small' }, h('span', { class: 'mono' }, x.time), ` · ${planText(x)} · `, h('span', { class: 'mono' }, p.pen ? doseText(p, x.units) : `${de(x.units)} U = ${mgx(x.units * mgPerUnit(p))}`))) : h('span', { class: 'muted' }, 'kein Plan')),
+        h('td', { class: 'mono', style: isLow(p, d.schedules) ? 'color:var(--warn)' : '' }, days === null ? '–' : tage(days)),
+        h('td', { style: 'min-width:170px' }, plans.length ? plans.map((x) => h('div', { class: 'small' }, h('span', { class: 'mono' }, x.time), ` · ${planText(x)} · `, h('span', { class: 'mono' }, p.pen ? doseText(p, x.units) : `${de(x.units)} U = ${mgx(x.units * mgPerUnit(p))}`))) : h('span', { class: 'muted' }, 'kein Plan'), (() => { const x = VNZ.pausedOn(p, todayKey); return x ? h('div', { class: 'small', style: 'color:var(--warn);font-weight:600' }, x.to ? `Pausiert bis ${fmtDe(x.to)}` : 'Pausiert') : null; })()),
         h('td', { class: 'mono' }, cost !== null ? money(cost) : '–'),
         h('td', { class: 'small muted' }, [p.lot ? `Charge ${p.lot}` : '', p.vendor || ''].filter(Boolean).join(' · ') || '–', (() => { const e = expiryNote(p); return e ? h('div', { style: e.warn ? 'color:var(--warn);font-weight:600' : '' }, e.text) : null; })()),
         h('td', { class: 'nowrap' }, h('button', { class: 'ghost sm0', onclick: () => openDose({ peptideId: p.id }) }, '+ Injektion'), ' ', h('button', { class: 'ghost sm0', onclick: () => openVial(p) }, locked ? 'Ansehen' : 'Bearbeiten')));
@@ -718,20 +715,20 @@
     // week grid: which peptide on which weekday
     const monday = startOfDay(Date.now()); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
     const week = [...Array(7)].map((_, i) => { const day = new Date(monday); day.setDate(day.getDate() + i); return day; });
-    const todayKey = dayKey(new Date());
     return h('div', {},
       top('Vorrat & Plan', 'Vials & Plan', newBtn),
-      h('div', { class: 'shelf' }, d.peptides.map((p, i) => h('button', { class: 'vial in', style: `animation-delay:${i * 70}ms`, onclick: () => openVial(p), 'aria-label': `${p.name} bearbeiten` }, vialSvg(p, 46), h('b', {}, p.name), h('span', { class: 'mono small muted' }, `${de(p.currentLeft)} / ${de(p.mgPerVial)} mg`)))),
+      h('div', { class: 'shelf' }, use.map((p, i) => h('button', { class: 'vial in', style: `animation-delay:${i * 70}ms`, onclick: () => openVial(p), 'aria-label': `${p.name} bearbeiten` }, vialSvg(p, 46), h('b', {}, p.name), h('span', { class: 'mono small muted' }, `${de(p.currentLeft)} / ${de(p.mgPerVial)} mg`)))),
       h('div', { class: 'grid' },
-        kpi('Aktive Vials', d.peptides.length, (n) => String(Math.round(n)), null, null, 0),
-        kpi('Im Lager', d.peptides.reduce((n, p) => n + stockCount(p), 0), (n) => String(Math.round(n)), 'ungeöffnete Vials/Pens', null, 1),
-        kpi('Einträge pro Woche', d.schedules.reduce((n, x) => n + perWeek(x), 0), (n) => de(n, 1), 'laut Plan', null, 2),
+        kpi('Aktive Vials', use.length, (n) => String(Math.round(n)), null, null, 0),
+        kpi('Im Lager', use.reduce((n, p) => n + stockCount(p), 0), (n) => String(Math.round(n)), 'ungeöffnete Vials/Pens', null, 1),
+        kpi('Einträge pro Woche', d.schedules.filter((x) => use.some((p) => VNZ.running(p, x, new Date()))).reduce((n, x) => n + perWeek(x), 0), (n) => de(n, 1), 'laut Plan', null, 2),
         kpi('Kosten pro Monat', total || null, (n) => money(n), total ? 'aus Preis je Vial' : 'Preis in der App eintragen', null, 3),
         vorratCard(d),
-        card('c12', 'Alle Vials', null, h('div', { class: 'tw' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Peptid', 'Inhalt', 'Offenes Vial', 'Lager', 'Reicht noch', 'Plan', 'Monat', 'Charge / Händler', ''].map((t) => h('th', {}, t)))), h('tbody', {}, rows)))),
+        card('c12', 'Alle Vials', null, h('div', { class: 'tw' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Peptid', 'Inhalt', 'Offenes Vial', 'Lager', 'Reicht noch', 'Plan', 'Monat', 'Charge / Händler', ''].map((t) => h('th', {}, t)))), h('tbody', {}, rows))),
+          away.length ? h('p', { class: 'muted small', style: 'margin:14px 0 0' }, `Archiviert: ${away.map((p) => p.name).join(', ')}. In der App kannst du sie zurückholen, der Verlauf bleibt.`) : null),
         card('c12', 'Diese Woche', null, h('div', { class: 'week' }, week.map((day) => h('div', { class: 'wd' + (dayKey(day) === todayKey ? ' now' : '') },
           h('div', { class: 'muted small' }, day.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })),
-          d.schedules.filter((sc) => plannedOn(sc, day)).sort((a, b) => a.time.localeCompare(b.time)).map((sc) => { const p = d.peptides.find((x) => x.id === sc.peptideId); return p ? h('div', { class: 'wi', style: `border-color:${hsl(p.hue || 200)}` }, h('span', { class: 'mono small' }, sc.time), h('b', {}, p.name), h('span', { class: 'mono muted small' }, doseText(p, sc.units))) : null; })))),
+          plannedFor(day).map(({ sc, p }) => h('div', { class: 'wi', style: `border-color:${hsl(p.hue || 200)}` }, h('span', { class: 'mono small' }, sc.time), h('b', {}, p.name), h('span', { class: 'mono muted small' }, doseText(p, sc.units))))))),
           h('p', { class: 'muted small', style: 'margin:14px 0 0' }, 'Plan ändern: beim Vial auf „Bearbeiten“.')),
         waterCard(d)));
   }
@@ -863,12 +860,9 @@
     for (let i = 0; i < 7; i++) {
       const day = startOfDay(Date.now()); day.setDate(day.getDate() + i);
       const key = dayKey(day);
-      for (const sc of state.data.schedules.filter((x) => plannedOn(x, day)).sort((a, b) => a.time.localeCompare(b.time))) {
-        const p = state.data.peptides.find((x) => x.id === sc.peptideId);
-        if (!p) continue;
-        const done = state.data.logs.some((l) => l.scheduleId === sc.id && dayKey(new Date(l.at)) === key);
+      for (const { sc, p, log } of plannedFor(day)) {
         rows.push(h('div', { class: 'wrow' }, h('span', { class: 'mono small muted' }, `${i === 0 ? 'Heute' : i === 1 ? 'Morgen' : day.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })} ${sc.time}`),
-          h('div', {}, h('b', {}, p.name), h('div', { class: 'muted small' }, done ? '✓ eingetragen' : doseText(p, sc.units)))));
+          h('div', {}, h('b', {}, p.name), h('div', { class: 'muted small' }, log ? '✓ eingetragen' : doseText(p, sc.units)))));
       }
     }
     return rows.length ? h('div', {}, rows.slice(0, 14)) : empty('Kein Plan in den nächsten 7 Tagen.');
@@ -880,10 +874,9 @@
     if (!state || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     const set = state.data.settings || {}, now = Date.now(), key = dayKey(new Date());
     if (set.reminders === false) return;
-    for (const sc of state.data.schedules.filter((x) => plannedOn(x, new Date()))) {
-      const p = state.data.peptides.find((x) => x.id === sc.peptideId);
+    for (const { sc, p, log } of plannedFor(new Date())) {
       const at = startOfDay(now).getTime() + mins(sc.time) * 60000;
-      if (!p || at <= now || state.data.logs.some((l) => l.scheduleId === sc.id && dayKey(new Date(l.at)) === key)) continue;
+      if (at <= now || log) continue;
       remTimers.push(setTimeout(() => new Notification(set.discreet ? 'Vialnote' : `${p.name} · ${sc.time}`, { body: set.discreet ? 'Erinnerung zu deinem Plan' : `Eintrag fällig: ${doseText(p, sc.units)}`, tag: sc.id }), at - now));
     }
   }
@@ -906,7 +899,7 @@
   /** Everything on hand per peptide: open vial (mixed when), unmixed vials, batch, expiry. */
   function vorratCard(d) {
     const add = h('button', { class: 'grad sm', onclick: () => openStock() }, '+ Vorrat eintragen');
-    return card('c12', 'Vorrat', add, h('div', { class: 'vorrat' }, d.peptides.map((p) => {
+    return card('c12', 'Vorrat', add, h('div', { class: 'vorrat' }, inUse(d).map((p) => {
       const e = expiryNote(p), batch = [p.lot && `Charge ${p.lot}`, p.vendor, p.purity && `${de(p.purity)} %${p.lab ? ` (${p.lab})` : ''}`, !p.purity && p.lab].filter(Boolean).join(' · ');
       return h('div', { class: 'vr' },
         h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${hsl(p.hue || 200)}` }), h('b', {}, p.name), h('span', { class: 'muted small', style: 'margin-left:auto' }, `${stockCount(p)} ungemischt`)),
@@ -924,8 +917,9 @@
   function openStock(pre) {
     if (wall()) return;
     const d = state.data;
-    let p = pre || d.peptides[0];
-    const sel = h('select', { class: 'inp', 'aria-label': 'Peptid' }, d.peptides.map((x) => h('option', { value: x.id, selected: x.id === p.id ? true : null }, x.name)));
+    const list = inUse(d);
+    let p = pre || list[0];
+    const sel = h('select', { class: 'inp', 'aria-label': 'Peptid' }, list.map((x) => h('option', { value: x.id, selected: x.id === p.id ? true : null }, x.name)));
     const mg = field('mg pro Stück', { value: val(p.mgPerVial), inputmode: 'decimal' }), n = field('Anzahl', { value: 1, inputmode: 'numeric' });
     sel.onchange = () => { p = d.peptides.find((x) => x.id === sel.value); mg.inp.value = val(p.mgPerVial); };
     modal('Vorrat eintragen', h('div', {},
@@ -1082,9 +1076,10 @@
   function openDose(pre = {}) {
     if (wall()) return;
     const d = state.data;
-    if (!d.peptides.length) return modal('Injektion eintragen', h('p', { class: 'muted', style: 'margin:0 0 14px' }, 'Leg zuerst ein Vial an.'), () => openVial(), { save: '+ Neues Vial' });
-    let p = d.peptides.find((x) => x.id === pre.peptideId) || d.peptides[0];
-    const sel = h('select', { class: 'inp', 'aria-label': 'Vial' }, d.peptides.map((x) => h('option', { value: x.id, selected: x.id === p.id ? true : null }, x.name)));
+    const list = inUse(d);
+    if (!list.length) return modal('Injektion eintragen', h('p', { class: 'muted', style: 'margin:0 0 14px' }, 'Leg zuerst ein Vial an.'), () => openVial(), { save: '+ Neues Vial' });
+    let p = list.find((x) => x.id === pre.peptideId) || list[0];
+    const sel = h('select', { class: 'inp', 'aria-label': 'Vial' }, list.map((x) => h('option', { value: x.id, selected: x.id === p.id ? true : null }, x.name)));
     const amt = field('Units', { inputmode: 'decimal' });
     const at = field('Zeitpunkt', { type: 'datetime-local', value: localInput(Date.now()) });
     const site = field('Stelle (optional)', { list: 'vn-sites', placeholder: 'z. B. Bauch links' });
@@ -1112,7 +1107,7 @@
     amt.inp.oninput = upd;
     setP();
     modal('Injektion eintragen', h('div', {}, h('datalist', { id: 'vn-sites' }, sites.map((x) => h('option', { value: x }))),
-      d.peptides.length > 1 ? h('label', {}, h('span', { class: 'lbl' }, 'Vial'), sel) : h('div', { class: 'h2' }, p.name),
+      list.length > 1 ? h('label', {}, h('span', { class: 'lbl' }, 'Vial'), sel) : h('div', { class: 'h2' }, p.name),
       h('div', { style: 'margin:8px 0 12px' }, info),
       h('div', { class: 'fields' }, amt.el, at.el), syrBox, out, site.el, h('div', { class: 'muted small', style: 'margin:10px 0 6px' }, 'Oder klick die Stelle am Körper an:'), fig.el),
     async () => {
@@ -1122,9 +1117,7 @@
       const t = new Date(at.inp.value);
       if (isNaN(t)) return 'Bitte Datum und Uhrzeit eintragen.';
       if (t - Date.now() > 36e5) return 'Der Zeitpunkt liegt in der Zukunft.';
-      const key = dayKey(t), dd = state.data;
-      const open = dd.schedules.filter((x) => x.peptideId === p.id && plannedOn(x, t) && !dd.logs.some((l) => l.scheduleId === x.id && dayKey(new Date(l.at)) === key));
-      const sc = pre.scheduleId || (open.sort((a, b) => Math.abs(mins(a.time) - t.getHours() * 60 - t.getMinutes()) - Math.abs(mins(b.time) - t.getHours() * 60 - t.getMinutes()))[0] || {}).id;
+      const sc = pre.scheduleId || VNZ.planFor(state.data, p.id, t);
       await logDose(p.id, u, t.toISOString(), site.inp.value.trim(), sc, pt);
       toast(`${p.name} eingetragen`);
     }, { save: 'Eintragen' });
@@ -1235,10 +1228,14 @@
         if (!(a > 0)) return pen ? 'Bitte im Plan die Menge in mg eintragen.' : 'Bitte im Plan die Units eintragen.';
         if (!pen && a > syr) return `Im Plan: mehr als deine Spritze fasst (${syr} Units).`;
         const every = x.mode === 'e' ? Math.round(num(x.every || 2)) : undefined;
-        if (x.mode === 'e' && !(every >= 1 && every <= 60)) return 'Bitte im Plan alle 1 bis 60 Tage wählen.';
+        if (x.mode === 'e' && !(every >= 1 && every <= 365)) return 'Bitte im Plan alle 1 bis 365 Tage wählen.';
         if (x.mode === 'w' && !x.days.length) return 'Bitte im Plan mindestens einen Tag wählen.';
         if (x.from && !/^\d{4}-\d{2}-\d{2}$/.test(x.from)) return 'Bitte im Plan ein gültiges Beginndatum wählen.';
-        sch.push(clean({ id: x.id || uid(), peptideId: np.id, time: x.time, units: pen ? r3(a / (per || 1)) : a, days: every ? [] : x.days.sort(), every, from: x.from || (every ? dayKey(new Date()) : undefined) }));
+        const old = d.schedules.find((o) => o.id === x.id) || {}, days = every ? [] : x.days.sort(), from = x.from || (every ? dayKey(new Date()) : undefined), now = dayKey(new Date());
+        // Enddatum, fester Kalender und verschobene Termine kommen aus der App und bleiben; ein neuer Rhythmus macht nur künftige Verschiebungen hinfällig
+        const same = every === old.every && from === old.from && days.join() === [...(old.days || [])].sort().join();
+        const moves = same || !old.moves ? old.moves : Object.fromEntries(Object.entries(old.moves).filter(([k, to]) => k < now && to <= now));
+        sch.push(clean({ ...old, id: x.id || uid(), peptideId: np.id, time: x.time, units: pen ? r3(a / (per || 1)) : a, days, every, from, moves }));
       }
       await savePeptide(np, sch);
       toast(isNew ? `${nm} angelegt` : `${nm} gespeichert`);
@@ -1364,7 +1361,7 @@
   function coachContext(d) {
     const now = new Date(), day = (iso) => iso.slice(0, 16).replace('T', ' '), recent = (a, n) => [...a].sort((x, y) => y.at.localeCompare(x.at)).slice(0, n);
     const lines = [`Heute: ${dayKey(now)} (${wd[now.getDay()]})`, 'Vials:'];
-    for (const p of d.peptides) { const left = daysLeft(p, d.schedules); lines.push(`- ${p.name}${(p.parts || []).length ? ` (Mischung: ${p.parts.map((x) => `${x.name} ${x.mg} mg`).join(', ')})` : ''}: ${p.mgPerVial} mg in ${p.waterMl} ml, offen noch ${p.currentLeft} mg, Vorrat ${stockCount(p)} Vials${left !== null ? `, reicht ca. ${left} Tage` : ''}${p.pen ? ', Fertigpen' : ''}`); }
+    for (const p of d.peptides) { const left = daysLeft(p, d.schedules); lines.push(`- ${p.name}${(p.parts || []).length ? ` (Mischung: ${p.parts.map((x) => `${x.name} ${x.mg} mg`).join(', ')})` : ''}: ${p.mgPerVial} mg in ${p.waterMl} ml, offen noch ${p.currentLeft} mg, Vorrat ${stockCount(p)} Vials${left !== null ? `, reicht ca. ${left} Tage` : ''}${p.pen ? ', Fertigpen' : ''}${p.archived ? ', archiviert' : VNZ.pausedOn(p, dayKey(now)) ? ', pausiert' : ''}`); }
     lines.push('Plan (vom Nutzer festgelegt):');
     for (const x of d.schedules) lines.push(`- ${pepName(x.peptideId)} ${x.time} Uhr, ${x.units} Units, ${planText(x)}`);
     lines.push('Letzte Einträge:');
