@@ -68,6 +68,7 @@ const showPlaces = (frei, max, keepForm) => {
   });
   if (keepForm) return; // nach der eigenen Anmeldung bleibt die Bestätigung im Formular sichtbar
   form.hidden = frei < 1;
+  document.querySelector('.cta').hidden = frei < 1;
   document.getElementById('full').hidden = frei > 0;
 };
 const loadPlaces = (keepForm) => fetch('/api/tester.php', { cache: 'no-store' }).then((r) => r.json())

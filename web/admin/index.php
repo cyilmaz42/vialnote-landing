@@ -312,7 +312,7 @@ if ($method === 'POST') {
         $bad = 0;
         foreach (TESTER_DEFAULTS as $k => $d) {
             $v = str_replace("\r\n", "\n", trim((string) ($_POST[$k] ?? '')));
-            if ($k === 'tester_max' && $v !== '' && !ctype_digit($v)) { $bad++; continue; }
+            if ($k === 'tester_max' && $v !== '' && (!ctype_digit($v) || (int) $v < 1)) { $bad++; continue; }
             if (str_starts_with($k, 'tester_link') || $k === 'tester_play_console') { if ($v !== '' && !preg_match('#^https://#', $v)) { $bad++; continue; } }
             setting($k, $v === $d ? '' : mb_substr($v, 0, 4000)); // leer = Startwert
         }

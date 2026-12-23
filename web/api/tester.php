@@ -68,10 +68,12 @@ if ($t = $st->fetch()) {
     respond($done);
 }
 
+$db->exec('BEGIN IMMEDIATE'); // Zählen und Eintragen am Stück, sonst rutschen beim letzten Platz zwei durch
 if (tester_places()['frei'] < 1) respond(['ok' => false, 'error' => 'voll'], 409); // Bekannte Tester (oben) kommen trotzdem durch
 
 $db->prepare("INSERT INTO a_testers (name, geraet, gmail, konto_email, kontakt, play_liste, status, notiz, ip_hash) VALUES (?,?,?,?,?,?,?,?,?)")
     ->execute([$name, $dev, $gmail ?: null, $konto ?: null, $kontakt, $dev === 'android' ? 'nein' : null, 'neu', 'Selbst ' . $note, $hash]);
+$db->exec('COMMIT');
 
 // Kurze Info an uns, ohne Name/Adresse in der Mail.
 $devName = $dev === 'android' ? 'Android' : 'iPhone';
