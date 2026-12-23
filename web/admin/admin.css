@@ -396,7 +396,7 @@ tr.grp th{padding-top:22px;font-size:13px;color:var(--text)}a.ext{white-space:no
 .ask p{margin:0 0 12px;color:var(--muted)}
 .ask .askwarn{color:var(--text);padding:12px 14px;border-radius:14px;border:1px solid var(--amber);background:color-mix(in srgb,var(--amber) 14%,transparent)}
 .askrow{display:flex;gap:10px;margin-top:18px}.askrow .btn{flex:1;justify-content:center}
-.askdel{background:var(--red);color:#fff!important;box-shadow:none}.askdel:disabled{opacity:.35;cursor:not-allowed}
+.askdel{background:var(--red);color:#fff!important;box-shadow:none}.askdel:disabled{opacity:.55;cursor:not-allowed}
 .askwrap{--v:0;position:relative;display:block;height:56px;margin-top:18px;border-radius:28px;border:1px solid var(--field-border);background:linear-gradient(90deg,color-mix(in srgb,var(--red) 45%,transparent),color-mix(in srgb,var(--red) 45%,transparent)) 0/calc(27px + (100% - 54px)*var(--v)) 100% no-repeat,var(--field);overflow:hidden}
 .askwrap span{position:absolute;inset:0;display:grid;place-items:center;padding:0 12px 0 58px;font-size:13px;font-weight:600;text-align:center;pointer-events:none}
 .askwrap:focus-within{outline:2px solid var(--cyan);outline-offset:2px}

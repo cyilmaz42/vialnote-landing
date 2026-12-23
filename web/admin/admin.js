@@ -13,7 +13,7 @@ function ask(text, label, danger) {
     r.setAttribute('aria-label', 'Zum Freigeben ganz nach rechts schieben, mit der Tastatur Pfeil rechts');
     yes.disabled = true;
     const show = () => { const v = +r.value; wrap.style.setProperty('--v', v / 100); yes.disabled = v < 100; hint.textContent = v < 100 ? 'Ganz nach rechts ziehen' : 'Freigegeben'; };
-    const back = () => { if (+r.value < 100) { r.value = 0; show(); } };
+    const back = () => { r.value = r.value < 95 ? 0 : 100; show(); };
     // Ein Klick auf die Leiste darf nicht ans Ende springen: nur der Griff (52 px) lässt sich ziehen
     const grip = e => { const b = r.getBoundingClientRect(), x = (e.touches ? e.touches[0] : e).clientX - b.left - r.value / 100 * (b.width - 52); if (x < 0 || x > 52) e.preventDefault(); };
     r.addEventListener('mousedown', grip); r.addEventListener('touchstart', grip, { passive: false });
@@ -31,10 +31,13 @@ function ask(text, label, danger) {
   });
 }
 document.querySelectorAll('form[data-confirm]').forEach(f => f.addEventListener('submit', async e => {
-  if (f.dataset.ok) { delete f.dataset.ok; return; }
+  if (f.dataset.ok) return;
   e.preventDefault();
   const b = e.submitter;
-  if (await ask(f.dataset.confirm, b?.textContent.trim() || 'Weiter', b?.classList.contains('danger'))) { f.dataset.ok = '1'; f.requestSubmit(b); }
+  if (await ask(f.dataset.confirm, b?.textContent.trim() || 'Weiter', b?.classList.contains('danger'))) {
+    f.dataset.ok = '1';
+    try { f.requestSubmit(b); } finally { delete f.dataset.ok; } // Freigabe gilt nur für dieses eine Absenden
+  }
 }));
 // Nach dem Absenden sperren (erst danach, sonst fehlt der Button-Wert im Formular)
 document.querySelectorAll('form[data-once]').forEach(f => f.addEventListener('submit', e => { if (!e.defaultPrevented) setTimeout(() => f.querySelectorAll('button').forEach(b => { b.disabled = true; })); }));
