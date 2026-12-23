@@ -145,8 +145,8 @@
   const foot = () => h('p', { class: 'muted small foot' }, 'Vialnote ist ein Tagebuch, kein Medizinprodukt, und gibt keine Dosierempfehlungen. ',
     h('a', { href: '/datenschutz.html' }, 'Datenschutz'), ' · ', h('a', { href: '/nutzungsbedingungen.html' }, 'Nutzungsbedingungen'), ' · ', h('a', { href: '/impressum.html' }, 'Impressum'));
 
-  // Öffentliche Kennungen, dieselben wie in private/social_lib.php. Leer = Knopf ausgeblendet, bis die Web-Adresse beim Anbieter eingetragen ist.
-  const GOOGLE_ID = '';
+  // Öffentliche Kennungen, dieselben wie in private/social_lib.php.
+  const GOOGLE_ID = '515684019714-elkoo5lhmtgfvragdteioclau1ad87q3.apps.googleusercontent.com';
   const APPLE_ID = 'de.vialnote.web';
   const signedIn = (r) => { token = r.token; email = r.user.email; sessionStorage.setItem('vn_token', token); sessionStorage.setItem('vn_email', email); return load(); };
   const unb64 = (x) => Uint8Array.from(atob(x.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
