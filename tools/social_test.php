@@ -18,7 +18,7 @@ function api(string $path, ?array $body, string $token = ''): array
 }
 require __DIR__ . '/../private/app_lib.php';
 require __DIR__ . '/../private/passkey_lib.php';
-require __DIR__ . '/../private/social_lib.php';
+require_once __DIR__ . '/../private/social_lib.php';
 $n = 0;
 function check(bool $ok, string $what): void { global $n; $n++; if (!$ok) { echo "FEHLER: $what\n"; exit(1); } }
 
