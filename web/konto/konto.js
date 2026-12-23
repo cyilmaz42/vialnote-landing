@@ -79,6 +79,7 @@
   const levels = ['', 'leicht', 'mittel', 'stark'];
   function metricText(m) {
     switch (m.kind) {
+      case 'health': return VNZ.healthValue(m);
       case 'weight': return `${de(m.kg, 1)} kg`;
       case 'bp': return `${m.sys}/${m.dia}${m.pulse ? ` · Puls ${m.pulse}` : ''}`;
       case 'mood': return `${moods[(m.mood || 3) - 1]} ${m.mood}/5${m.text ? ` · ${m.text}` : ''}`;
@@ -90,8 +91,8 @@
       default: return m.text || '';
     }
   }
-  const kindName = { dose: 'Injektion', weight: 'Gewicht', bp: 'Blutdruck', mood: 'Befinden', note: 'Tagebuch', symptom: 'Nebenwirkung', measure: 'Körpermaße', photo: 'Foto', intake: 'Zufuhr', workout: 'Training' };
-  const kindColor = { dose: '#22D3EE', weight: '#10E0A0', bp: '#4C82FF', mood: '#22D3EE', note: '#B08CFF', photo: '#B08CFF', symptom: '#FFB547', measure: '#10E0A0', intake: '#4C82FF', workout: '#FFB547' };
+  const kindName = { dose: 'Injektion', weight: 'Gewicht', bp: 'Blutdruck', mood: 'Befinden', note: 'Tagebuch', symptom: 'Nebenwirkung', measure: 'Körpermaße', photo: 'Foto', intake: 'Zufuhr', workout: 'Training', health: 'Health' };
+  const kindColor = { dose: '#22D3EE', weight: '#10E0A0', bp: '#4C82FF', mood: '#22D3EE', note: '#B08CFF', photo: '#B08CFF', symptom: '#FFB547', measure: '#10E0A0', intake: '#4C82FF', workout: '#FFB547', health: '#FF7A9A' };
   // same measuring points as the app (src/logic.ts MEASURES)
   const MEASURES = [['hals', 'Hals'], ['schultern', 'Schultern'], ['brust', 'Brust'], ['unterbrust', 'Unterbrust'], ['taille', 'Taille'], ['bauch', 'Bauch'], ['huefte', 'Hüfte'], ['gesaess', 'Gesäß'], ['oberarm_l', 'Linker Oberarm'], ['oberarm_r', 'Rechter Oberarm'], ['unterarm_l', 'Linker Unterarm'], ['unterarm_r', 'Rechter Unterarm'], ['handgelenk', 'Handgelenk'], ['oberschenkel_l', 'Linker Oberschenkel'], ['oberschenkel_r', 'Rechter Oberschenkel'], ['wade_l', 'Linke Wade'], ['wade_r', 'Rechte Wade'], ['knoechel', 'Knöchel']];
   const measureOf = (m, spot) => (m.kind !== 'measure' ? null : m.spot ? (m.spot === spot ? m.cm : null) : spot === 'taille' ? m.waist || null : null);
@@ -144,26 +145,65 @@
   const foot = () => h('p', { class: 'muted small foot' }, 'Vialnote ist ein Tagebuch, kein Medizinprodukt, und gibt keine Dosierempfehlungen. ',
     h('a', { href: '/datenschutz.html' }, 'Datenschutz'), ' · ', h('a', { href: '/nutzungsbedingungen.html' }, 'Nutzungsbedingungen'), ' · ', h('a', { href: '/impressum.html' }, 'Impressum'));
 
-  function loginView() {
+  // Öffentliche Kennungen, dieselben wie in private/social_lib.php. Leer = Knopf ausgeblendet, bis die Web-Adresse beim Anbieter eingetragen ist.
+  const GOOGLE_ID = '';
+  const APPLE_ID = '';
+  const signedIn = (r) => { token = r.token; email = r.user.email; sessionStorage.setItem('vn_token', token); sessionStorage.setItem('vn_email', email); return load(); };
+  const unb64 = (x) => Uint8Array.from(atob(x.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  async function passkeyLogin() {
+    const { options } = await api('passkey.php', { op: 'options_get' });
+    let c;
+    try { c = await navigator.credentials.get({ publicKey: { ...options, challenge: unb64(options.challenge) } }); }
+    catch (e) { throw new Error('Es wurde kein Passkey benutzt. Noch keinen? Richte ihn in der App unter Einstellungen → Konto ein.'); } // Browser verraten nicht, ob abgebrochen oder keiner da
+    await signedIn(await api('passkey.php', { op: 'login', credential: { id: c.id, response: { clientDataJSON: b64(c.response.clientDataJSON), authenticatorData: b64(c.response.authenticatorData), signature: b64(c.response.signature) } } }));
+  }
+  /** Weiter zur Anmeldeseite von Apple/Google; zurück kommt der Ausweis als #id_token. Kein fremdes Skript auf unserer Seite. */
+  async function socialStart(provider) {
+    const state = crypto.randomUUID(), web = location.origin;
+    const [url, q] = provider === 'apple'
+      ? ['https://appleid.apple.com/auth/authorize', { client_id: APPLE_ID, redirect_uri: web + '/api/app/apple.php', response_type: 'code id_token', response_mode: 'form_post', scope: 'email', nonce: (await api('social.php', { op: 'nonce' })).nonce }]
+      : ['https://accounts.google.com/o/oauth2/v2/auth', { client_id: GOOGLE_ID, redirect_uri: web + '/konto/', response_type: 'id_token', scope: 'openid email', prompt: 'select_account', nonce: crypto.randomUUID() }];
+    sessionStorage.setItem('vn_oauth', JSON.stringify({ provider, state }));
+    location.assign(url + '?' + new URLSearchParams({ ...q, state }));
+  }
+  /** Zurück von Apple/Google: nur annehmen, was dieser Tab selbst angefragt hat. */
+  async function socialBack(q) {
+    const asked = JSON.parse(sessionStorage.getItem('vn_oauth') || 'null'); sessionStorage.removeItem('vn_oauth');
+    const cancelled = ['access_denied', 'user_cancelled_authorize'].includes(q.get('error'));
+    if (!asked || asked.state !== q.get('state') || !q.get('id_token')) return loginView(cancelled ? '' : 'Die Anmeldung hat nicht geklappt. Bitte versuch es noch einmal.');
+    app.replaceChildren(h('div', { class: 'login muted' }, 'Melde dich an …'));
+    try { await signedIn(await api('social.php', { op: 'login', provider: asked.provider, token: q.get('id_token') })); }
+    catch (e) { if (token) throw e; loginView(e.body && e.body.code === 'consent' ? 'Zu diesem Zugang gibt es noch kein Vialnote-Konto. Leg es zuerst in der App an, dann kommst du auch hier rein.' : e.message); }
+  }
+  // Farben und Wortlaut nach den Vorgaben von Google und Apple
+  const G_LOGO = '<path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>';
+  const A_LOGO = '<path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/>';
+  const KEY_ICON = '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>';
+
+  function loginView(msg = '') {
     side.hidden = true; shell.classList.add('solo');
-    const err = h('div', { class: 'err', role: 'alert' });
+    const err = h('div', { class: 'err', role: 'alert' }, msg);
     const mail = h('input', { class: 'inp', type: 'email', autocomplete: 'username', required: true, placeholder: 'E-Mail', 'aria-label': 'E-Mail' });
     const pw = h('input', { class: 'inp', type: 'password', autocomplete: 'current-password', required: true, placeholder: 'Passwort', 'aria-label': 'Passwort', style: 'margin-top:10px' });
     const btn = h('button', { class: 'grad', type: 'submit', style: 'margin-top:16px' }, 'Anmelden');
-    const form = h('form', { class: 'login in', onsubmit: async (ev) => {
-      ev.preventDefault(); err.textContent = ''; btn.disabled = true;
-      try {
-        const r = await api('login.php', { email: mail.value, password: pw.value });
-        token = r.token; email = r.user.email;
-        sessionStorage.setItem('vn_token', token); sessionStorage.setItem('vn_email', email);
-        await load();
-      } catch (e) { err.textContent = e.message; } finally { btn.disabled = false; }
-    } },
+    const run = async (fn) => {
+      const all = form.querySelectorAll('button'); err.textContent = ''; all.forEach((b) => (b.disabled = true));
+      try { await fn(); } catch (e) { err.textContent = e.message; } finally { all.forEach((b) => (b.disabled = false)); }
+    };
+    const way = (cls, box, icon, label, fn) => { const ic = svgIcon(icon); ic.setAttribute('viewBox', box); return h('button', { type: 'button', class: 'sso ' + cls, onclick: () => run(fn) }, ic, label); };
+    const ways = [
+      window.PublicKeyCredential && way('pk', '0 0 24 24', KEY_ICON, 'Mit Passkey anmelden', passkeyLogin),
+      APPLE_ID && way('ap', '0 0 384 512', A_LOGO, 'Mit Apple anmelden', () => socialStart('apple')),
+      GOOGLE_ID && way('go', '0 0 48 48', G_LOGO, 'Mit Google anmelden', () => socialStart('google')),
+    ].filter(Boolean);
+    const form = h('form', { class: 'login in', onsubmit: (ev) => { ev.preventDefault(); run(async () => signedIn(await api('login.php', { email: mail.value, password: pw.value }))); } },
       orb(60),
       h('div', { class: 'kick', style: 'margin-top:22px;color:var(--cyan)' }, 'Vialnote Konto'),
       h('h1', { class: 'h1', style: 'font-size:30px;margin:10px 0 12px' }, 'Dein Arbeitsbereich.'),
       h('p', { class: 'muted', style: 'line-height:1.6;margin:0 0 22px' }, 'Melde dich mit deinem App-Konto an. Hier siehst du deine Verläufe als Grafiken, deinen Plan, deinen Vorrat und alle Einträge als Tabelle. Die App gleicht alles ab.'),
       mail, pw, btn, err,
+      ways.length ? [h('div', { class: 'or muted small' }, 'oder'), ways] : null,
       h('p', { class: 'muted small', style: 'margin-top:16px' }, 'Passwort vergessen? In der App unter Einstellungen → Konto zurücksetzen.'),
       foot());
     app.replaceChildren(form);
@@ -238,7 +278,8 @@
     if (!all.length) return empty(o.empty || 'Noch keine Werte in diesem Zeitraum.');
     const H = o.h || 220, P = { l: 44, r: 16, t: 12, b: 26 };
     const x1 = o.to || Date.now(), x0 = o.from || x1 - range * DAY;
-    let lo = Math.min(...all.map((p) => p[1])), hi = Math.max(...all.map((p) => p[1]));
+    const lines = o.lines || [], vs = [...all.map((p) => p[1]), ...lines.map((x) => x.v)];
+    let lo = Math.min(...vs), hi = Math.max(...vs);
     const padv = (hi - lo) * 0.18 || Math.max(1, hi * 0.02);
     lo = o.min != null ? o.min : lo - padv; hi = o.max != null ? o.max : hi + padv;
     const fmt = o.fmt || ((v) => de(v, 1));
@@ -252,6 +293,7 @@
       const v = lo + ((hi - lo) * i) / 4, y = Y(v);
       svg.append(s('line', { x1: P.l, x2: W - P.r, y1: y, y2: y, class: 'gl' }), s('text', { x: P.l - 8, y: y + 4, 'text-anchor': 'end', class: 'ax' }, fmt(v)));
     }
+    for (const x of lines) svg.append(s('line', { x1: P.l, x2: W - P.r, y1: Y(x.v), y2: Y(x.v), stroke: x.end ? '#22D3EE' : '#10E0A0', 'stroke-width': x.end ? 1.6 : 1, 'stroke-dasharray': '5 5', opacity: x.end ? 0.9 : x.done ? 0.6 : 0.3 }), ...(x.end ? [s('text', { x: W - P.r, y: Y(x.v) - 5, 'text-anchor': 'end', class: 'ax goal' }, `Ziel ${fmt(x.v)}`)] : []));
     const ticks = W < 520 ? 3 : 5;
     for (let i = 0; i <= ticks; i++) { const t = x0 + ((x1 - x0) * i) / ticks; svg.append(s('text', { x: X(t), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === ticks ? 'end' : 'middle', class: 'ax' }, dm(t))); }
     series.forEach((ser, si) => {
@@ -370,7 +412,7 @@
     const sym = {}; d.metrics.filter((m) => m.kind === 'symptom' && inRange(m.at)).forEach((m) => (m.tags || []).forEach((t) => (sym[t] = (sym[t] || 0) + 1)));
     const now = new Date();
     const todayPlan = d.schedules.filter((sc) => plannedOn(sc, now)).map((sc) => ({ sc, p: d.peptides.find((p) => p.id === sc.peptideId), log: d.logs.find((l) => l.scheduleId === sc.id && dayKey(new Date(l.at)) === dayKey(now)) })).filter((x) => x.p).sort((a, b) => a.sc.time.localeCompare(b.sc.time));
-    const recent = feed().slice(0, 8);
+    const recent = feed().filter((e) => e.kind !== 'health').slice(0, 8);
     return h('div', {},
       top(now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }), 'Übersicht', rangeSwitch()),
       low.length ? h('div', { class: 'alert in' }, h('b', {}, 'Vorrat knapp: '), low.map((x) => `${x.p.name} (~${tage(x.days)})`).join(', ')) : null,
@@ -416,20 +458,137 @@
     return h('div', {},
       top('Körper & Befinden', 'Körperwerte', rangeSwitch(), h('button', { class: 'grad sm', onclick: () => openAdd() }, '+ Körperwert')),
       h('div', { class: 'grid' },
-        card('c12', 'Gewicht', stat(w, 'kg'), lineChart([{ name: 'Gewicht', color: '#10E0A0', points: w }], { unit: 'kg', h: 240 }), addBtn('weight')),
+        goalsCard(), healthCard(),
+        card('c12', 'Gewicht', stat(w, 'kg'), lineChart([{ name: 'Gewicht', color: '#10E0A0', points: w }], { unit: 'kg', h: 240, lines: goalLines('weight') }), addBtn('weight')),
         card('c6', 'Blutdruck', stat(sys, '', 0) && `Ø ${Math.round(sys.reduce((n, p) => n + p[1], 0) / sys.length)}/${Math.round(dia.reduce((n, p) => n + p[1], 0) / dia.length)}`,
           lineChart([{ name: 'Oben', color: '#4C82FF', points: sys }, { name: 'Unten', color: '#22D3EE', points: dia }], { noArea: true, fmt: (v) => String(Math.round(v)) }), addBtn('bp')),
         card('c6', 'Puls', stat(pulse, '', 0), lineChart([{ name: 'Puls', color: '#B08CFF', points: pulse }], { fmt: (v) => String(Math.round(v)), empty: 'Noch kein Puls im Zeitraum (wird beim Blutdruck mit eingetragen).' })),
         card('c6', 'Befinden', stat(mood, '/5'), lineChart([{ name: 'Befinden', color: '#22D3EE', points: mood }], { min: 1, max: 5, fmt: (v) => de(v, 1) }), addBtn('mood')),
         card('c6', 'Nebenwirkungen', `${range} Tage`, bars(Object.entries(sym).sort((a, b) => b[1] - a[1]).map(([t, n]) => ({ label: t, value: n, color: 'var(--warn)', text: `${n}×` })), { empty: 'Keine Nebenwirkungen im Zeitraum.' }), addBtn('symptom')),
         card('c6', 'Körpermaße', stat(spotPts, 'cm'), h('div', { class: 'row', style: 'gap:8px;margin-bottom:10px;flex-wrap:wrap' }, spotPick, cmIn, h('button', { type: 'button', class: 'ghost sm', onclick: addCm }, '+ Messung'), cmErr),
-          lineChart([{ name: spotName, color: '#10E0A0', points: spotPts }], { unit: 'cm', h: 180 })),
-        card('c6', 'Körperfett', stat(fat, '%'), lineChart([{ name: 'Körperfett', color: '#FFB547', points: fat }], { unit: '%', h: 180 }), addBtn('measure')),
+          lineChart([{ name: spotName, color: '#10E0A0', points: spotPts }], { unit: 'cm', h: 180, lines: goalLines('measure', spotSel) })),
+        card('c6', 'Körperfett', stat(fat, '%'), lineChart([{ name: 'Körperfett', color: '#FFB547', points: fat }], { unit: '%', h: 180, lines: goalLines('fat') }), addBtn('measure')),
         card('c6', 'Zufuhr heute', 'Ziele legst du in der App fest', intakeRow('water', 'Wasser', 'ml', [250, 500]), intakeRow('protein', 'Eiweiß', 'g', [10, 20, 30]), intakeRow('kcal', 'Kalorien', 'kcal', []),
           h('div', { class: 'muted small', style: 'margin:12px 0 6px' }, 'Wasser, letzte 7 Tage'), bars(water14.map((x) => ({ label: x.label, value: x.value, color: '#4C82FF', text: x.value ? `${de(x.value)} ml` : '–' })), { empty: 'Noch nichts eingetragen.' })),
         card('c6', 'Injektionsstellen', 'letzte 30 Tage · heller = neuer', siteFigure()),
         card('c6', 'Fortschrittsfotos', 'nur in deinem Konto, nie öffentlich', photoCard()),
         card('c6', 'Training', 'eintragen in der App', workouts.length ? h('div', {}, workouts.map((m) => h('div', { class: 'wrow' }, h('span', { class: 'mono small muted' }, new Date(m.at).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })), h('div', {}, h('b', {}, m.text || 'Workout'), h('div', { class: 'muted small' }, metricText(m).replace(/^[^:]*: ?/, '') || '–'))))) : empty('Noch keine Workouts. Starte eins in der App unter „Ich“ → „Training“.'))));
+  }
+
+  // --- Ziele (Ziel = Vial, das sich füllt; gleiche Daten wie in der App: settings.targets) -----------
+  const targets = () => (state.data.settings || {}).targets || [];
+  const n1 = (x) => de(x, 1);
+  const goalName = (g) => (g.kind === 'measure' ? (MEASURES.find((x) => x[0] === g.spot) || [0, 'Maße'])[1] : VNZ.KINDS[g.kind][0]);
+  const shown = (g, v) => `${n1(g.kind === 'sleep' ? v / 60 : v)} ${VNZ.KINDS[g.kind][2]}`.trim(); // Schlaf liegt in Minuten
+  const vialOf = (g, level, size) => vialSvg({ mgPerVial: 1, currentLeft: level, hue: VNZ.KINDS[g.kind][1], cap: level >= 1 ? '#4C82FF' : null }, size);
+  function nextText(g, st) {
+    const next = st.stages[st.hits.length], left = next - st.now;
+    if (next === undefined) return 'Ziel erreicht';
+    if (!VNZ.isDaily(g.kind)) return `Noch ${shown(g, Math.abs(left))} bis zur nächsten Etappe`;
+    return `Noch ${left} ${g.kind === 'sleep' ? (left === 1 ? 'Nacht' : 'Nächte') : left === 1 ? 'Tag' : 'Tage'} bis zur nächsten Etappe`;
+  }
+  /** Ziellinien für das Diagramm eines Werts (neuestes Ziel dieser Art). */
+  function goalLines(kind, spot) {
+    const g = targets().filter((x) => x.kind === kind && x.spot === spot).at(-1);
+    if (!g) return [];
+    if (VNZ.isDaily(kind)) return [{ v: kind === 'sleep' ? g.target / 60 : g.target, end: true }];
+    const st = VNZ.goalState(g, state.data.metrics);
+    return st.stages.map((v, i) => ({ v, end: i === st.stages.length - 1, done: i < st.hits.length }));
+  }
+  function goalsCard() {
+    const all = targets().filter((g) => VNZ.KINDS[g.kind]).map((g) => ({ g, st: VNZ.goalState(g, state.data.metrics) })); // unbekannte Art = neuere App, bleibt unangetastet
+    const shelf = all.flatMap(({ g, st }) => st.hits.map((x, i) => ({ g, at: x.at, text: VNZ.isDaily(g.kind) ? `${st.stages[i]} / ${g.days}` : `${st.stages[i] < g.start ? '−' : '+'}${shown(g, Math.abs(st.stages[i] - g.start))}` }))).sort((a, b) => b.at.localeCompare(a.at));
+    return card('c12', 'Deine Ziele', h('button', { class: 'grad sm', onclick: () => openGoal() }, '+ Neues Ziel'),
+      all.length ? h('div', { class: 'goals' }, all.map(({ g, st }) => h('button', { type: 'button', class: 'goal vial', 'aria-label': `Ziel ${goalName(g)} ändern`, onclick: () => openGoal(g) }, vialOf(g, st.level, 40),
+        h('div', { class: 'gt' }, h('span', { class: 'muted small' }, goalName(g)),
+          h('span', { class: 'mono gv' }, VNZ.isDaily(g.kind) ? `${g.days} ${g.kind === 'sleep' ? 'Nächte' : 'Tage'} ab ${shown(g, g.target)}` : `${n1(st.now)} → ${shown(g, g.target)}`),
+          h('span', { class: 'muted small' }, `${st.hits.length} von ${g.stages} Etappen · ${nextText(g, st)}`)),
+        h('span', { class: 'mono', style: `color:hsl(${VNZ.KINDS[g.kind][1]},85%,66%)` }, `${Math.round(st.level * 100)} %`))))
+        : empty('Jedes Ziel ist ein Vial, das sich füllt. Die Etappen legst du selbst fest.'),
+      shelf.length ? [h('div', { class: 'sec' }, 'Erreicht'), h('div', { class: 'shelf goalshelf' }, shelf.map((x) => h('div', { class: 'vial' }, vialOf(x.g, 1, 28), h('b', {}, x.text), h('span', { class: 'muted small' }, `${goalName(x.g)} · ${dm(x.at)}`))))] : null);
+  }
+  function openGoal(g) {
+    const set = state.data.settings || {}, id = g ? g.id : uid();
+    let kind = g ? g.kind : 'weight', spot = (g && g.spot) || 'taille', days = (g && g.days) || 10, stages = (g && g.stages) || 4;
+    const day = () => VNZ.isDaily(kind), k = () => (kind === 'sleep' ? 60 : 1);
+    const latest = () => { const x = VNZ.goalSeries(state.data.metrics, { kind, spot }).at(-1); return x && x.v; };
+    const chips = (label, items, get, pick) => { const el = h('div', { class: 'chips', role: 'group', 'aria-label': label }); const draw = () => fill(el, items.map(([v, l]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': get() === v ? 'true' : 'false', onclick: () => { pick(v); draw(); upd(); } }, l))); draw(); return el; };
+    const from = field('', { inputmode: 'decimal' }), to = field('', { inputmode: 'decimal' }), cm = field('Deine Körpergröße (cm)', { inputmode: 'decimal', value: val(set.height), placeholder: 'z. B. 178' });
+    const spotSelEl = h('select', { class: 'inp', 'aria-label': 'Messstelle', onchange: (e) => { spot = e.target.value; prefill(); upd(); } }, MEASURES.map(([v, n]) => h('option', { value: v, selected: v === spot ? true : null }, n)));
+    const now = h('p', { class: 'muted small', style: 'margin:0 0 12px' }), cmBox = h('div', {}, cm.el, h('p', { class: 'muted small', style: 'margin:6px 0 12px' }, 'Nur, damit dein Ziel nicht im Untergewicht landet.'));
+    const dayBox = h('div', {}, h('span', { class: 'lbl' }, 'An wie vielen Tagen (Nächten)?'), chips('Tage', [5, 10, 20, 30, 50].map((n) => [n, n]), () => days, (n) => (days = n)));
+    const list = h('div', { class: 'stages' }), loud = h('input', { type: 'checkbox', role: 'switch', checked: g && g.quiet ? null : true });
+    const draft = () => { const t = num(to.inp.value) * k(); return clean({ kind, spot: kind === 'measure' ? spot : undefined, start: day() ? 0 : num(from.inp.value), target: kind === 'steps' ? Math.round(t) : t, days: day() ? days : undefined, stages }); };
+    const losing = () => kind === 'weight' && num(from.inp.value) > num(to.inp.value);
+    // Beim Zielwert steht nie ein Vorschlag, nur was der Nutzer selbst schon als Tagesziel gesetzt hat
+    const prefill = () => { from.inp.value = val(latest()); to.inp.value = val((set.goals || {})[kind]); };
+    const upd = () => {
+      const unit = VNZ.KINDS[kind][2], d = draft(), last = latest();
+      from.lbl.textContent = `Start (${unit})`; from.el.hidden = day(); dayBox.hidden = !day(); spotSelEl.hidden = kind !== 'measure' || !!g;
+      to.lbl.textContent = kind === 'sleep' ? 'Stunden pro Nacht' : day() ? `${unit || 'Schritte'} pro Tag` : `Ziel (${unit})`;
+      now.textContent = last ? `Zuletzt: ${shown({ kind }, last)}` : kind === 'sleep' || kind === 'steps' ? 'Diese Werte kommen aus Apple Health oder Health Connect. Schalte sie in der App ein, damit sich das Vial füllt.' : 'Noch keine Werte eingetragen.';
+      cmBox.hidden = !(num(to.inp.value) > 0 && losing());
+      fill(list, d.target > 0 && (day() || (d.start > 0 && d.start !== d.target)) ? VNZ.goalStages(d).map((v, i) => h('div', { class: i === stages - 1 ? 'end' : '' }, h('span', { class: 'muted small' }, i === stages - 1 ? 'Ziel' : `${i + 1}.`), h('span', { class: 'mono' }, n1(v)))) : []);
+    };
+    if (g) { from.inp.value = val(g.start); to.inp.value = val(g.target / k()); } else prefill();
+    [from, to].forEach((f) => (f.inp.oninput = upd));
+    const del = g && h('button', { type: 'button', class: 'del', style: 'opacity:1;margin-top:14px', onclick: async () => {
+      if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Ja, Ziel und volle Vials löschen'; return; }
+      del.disabled = true;
+      try { await change((d) => ({ ...d, settings: { ...d.settings, targets: ((d.settings || {}).targets || []).filter((x) => x.id !== id) }, deleted: forget(d, [id]) })); toast('Ziel gelöscht'); } catch (e) { del.disabled = false; del.textContent = e.message; }
+    } }, 'Ziel löschen');
+    const title = g ? `Ziel ändern: ${goalName(g)}` : 'Neues Ziel';
+    const kinds = g ? null : chips('Art', Object.entries(VNZ.KINDS).map(([v, x]) => [v, x[0]]), () => kind, (v) => { kind = v; prefill(); });
+    const stageChips = chips('Etappen', [2, 3, 4, 5].map((n) => [n, n]), () => stages, (n) => (stages = n));
+    upd();
+    modal(title, h('div', {}, kinds, spotSelEl, h('div', { class: 'fields', style: 'margin-top:12px' }, from.el, to.el), now, cmBox, dayBox, h('span', { class: 'lbl' }, 'Etappen'), stageChips, list,
+      h('label', { class: 'swrow', style: 'border:0;margin-bottom:12px' }, h('div', {}, h('b', {}, 'Highlight beim Öffnen der App'), h('div', { class: 'muted small' }, 'Wenn eine Etappe geschafft ist')), loud)),
+    async () => {
+      const dr = draft(), height = num(cm.inp.value), bad = VNZ.goalProblem(dr, set.body, height);
+      if (bad) return bad;
+      const lose = losing();
+      await change((d) => {
+        const old = (d.settings || {}).targets || [], prev = old.find((x) => x.id === id);
+        if (g && !prev) throw new Error('Dieses Ziel wurde inzwischen in der App gelöscht.');
+        const next = { ...prev, ...dr, id, at: prev ? prev.at : new Date().toISOString() };
+        next.seen = VNZ.goalState(next, d.metrics).hits.length; // was schon geschafft ist, feiert die App nicht noch einmal
+        if (loud.checked) delete next.quiet; else next.quiet = true;
+        return { ...d, settings: { ...d.settings, ...(lose ? { height } : {}), targets: prev ? old.map((x) => (x.id === id ? next : x)) : [...old, next] } };
+      });
+      toast('Ziel gespeichert');
+    }, { save: 'Ziel speichern', after: del });
+  }
+
+  // --- Werte aus Apple Health / Health Connect (nur lesen, Schalter liegen in der App) -----------------
+  const healthLabel = (t) => (VNZ.HEALTH.find((x) => x[0] === t) || [0, 'Health'])[1];
+  const healthOf = (t) => metricsOf('health').filter((m) => m.type === t);
+  function healthCard() {
+    const tiles = VNZ.HEALTH.map(([t, name]) => [t, name, healthOf(t)]).filter((x) => x[2].length);
+    if (!tiles.length) return null;
+    return card('c12', 'Aus Apple Health / Health Connect', 'übernommen von deinem Handy', h('div', { class: 'tiles' }, tiles.map(([t, name, ms]) => h('button', { type: 'button', class: 'tile', onclick: () => openHealth(t) },
+      h('span', { class: 'muted small' }, name), h('b', { class: 'mono' }, VNZ.healthValue(ms.at(-1))), t === 'cycle' || t === 'training' ? null : spark(ms.slice(-30).map((m) => m.val || 0)), h('span', { class: 'muted small' }, dm(ms.at(-1).at))))));
+  }
+  function spark(v) {
+    if (v.length < 2) return null;
+    const lo = Math.min(...v), hi = Math.max(...v);
+    return s('svg', { viewBox: '0 0 100 24', preserveAspectRatio: 'none', class: 'spark', 'aria-hidden': 'true' }, s('polyline', { points: v.map((x, i) => `${((i / (v.length - 1)) * 100).toFixed(1)},${(22 - ((x - lo) / (hi - lo || 1)) * 20).toFixed(1)}`).join(' ') }));
+  }
+  function openHealth(t) {
+    const all = healthOf(t), k = t === 'sleep' ? 60 : 1, unit = VNZ.HEALTH.find((x) => x[0] === t)[2];
+    const within = (n) => all.filter((m) => Date.parse(m.at) >= Date.now() - n * DAY), ranges = [[7, '7 Tage'], [30, '30 Tage'], [90, '90 Tage'], [365, '1 Jahr']];
+    let sel = (ranges.find(([n]) => within(n).length > 1) || [365])[0]; // kürzester Zeitraum, der schon eine Linie ergibt
+    const txt = (v) => (t === 'training' ? `${de(v, 0)} min` : VNZ.healthValue({ type: t, val: v * k }));
+    const hm = (x) => `${Math.floor(x / 60)}:${pad(Math.round(x % 60))}`, phases = (p) => [['deep', 'Tief'], ['rem', 'REM'], ['core', 'Kern'], ['awake', 'Wach']].filter(([x]) => p[x] != null).map(([x, l]) => `${l} ${hm(p[x])}`).join(' · ');
+    const body = h('div'), draw = () => {
+      const ms = within(sel), v = ms.map((m) => (m.val || 0) / k);
+      fill(body, h('p', { class: 'muted small', style: 'margin:0 0 12px' }, 'Hier nur zum Ansehen. An- und ausschalten kannst du den Wert in der App.'),
+        h('div', { class: 'seg', role: 'group', 'aria-label': 'Zeitraum', style: 'margin-bottom:14px' }, ranges.map(([n, l]) => h('button', { type: 'button', 'aria-pressed': n === sel ? 'true' : 'false', onclick: () => { sel = n; draw(); } }, l))),
+        t === 'cycle' ? null : lineChart([{ name: healthLabel(t), color: '#10E0A0', points: ms.map((m, i) => [Date.parse(m.at), v[i]]) }], { from: Date.now() - sel * DAY, unit, lines: ['fat', 'sleep', 'steps'].includes(t) ? goalLines(t) : [] }),
+        t !== 'cycle' && v.length > 1 ? h('div', { class: 'stages' }, [['Durchschnitt', v.reduce((a, b) => a + b, 0) / v.length], ['Niedrigster', Math.min(...v)], ['Höchster', Math.max(...v)]].map(([l, x]) => h('div', {}, h('span', { class: 'muted small' }, l), h('span', { class: 'mono' }, txt(x))))) : null,
+        h('div', { class: 'hlist' }, ms.slice().reverse().map((m) => h('div', { class: 'wrow' }, h('span', { class: 'mono small muted' }, new Date(m.at).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })), h('div', {}, h('b', {}, VNZ.healthValue(m)), m.ph ? h('div', { class: 'muted small' }, phases(m.ph)) : null)))));
+    };
+    draw();
+    modal(healthLabel(t), body, null, { wide: true });
   }
 
   function siteFigure() {
@@ -583,7 +742,7 @@
     const d = state.data;
     return [
       ...d.logs.map((l) => { const p = d.peptides.find((x) => x.id === l.peptideId) || {}; return { id: l.id, at: l.at, kind: 'dose', del: true, what: pepName(l.peptideId), detail: `${p.pen ? mgx(l.mg || 0) : `${de(l.units)} Units${l.mg ? ` = ${mgx(l.mg)}` : ''}`}${l.site ? ` · ${l.site}` : ''}` }; }),
-      ...d.metrics.map((m) => ({ id: m.id, at: m.at, kind: m.kind, what: kindName[m.kind] || m.kind, detail: metricText(m), del: m.kind !== 'photo' })),
+      ...d.metrics.map((m) => ({ id: m.id, at: m.at, kind: m.kind, what: m.kind === 'health' ? healthLabel(m.type) : kindName[m.kind] || m.kind, detail: metricText(m), del: m.kind !== 'photo' && m.kind !== 'health' })),
     ].sort((a, b) => b.at.localeCompare(a.at));
   }
   function table(rows, withDelete) {
@@ -604,7 +763,7 @@
   let logKind = 'all', logQuery = '';
   function viewLog() {
     const body = h('div');
-    const rowsNow = () => feed().filter((e) => inRange(e.at) && (logKind === 'all' || e.kind === logKind) && (!logQuery || `${e.what} ${e.detail}`.toLowerCase().includes(logQuery.toLowerCase())));
+    const rowsNow = () => feed().filter((e) => inRange(e.at) && (logKind === 'all' ? e.kind !== 'health' : e.kind === logKind) && (!logQuery || `${e.what} ${e.detail}`.toLowerCase().includes(logQuery.toLowerCase())));
     const draw = () => { const r = rowsNow(); count.textContent = `${r.length} Einträge`; body.replaceChildren(r.length ? table(r.slice(0, 500), true) : empty('Keine Einträge für diese Auswahl.')); };
     const count = h('span', { class: 'muted small' });
     const csv = () => {
@@ -613,7 +772,7 @@
       const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })), download: `vialnote-verlauf-${dayKey(new Date())}.csv` });
       document.body.append(a); a.click(); a.remove();
     };
-    const kinds = ['all', 'dose', 'weight', 'bp', 'mood', 'note', 'symptom', 'measure', 'intake', 'workout'];
+    const kinds = ['all', 'dose', 'weight', 'bp', 'mood', 'note', 'symptom', 'measure', 'intake', 'workout', 'health'];
     const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Art filtern' }, kinds.map((k) => h('button', { type: 'button', class: 'chip', 'aria-pressed': logKind === k ? 'true' : 'false', onclick: (ev) => {
       logKind = k; chips.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', 'false')); ev.currentTarget.setAttribute('aria-pressed', 'true'); draw();
     } }, k === 'all' ? 'Alle' : kindName[k])));
@@ -644,7 +803,7 @@
           return h('button', { type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', class: 'theme', onclick: () => { setTheme(k); render(true); } }, h('i', { style: `background:linear-gradient(135deg,${a} 50%,${b} 50%)` }), h('span', {}, name));
         }))),
         card('c6', 'Währung', 'für Preise und Kosten', h('div', { class: 'seg', role: 'group', 'aria-label': 'Währung' }, Object.keys(SYM).map((k) => h('button', { type: 'button', 'aria-pressed': cur() === k ? 'true' : 'false', onclick: () => change((x) => ({ ...x, settings: { ...(x.settings || {}), currency: k } })) }, k)))),
-        card('c6', 'So hängt es zusammen', null, h('p', { class: 'muted', style: 'margin:0;line-height:1.6' }, 'Was du hier einträgst oder änderst, holt sich die App beim nächsten Öffnen. Apple Health bleibt auf deinem Handy. Fotos sind nur im Konto, wenn du sie hier hochlädst oder in der App das Sichern einschaltest. Passwort und Konto-Löschung findest du in der App unter Einstellungen → Konto.'))));
+        card('c6', 'So hängt es zusammen', null, h('p', { class: 'muted', style: 'margin:0;line-height:1.6' }, 'Was du hier einträgst oder änderst, holt sich die App beim nächsten Öffnen. Werte aus Apple Health oder Health Connect siehst du unter „Körperwerte“, wenn du sie in der App eingeschaltet hast. Fotos sind nur im Konto, wenn du sie hier hochlädst oder in der App das Sichern einschaltest. Passwort und Konto-Löschung findest du in der App unter Einstellungen → Konto.'))));
   }
 
   function reminderCard() {
@@ -1171,7 +1330,9 @@
     lines.push('Letzte Einträge:');
     for (const l of recent(d.logs, 60)) lines.push(`- ${day(l.at)} ${pepName(l.peptideId)} ${l.units} Units = ${l.mg} mg${l.site ? `, ${l.site}` : ''}`);
     lines.push('Körperwerte:');
-    for (const m of recent(d.metrics, 40)) if (m.kind !== 'photo') lines.push(`- ${day(m.at)} ${kindName[m.kind]} ${metricText(m)}`);
+    for (const m of recent(d.metrics.filter((x) => x.kind !== 'health'), 40)) if (m.kind !== 'photo') lines.push(`- ${day(m.at)} ${kindName[m.kind]} ${metricText(m)}`);
+    const hs = VNZ.healthSummary(d.metrics, new Date(now - 30 * DAY).toISOString()); // Health kommt täglich, darum nur als Übersicht
+    if (hs.length) lines.push('Aus Apple Health / Health Connect, letzte 30 Tage:', ...hs.map((x) => `- ${x}`));
     if (d.water) lines.push(`Backwasser: ${d.water.ml} ml`);
     return lines.join('\n').slice(0, 12000);
   }
@@ -1226,6 +1387,7 @@
     const d = state.data, since = new Date(Date.now() - days * DAY).toISOString();
     const pick = (a) => a.filter((x) => x.at >= since).sort((x, y) => y.at.localeCompare(x.at));
     const logs = pick(d.logs), metrics = pick(d.metrics).filter((m) => m.kind !== 'photo');
+    const health = VNZ.healthSummary(d.metrics, since);
     const tbl = (head, rows) => (rows.length ? h('table', {}, h('tr', {}, head.map((x) => h('th', {}, x))), rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c))))) : h('p', { class: 'm' }, 'Keine Einträge in diesem Zeitraum.'));
     const pep = (id) => d.peptides.find((p) => p.id === id);
     const doc = h('div', { id: 'print' },
@@ -1236,6 +1398,7 @@
       tbl(['Zeit', 'Peptid', 'Menge', 'Stelle'], logs.map((l) => [when(l.at), (pep(l.peptideId) || {}).name || '?', (pep(l.peptideId) || {}).pen ? mgx(l.mg) : `${de(l.units)} Units = ${mgx(l.mg)}`, l.site || ''])),
       h('h2', {}, 'Körperwerte'), tbl(['Zeit', 'Art', 'Wert'], metrics.filter((m) => ['weight', 'bp', 'measure'].includes(m.kind)).map((m) => [when(m.at), kindName[m.kind], metricText(m)])),
       h('h2', {}, 'Befinden, Nebenwirkungen, Notizen'), tbl(['Zeit', 'Art', 'Eintrag'], metrics.filter((m) => ['mood', 'symptom', 'note'].includes(m.kind)).map((m) => [when(m.at), kindName[m.kind], metricText(m)])),
+      health.length ? [h('h2', {}, 'Aus Apple Health / Health Connect'), health.map((x) => h('p', { class: 'm' }, x))] : null,
       h('p', { class: 'note' }, 'Selbst geführtes Tagebuch aus der App Vialnote. Alle Angaben stammen vom Nutzer. Kein Medizinprodukt, keine Dosierempfehlung, keine Diagnose.'));
     document.body.append(doc);
     const done = () => { doc.remove(); window.removeEventListener('afterprint', done); };
@@ -1302,6 +1465,9 @@
         body, btn, err)));
   }
 
+  const back = new URLSearchParams(location.hash.slice(1));
+  if (back.has('state') || back.has('error')) history.replaceState(null, '', location.pathname); // der Ausweis soll nicht in Adresszeile und Verlauf bleiben
   if (token) load().catch((e) => { if (token) app.replaceChildren(h('p', { class: 'err' }, e.message)); });
+  else if (back.has('state') || back.has('error')) socialBack(back).catch((e) => app.replaceChildren(h('p', { class: 'err' }, e.message)));
   else loginView();
 })();
