@@ -499,7 +499,7 @@
     const all = targets().filter((g) => VNZ.KINDS[g.kind]).map((g) => ({ g, st: VNZ.goalState(g, state.data.metrics) })); // unbekannte Art = neuere App, bleibt unangetastet
     const shelf = all.flatMap(({ g, st }) => st.hits.map((x, i) => ({ g, at: x.at, text: VNZ.isDaily(g.kind) ? `${st.stages[i]} / ${g.days}` : `${st.stages[i] < g.start ? '−' : '+'}${shown(g, Math.abs(st.stages[i] - g.start))}` }))).sort((a, b) => b.at.localeCompare(a.at));
     return card('c12', 'Deine Ziele', h('button', { class: 'grad sm', onclick: () => openGoal() }, '+ Neues Ziel'),
-      all.length ? h('div', { class: 'goals' }, all.map(({ g, st }) => h('button', { type: 'button', class: 'goal vial', 'aria-label': `Ziel ${goalName(g)} ändern`, onclick: () => openGoal(g) }, vialOf(g, st.level, 40),
+      all.length ? h('div', { class: 'goals' }, all.map(({ g, st }) => h('button', { type: 'button', class: 'goal vial', title: 'Ziel ändern', onclick: () => openGoal(g) }, vialOf(g, st.level, 40),
         h('div', { class: 'gt' }, h('span', { class: 'muted small' }, goalName(g)),
           h('span', { class: 'mono gv' }, VNZ.isDaily(g.kind) ? `${g.days} ${g.kind === 'sleep' ? 'Nächte' : 'Tage'} ab ${shown(g, g.target)}` : `${n1(st.now)} → ${shown(g, g.target)}`),
           h('span', { class: 'muted small' }, `${st.hits.length} von ${g.stages} Etappen · ${nextText(g, st)}`)),
