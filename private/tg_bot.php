@@ -4,7 +4,8 @@ declare(strict_types=1);
 // Braucht lib.php, admin_ig.php und admin_tg.php. Fragen und Texte stehen hier oben.
 
 const TG_ARTEN = ['fehler' => 'Fehler', 'idee' => 'Idee', 'frage' => 'Frage', 'umfrage' => 'Umfrage', 'pro' => 'App-E-Mail', 'nachricht' => 'Nachricht'];
-const TG_VERSION = "🚀 Neue Version von Vialnote ist da!\n\nNeu:\n• \n• ";
+// Punkte unter „Neu“ vor jeder Version anpassen, Stand: Version mit Zielen und App-Sperre.
+const TG_VERSION = "🚀 Neue Version von Vialnote ist da!\n\nNeu:\n• Ziele: Setz dir ein Ziel, zum Beispiel für Gewicht, Schlaf oder Schritte. Jedes Ziel ist ein Vial, das sich füllt. Für jede geschaffte Etappe gibt es beim Öffnen ein Highlight.\n• Verlaufsgrafik: Tippe unter „Ich“ auf einen Wert und sieh ihn als Kurve.\n• App-Sperre und Anmeldung mit Passkey, Apple oder Google.";
 const TG_DANK = "🎁 Ein Dankeschön an euch\n\nAlle, die Vialnote jetzt testen, bekommen von uns ab dem Store-Start das erste Jahr Pro geschenkt. Es endet von selbst, ohne Abo und ohne Kosten.\n\nSo bist du dabei:\n1. Leg in der App ein Konto an (Einstellungen, Konto).\n2. Schick uns die E-Mail dazu.\n\nDanke, dass ihr mithelft! 🙏";
 const TG_BITTE = "\n\nBitte schick keine Gesundheitsdaten, Mengen oder Dosierungen, auch nicht auf Screenshots.";
 const TG_PROMPTS = [
