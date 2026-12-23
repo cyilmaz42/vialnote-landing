@@ -3,7 +3,7 @@
 Usage: python3 tools/test_keys.py [--serve]   (--serve lässt den Server danach laufen, Login: siehe PW)"""
 import http.cookiejar, http.server, os, re, sqlite3, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 from pathlib import Path
-ROOT, PW, PORT, AI = Path(__file__).resolve().parent.parent, 'lokales-testpasswort-123', 8793, 8794
+ROOT, PW, PORT, AI = Path(__file__).resolve().parent.parent, 'lokales-testpasswort-123', 8795, 8796
 
 class Claude(http.server.BaseHTTPRequestHandler):
     def do_POST(self):

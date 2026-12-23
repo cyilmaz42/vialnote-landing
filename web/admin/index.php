@@ -123,14 +123,12 @@ if ($method === 'POST') {
     if ($action === 'save_key' || $action === 'delete_key') {
         $k = $action === 'save_key' ? trim((string) ($_POST['api_key'] ?? '')) : '';
         if ($action === 'save_key' && !preg_match('/^sk-ant-[A-Za-z0-9_\-]{20,200}$/', $k)) { flash('Das sieht nicht nach einem Anthropic-Schlüssel aus (beginnt mit sk-ant-).'); go('p=keys'); }
-        $old = setting('anthropic_api_key');
-        setting('anthropic_api_key', $k);
-        if ($k) {
-            $t = ai_generate('Antworte nur mit: OK');
-            if (!$t['ok'] && stripos($t['error'], 'api-key') !== false) { setting('anthropic_api_key', $old); flash('Anthropic lehnt diesen Schlüssel ab. Er wurde nicht gespeichert.' . ($old !== '' ? ' Der bisherige gilt weiter.' : '')); }
-            else flash($t['ok'] ? 'Schlüssel gespeichert und getestet: KI-Assistent ist aktiv.' : 'Schlüssel gespeichert, aber der Test schlug fehl: ' . $t['error']);
+        if ($k) { // erst testen, dann speichern: ein schlechter Schlüssel darf den laufenden nicht ersetzen
+            [$status, $res] = ai_request('test', ['model' => cfg('ai_model') ?: 'claude-opus-5-5', 'max_tokens' => 1000, 'messages' => [['role' => 'user', 'content' => 'Antworte nur mit: OK']]], 60, 'anthropic', $k);
+            if ($status !== 200) { flash('Schlüssel nicht gespeichert, der Test schlug fehl: ' . ($res['error']['message'] ?? ($status ? "HTTP $status" : 'Anthropic nicht erreichbar')) . '.' . (ai_key() !== '' ? ' Der bisherige gilt weiter.' : '')); go('p=keys'); }
         }
-        else flash('Schlüssel entfernt.');
+        setting('anthropic_api_key', $k);
+        flash($k ? 'Schlüssel getestet und gespeichert.' : 'Schlüssel entfernt.');
         go('p=keys');
     }
 
