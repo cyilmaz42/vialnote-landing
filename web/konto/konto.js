@@ -237,6 +237,7 @@
       h('div', { class: 'nav' }, pages.map(([k, label, ic]) => h('button', { class: 'navi', title: label, 'aria-current': page === k ? 'page' : null, onclick: () => go(k) }, svgIcon(ic), h('span', {}, label)))),
       h('div', { class: 'adds' }, h('button', { class: 'grad addbtn', title: 'Injektion eintragen', 'aria-label': 'Injektion eintragen', onclick: () => openDose() }, svgIcon('<path d="M18 2l4 4M17 7l3-3M5 15l-3 3v4h4l3-3M14 4l6 6-9 9-6-6z"/><path d="M10 8l2 2M7 11l2 2"/>'), h('span', { class: 'tx' }, 'Injektion')), h('button', { class: 'ghost addbtn2', title: 'Körperwert eintragen', 'aria-label': 'Körperwert eintragen', onclick: () => openAdd() }, svgIcon('<path d="M12 5v14M5 12h14"/>'), h('span', { class: 'tx' }, 'Körperwert'))),
       h('div', { class: 'who' }, h('div', { class: 'muted small' }, 'Angemeldet als'), h('div', { class: 'small mail' }, email)));
+    side.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); // schmale Leiste: aktiver Bereich bleibt sichtbar
   }
   function go(k) { page = k; sessionStorage.setItem('vn_page', k); render(); window.scrollTo({ top: 0 }); }
 
@@ -282,7 +283,8 @@
     let lo = Math.min(...vs), hi = Math.max(...vs);
     const padv = (hi - lo) * 0.18 || Math.max(1, hi * 0.02);
     lo = o.min != null ? o.min : lo - padv; hi = o.max != null ? o.max : hi + padv;
-    const fmt = o.fmt || ((v) => de(v, 1));
+    const fmt = o.fmt || ((v) => de(v, 1)), axis = o.fmt || ((v) => de(v, hi - lo > 20 ? 0 : 1));
+    P.l = Math.max(P.l, ...[lo, hi].map((v) => axis(v).length * 6.7 + 10)); // breite Zahlen (Schritte) brauchen mehr Rand
     const tip = h('div', { class: 'tip', hidden: true }), wrap = h('div', { class: 'chartwrap' }, tip);
     // drawn at the real pixel width, so labels keep their size on wide and narrow cards
     const draw = (W, anim) => {
@@ -291,10 +293,10 @@
     const defs = s('defs'); svg.append(defs);
     for (let i = 0; i <= 4; i++) {
       const v = lo + ((hi - lo) * i) / 4, y = Y(v);
-      svg.append(s('line', { x1: P.l, x2: W - P.r, y1: y, y2: y, class: 'gl' }), s('text', { x: P.l - 8, y: y + 4, 'text-anchor': 'end', class: 'ax' }, fmt(v)));
+      svg.append(s('line', { x1: P.l, x2: W - P.r, y1: y, y2: y, class: 'gl' }), s('text', { x: P.l - 8, y: y + 4, 'text-anchor': 'end', class: 'ax' }, axis(v)));
     }
     for (const x of lines) svg.append(s('line', { x1: P.l, x2: W - P.r, y1: Y(x.v), y2: Y(x.v), stroke: x.end ? '#22D3EE' : '#10E0A0', 'stroke-width': x.end ? 1.6 : 1, 'stroke-dasharray': '5 5', opacity: x.end ? 0.9 : x.done ? 0.6 : 0.3 }), ...(x.end ? [s('text', { x: W - P.r, y: Y(x.v) - 5, 'text-anchor': 'end', class: 'ax goal' }, `Ziel ${fmt(x.v)}`)] : []));
-    const ticks = W < 520 ? 3 : 5;
+    const ticks = W < 300 ? 2 : W < 520 ? 3 : 5;
     for (let i = 0; i <= ticks; i++) { const t = x0 + ((x1 - x0) * i) / ticks; svg.append(s('text', { x: X(t), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === ticks ? 'end' : 'middle', class: 'ax' }, dm(t))); }
     series.forEach((ser, si) => {
       const pts = ser.points.slice().sort((a, b) => a[0] - b[0]);
@@ -677,7 +679,7 @@
         h('td', { class: 'mono' }, `${de(p.currentLeft)} mg`, h('div', { class: 'meter' }, h('i', { style: `width:${p.mgPerVial > 0 ? Math.min(100, (p.currentLeft / p.mgPerVial) * 100) : 0}%;background:${hsl(p.hue || 200)}` }))),
         h('td', { class: 'mono' }, String(stockCount(p)), stockCount(p) ? h('div', { class: 'muted small' }, p.stock.map((g) => `${g.count}×${de(g.mg)} mg`).join(', ')) : null),
         h('td', { class: 'mono', style: days !== null && days <= p.reorderDays ? 'color:var(--warn)' : '' }, days === null ? '–' : tage(days)),
-        h('td', {}, plans.length ? plans.map((x) => h('div', { class: 'small' }, h('span', { class: 'mono' }, x.time), ` · ${planText(x)} · `, h('span', { class: 'mono' }, p.pen ? doseText(p, x.units) : `${de(x.units)} U = ${mgx(x.units * mgPerUnit(p))}`))) : h('span', { class: 'muted' }, 'kein Plan')),
+        h('td', { style: 'min-width:170px' }, plans.length ? plans.map((x) => h('div', { class: 'small' }, h('span', { class: 'mono' }, x.time), ` · ${planText(x)} · `, h('span', { class: 'mono' }, p.pen ? doseText(p, x.units) : `${de(x.units)} U = ${mgx(x.units * mgPerUnit(p))}`))) : h('span', { class: 'muted' }, 'kein Plan')),
         h('td', { class: 'mono' }, cost !== null ? money(cost) : '–'),
         h('td', { class: 'small muted' }, [p.lot ? `Charge ${p.lot}` : '', p.vendor || ''].filter(Boolean).join(' · ') || '–', (() => { const e = expiryNote(p); return e ? h('div', { style: e.warn ? 'color:var(--warn);font-weight:600' : '' }, e.text) : null; })()),
         h('td', { class: 'nowrap' }, h('button', { class: 'ghost sm0', onclick: () => openDose({ peptideId: p.id }) }, '+ Injektion'), ' ', h('button', { class: 'ghost sm0', onclick: () => openVial(p) }, 'Bearbeiten')));

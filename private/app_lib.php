@@ -22,7 +22,9 @@ function limit_attempts(string $kind, int $max): void
     $db->exec("DELETE FROM app_attempts WHERE created_at < datetime('now','-1 day')");
     $st = $db->prepare("SELECT COUNT(*) FROM app_attempts WHERE ip_hash=? AND kind=? AND created_at > datetime('now','-1 hour')");
     $st->execute([ip_hash(), $kind]);
-    if ((int) $st->fetchColumn() >= $max) respond(['ok' => false, 'error' => 'Zu viele Versuche. Bitte in einer Stunde erneut probieren.'], 429);
+    $n = (int) $st->fetchColumn();
+    $st->closeCursor();
+    if ($n >= $max) respond(['ok' => false, 'error' => 'Zu viele Versuche. Bitte in einer Stunde erneut probieren.'], 429);
     $db->prepare('INSERT INTO app_attempts (ip_hash, kind) VALUES (?, ?)')->execute([ip_hash(), $kind]);
 }
 
@@ -48,6 +50,7 @@ function auth_user(): array
     $st = $db->prepare('SELECT u.* FROM app_sessions s JOIN app_users u ON u.id = s.user_id WHERE s.token_hash = ?');
     $st->execute([hash('sha256', $t)]);
     $u = $st->fetch();
+    $st->closeCursor(); // offenes Lesen + gleichzeitiges Schreiben eines anderen = sofort „database is locked“
     if (!$u) respond(['ok' => false, 'error' => 'login'], 401);
     $db->prepare("UPDATE app_sessions SET last_used = datetime('now') WHERE token_hash = ?")->execute([hash('sha256', $t)]);
     return $u;

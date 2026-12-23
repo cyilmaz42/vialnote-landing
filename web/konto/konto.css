@@ -272,7 +272,7 @@ button.ok:hover{border-color:var(--emerald);color:var(--emerald)}
 .spopt[aria-selected=true] b{color:var(--cyan)}
 .chk{color:var(--cyan);font-weight:700}
 
-.vorrat{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.vorrat{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px}
 .vr{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
 .vr .kv{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:14px}
 .vr .kv span:first-child{white-space:nowrap}.vorrat{align-items:start}
@@ -370,3 +370,24 @@ html[data-theme] .navi[aria-current=page]{background:linear-gradient(90deg,color
 .hlist{max-height:260px;overflow-y:auto;margin-top:14px}
 .goal:focus-visible,.tile:focus-visible,.sso:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 @media (max-width:760px){.goals{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.seg{flex-wrap:wrap}}
+
+/* alle Browser und Größen geprüft 2026-12-23 (v=19) */
+.fields{align-items:end}
+.fields>label{min-width:0}
+.panel .h1{min-width:0;overflow-wrap:anywhere}
+.panel .between>.ghost{flex:none}
+@supports (height:100dvh){.side{height:100dvh}}
+@supports (-webkit-touch-callout:none){.inp[type=datetime-local],.inp[type=date],.inp[type=time]{-webkit-appearance:none}} /* iOS: sonst breiter als das Feld */
+@media (max-width:760px){.side{height:auto}.hist td.wrap{min-width:0}.hist td:nth-child(5){justify-self:end}}
+@media (max-width:480px){.fields>label:has([type=datetime-local],[type=date],select){grid-column:1/-1}}
+@media (max-width:360px){.login .h1{font-size:25px!important}.panel .h1{font-size:17px!important}}
+.navi,.adds{flex:none}
+.plan>*{min-width:0}
+.plan>.dot,.plan>.ok{flex:none}
+@media (min-width:761px) and (max-height:520px){.brand,.who{display:none}.side{padding:10px;gap:10px}.adds{flex-direction:row;gap:0}.addbtn2{display:none!important}} /* Handy quer: Platz für die Bereiche */
+.plan b{overflow-wrap:anywhere;hyphens:auto;-webkit-hyphens:auto}
+.days .chip{padding:9px 10px}
+.ghost.sm0{white-space:nowrap}
+.vr>.row{flex-wrap:wrap}
+.vr>.row>b{flex:1;min-width:0;overflow-wrap:anywhere}
+.bar{grid-template-columns:minmax(70px,38%) 1fr minmax(48px,auto)}
