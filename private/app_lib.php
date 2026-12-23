@@ -20,9 +20,12 @@ function limit_attempts(string $kind, int $max): void
 {
     $db = app_db();
     $db->exec("DELETE FROM app_attempts WHERE created_at < datetime('now','-1 day')");
+    $db->exec("DELETE FROM subscribers WHERE status='pending' AND created_at < datetime('now','-7 days')"); // Datenschutz: höchstens 7 Tage, auch wenn sich lange niemand neu einträgt
     $st = $db->prepare("SELECT COUNT(*) FROM app_attempts WHERE ip_hash=? AND kind=? AND created_at > datetime('now','-1 hour')");
     $st->execute([ip_hash(), $kind]);
-    if ((int) $st->fetchColumn() >= $max) respond(['ok' => false, 'error' => 'Zu viele Versuche. Bitte in einer Stunde erneut probieren.'], 429);
+    $n = (int) $st->fetchColumn();
+    $st->closeCursor();
+    if ($n >= $max) respond(['ok' => false, 'error' => 'Zu viele Versuche. Bitte in einer Stunde erneut probieren.'], 429);
     $db->prepare('INSERT INTO app_attempts (ip_hash, kind) VALUES (?, ?)')->execute([ip_hash(), $kind]);
 }
 
@@ -48,6 +51,7 @@ function auth_user(): array
     $st = $db->prepare('SELECT u.* FROM app_sessions s JOIN app_users u ON u.id = s.user_id WHERE s.token_hash = ?');
     $st->execute([hash('sha256', $t)]);
     $u = $st->fetch();
+    $st->closeCursor(); // offenes Lesen + gleichzeitiges Schreiben eines anderen = sofort „database is locked“
     if (!$u) respond(['ok' => false, 'error' => 'login'], 401);
     $db->prepare("UPDATE app_sessions SET last_used = datetime('now') WHERE token_hash = ?")->execute([hash('sha256', $t)]);
     return $u;
@@ -120,17 +124,42 @@ function store_plan(array $u): string
     $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
     if ($raw === false || $status !== 200) return $u['plan']; // RevenueCat kurz weg: letzten bekannten Stand nehmen
+    [$plan, $food, $info] = store_info(json_decode((string) $raw, true)['subscriber'] ?? []);
+    app_db()->prepare("UPDATE app_users SET plan=?, food=?, plan_info=?, plan_checked_at=datetime('now') WHERE id=?")->execute([$plan, $food, json_encode($info), $u['id']]);
+    return $plan;
+}
+
+/** Antwort von RevenueCat (subscriber) → [Tarif, Zusatz-Abo "Ernährung KI" 0/1 (unabhängig von Pro), Angaben zum Kauf]. */
+function store_info(array $sub): array
+{
     $plan = 'free';
-    $food = 0; // Zusatz-Abo "Ernährung KI" (Entitlement 'food'), unabhängig von Pro
-    foreach (json_decode((string) $raw, true)['subscriber']['entitlements'] ?? [] as $name => $e) {
+    $food = 0;
+    $info = [];
+    foreach ($sub['entitlements'] ?? [] as $name => $e) {
         $active = empty($e['expires_date']) || strtotime($e['expires_date']) > time();
         if (!$active) continue;
         if ($name === 'food') $food = 1;
-        elseif ($name === 'pro') $plan = 'pro';
-        elseif ($name === 'lifetime' && $plan !== 'pro') $plan = 'lifetime';
+        elseif ($name === 'pro') {
+            $plan = 'pro';
+            $s = $sub['subscriptions'][$e['product_identifier'] ?? ''] ?? [];
+            // Laufzeit: bei Apple im Produktnamen, bei Google im Basis-Tarif
+            preg_match('/month|year/', ($e['product_identifier'] ?? '') . ' ' . ($e['product_plan_identifier'] ?? $s['product_plan_identifier'] ?? ''), $m);
+            $info = ['until' => $e['expires_date'] ?? null, 'trial' => ($s['period_type'] ?? '') === 'trial', 'ends' => !empty($s['unsubscribe_detected_at']), 'period' => $m[0] ?? null];
+        } elseif ($name === 'lifetime' && $plan !== 'pro') $plan = 'lifetime';
     }
-    app_db()->prepare("UPDATE app_users SET plan=?, food=?, plan_checked_at=datetime('now') WHERE id=?")->execute([$plan, $food, $u['id']]);
-    return $plan;
+    return [$plan, $food, $info];
+}
+
+/** Zum Anzeigen im Web-Konto: woher der Tarif kommt ('store' gekauft, 'gift' ohne Kauf freigeschaltet) und bis wann er gilt. $plan = user_plan($u). */
+function plan_info(array $u, string $plan): array
+{
+    if ($plan === 'free') return ['source' => null];
+    $st = app_db()->prepare('SELECT plan, plan_info FROM app_users WHERE id=?'); // user_plan kann beides gerade aufgefrischt haben
+    $st->execute([$u['id']]);
+    $r = $st->fetch();
+    $st->closeCursor();
+    if ($r['plan'] === $plan) return ['source' => 'store'] + (json_decode((string) $r['plan_info'], true) ?: []);
+    return ['source' => 'gift', 'until' => ($u['comp_plan'] ?? null) === $plan ? ($u['comp_until'] ?? null) ?: null : null];
 }
 
 /** Zusatz-Abo "Ernährung KI": aktiv, Monats- bzw. Probe-Kontingent und Verbrauch. */

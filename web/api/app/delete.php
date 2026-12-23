@@ -12,7 +12,7 @@ if (is_array($b['passkey'] ?? null)) {
 } elseif (is_array($b['social'] ?? null)) {
     $s = social_check($b['social']);
     if (social_owner($s) !== (int) $u['id']) respond(['ok' => false, 'error' => 'Dieser Zugang gehört zu einem anderen Konto.'], 400);
-    if ($s['provider'] === 'apple') apple_keep_code($s['sub'], $b['social']['code'] ?? null);
+    if ($s['provider'] === 'apple') apple_keep_code($s, $b['social']['code'] ?? null);
 } elseif (!password_verify((string) ($b['password'] ?? ''), $u['pw_hash'])) respond(['ok' => false, 'error' => 'Das Passwort stimmt nicht.'], 401);
 delete_account((int) $u['id']);
 respond(['ok' => true]);
