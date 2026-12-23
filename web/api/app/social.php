@@ -15,7 +15,7 @@ switch ($b['op'] ?? '') {
         limit_attempts('login', 20);
         $s = social_check($b);
         social_link($s, (int) $u['id']);
-        if ($s['provider'] === 'apple') apple_keep_code($s['sub'], $b['code'] ?? null);
+        if ($s['provider'] === 'apple') apple_keep_code($s, $b['code'] ?? null);
         respond(['ok' => true]);
     case 'login':
         limit_attempts('login', 20);
@@ -41,7 +41,7 @@ switch ($b['op'] ?? '') {
             social_link($s, $id);
             if ($new) $db->commit();
         }
-        if ($s['provider'] === 'apple') apple_keep_code($s['sub'], $b['code'] ?? null);
+        if ($s['provider'] === 'apple') apple_keep_code($s, $b['code'] ?? null);
         $st = $db->prepare('SELECT email, verified FROM app_users WHERE id=?');
         $st->execute([$id]);
         $u = $st->fetch();

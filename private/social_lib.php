@@ -2,7 +2,8 @@
 declare(strict_types=1);
 // Mit Apple / Google anmelden: prüft die signierten Ausweise (ID-Token) ohne Fremdbibliothek.
 const SOCIAL = [
-    'apple' => ['iss' => ['https://appleid.apple.com'], 'aud' => ['de.vialnote.app'], 'keys' => 'https://appleid.apple.com/auth/keys'],
+    // de.vialnote.web ist die Services ID für die Anmeldung im Browser (/konto/).
+    'apple' => ['iss' => ['https://appleid.apple.com'], 'aud' => ['de.vialnote.app', 'de.vialnote.web'], 'keys' => 'https://appleid.apple.com/auth/keys'],
     // aud: Client-IDs aus der Google Cloud (Web und iOS), dieselben Werte wie in src/social.ts der App.
     'google' => ['iss' => ['https://accounts.google.com', 'accounts.google.com'], 'aud' => ['515684019714-elkoo5lhmtgfvragdteioclau1ad87q3.apps.googleusercontent.com', '515684019714-cgqri7stqck6o2j1rhhm4f4a0dtu0jok.apps.googleusercontent.com'], 'keys' => 'https://www.googleapis.com/oauth2/v3/certs'],
 ];
@@ -49,7 +50,7 @@ function social_key(string $provider, string $kid): string
     return "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($spki), 64, "\n") . "-----END PUBLIC KEY-----\n";
 }
 
-/** Prüft {provider, token} und gibt ['provider', 'sub', 'email', 'sure'] zurück. sure = der Anbieter verwaltet dieses Postfach selbst. */
+/** Prüft {provider, token} und gibt ['provider', 'sub', 'aud', 'email', 'sure'] zurück. sure = der Anbieter verwaltet dieses Postfach selbst. */
 function social_check(array $b): array
 {
     $p = is_string($b['provider'] ?? null) ? $b['provider'] : '';
@@ -71,7 +72,7 @@ function social_check(array $b): array
     $domain = substr((string) strrchr($email, '@'), 1);
     $sure = $p === 'apple' ? in_array($domain, ['icloud.com', 'me.com', 'mac.com', 'privaterelay.appleid.com'], true)
         : in_array($domain, ['gmail.com', 'googlemail.com'], true) || ($domain !== '' && ($t['hd'] ?? '') === $domain);
-    return ['provider' => $p, 'sub' => $t['sub'], 'email' => $email, 'sure' => $sure];
+    return ['provider' => $p, 'sub' => $t['sub'], 'aud' => $t['aud'], 'email' => $email, 'sure' => $sure];
 }
 
 /** Konto-Nummer zu diesem Apple-/Google-Zugang oder 0. */
@@ -89,13 +90,13 @@ function social_link(array $s, int $userId): void
 }
 
 /** Kurzlebiger Nachweis für Apples Server, unterschrieben mit dem .p8-Schlüssel aus dem Dashboard. '' = nicht hinterlegt oder unbrauchbar. */
-function apple_secret(): string
+function apple_secret(string $client = 'de.vialnote.app'): string
 {
     $key = @openssl_pkey_get_private(server_secret('apple_p8'));
     if (!$key || (openssl_pkey_get_details($key)['ec']['curve_name'] ?? '') !== 'prime256v1') return '';
     $b = fn(string $s) => rtrim(strtr(base64_encode($s), '+/', '-_'), '=');
     $msg = $b(json_encode(['alg' => 'ES256', 'kid' => server_secret('apple_kid')])) . '.'
-        . $b(json_encode(['iss' => '33P9A49Y9P', 'iat' => time(), 'exp' => time() + 300, 'aud' => 'https://appleid.apple.com', 'sub' => 'de.vialnote.app'], JSON_UNESCAPED_SLASHES));
+        . $b(json_encode(['iss' => '33P9A49Y9P', 'iat' => time(), 'exp' => time() + 300, 'aud' => 'https://appleid.apple.com', 'sub' => $client], JSON_UNESCAPED_SLASHES));
     if (!openssl_sign($msg, $d, $key, OPENSSL_ALGO_SHA256)) return '';
     $n = ord($d[3]); // DER (r, s) -> je 32 Bytes hintereinander
     $raw = '';
@@ -103,12 +104,23 @@ function apple_secret(): string
     return "$msg." . $b($raw);
 }
 
-/** Tauscht Apples Einmalcode gegen einen Widerrufs-Schlüssel. Apple verlangt, dass wir beim Löschen des Kontos damit den Zugang widerrufen. */
-function apple_keep_code(string $sub, mixed $code): void
+/** Gespeicherte Widerrufs-Schlüssel je Client (App und Web haben eigene); ältere Einträge sind der nackte Schlüssel der App. */
+function apple_tokens(string $refresh): array
 {
-    if (!is_string($code) || $code === '' || ($secret = apple_secret()) === '') return;
-    [$status, $j] = social_http('https://appleid.apple.com/auth/token', ['client_id' => 'de.vialnote.app', 'client_secret' => $secret, 'code' => $code, 'grant_type' => 'authorization_code']);
-    if ($status === 200 && is_string($j['refresh_token'] ?? null)) app_db()->prepare("UPDATE app_identities SET refresh=? WHERE provider='apple' AND sub=?")->execute([$j['refresh_token'], $sub]);
+    return $refresh === '' ? [] : (json_decode($refresh, true) ?: ['de.vialnote.app' => $refresh]);
+}
+
+/** Tauscht Apples Einmalcode gegen einen Widerrufs-Schlüssel. Apple verlangt, dass wir beim Löschen des Kontos damit den Zugang widerrufen. */
+function apple_keep_code(array $s, mixed $code): void
+{
+    if (!is_string($code) || $code === '' || ($secret = apple_secret($s['aud'])) === '') return;
+    [$status, $j] = social_http('https://appleid.apple.com/auth/token', ['client_id' => $s['aud'], 'client_secret' => $secret, 'code' => $code, 'grant_type' => 'authorization_code']
+        + ($s['aud'] === 'de.vialnote.web' ? ['redirect_uri' => 'https://www.vialnote.de/api/app/apple.php'] : []));
+    if ($status === 200 && is_string($j['refresh_token'] ?? null)) {
+        $st = app_db()->prepare("SELECT refresh FROM app_identities WHERE provider='apple' AND sub=?");
+        $st->execute([$s['sub']]);
+        app_db()->prepare("UPDATE app_identities SET refresh=? WHERE provider='apple' AND sub=?")->execute([json_encode([$s['aud'] => $j['refresh_token']] + apple_tokens((string) $st->fetchColumn())), $s['sub']]);
+    }
     else error_log("Apple-Code nicht eingelöst: $status " . ($j['error'] ?? ''));
 }
 
@@ -117,9 +129,9 @@ function apple_revoke(int $userId): void
 {
     $st = app_db()->prepare("SELECT refresh FROM app_identities WHERE provider='apple' AND user_id=? AND refresh IS NOT NULL");
     $st->execute([$userId]);
-    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $r) {
-        if (($secret = apple_secret()) === '') return;
-        [$status] = social_http('https://appleid.apple.com/auth/revoke', ['client_id' => 'de.vialnote.app', 'client_secret' => $secret, 'token' => $r, 'token_type_hint' => 'refresh_token']);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $refresh) foreach (apple_tokens($refresh) as $client => $r) {
+        if (($secret = apple_secret($client)) === '') return;
+        [$status] = social_http('https://appleid.apple.com/auth/revoke', ['client_id' => $client, 'client_secret' => $secret, 'token' => $r, 'token_type_hint' => 'refresh_token']);
         if ($status !== 200) error_log("Apple-Widerruf: $status");
     }
 }

@@ -53,6 +53,7 @@ check($a['ok'] && $a['user']['verified'] && $a['user']['email'] === 'x1@privater
 check((bool) $db->query("SELECT health_consent_at FROM app_users WHERE id={$a['user']['id']}")->fetchColumn(), 'Einwilligung gespeichert');
 $r = $login($apple('a1', ''));
 check($r['ok'] && $r['user']['id'] === $a['user']['id'], 'zweite Anmeldung, auch ohne E-Mail im Ausweis');
+check(($login($apple('a1', '', ['aud' => 'de.vialnote.web']))['user']['id'] ?? 0) === $a['user']['id'], 'Anmeldung im Browser trifft dasselbe Konto');
 $me = api('me.php', null, $a['token']);
 check($me['password'] === false && $me['social'] === ['apple'], 'me.php nennt die Zugänge');
 foreach (['', ' ', 'Kerze-Museum-Banane'] as $pw) check(!api('login.php', ['email' => 'x1@privaterelay.appleid.com', 'password' => $pw])['ok'], 'ohne gesetztes Passwort passt keines');
@@ -122,6 +123,8 @@ for ($i = 0; $i < 200; $i++) { // oft genug, um kurze und lange r/s-Werte zu tre
     if (strlen($raw) !== 64 || openssl_verify("$h.$b", der(0x30, $int(substr($raw, 0, 32)) . $int(substr($raw, 32))), openssl_pkey_get_details($ec)['key'], OPENSSL_ALGO_SHA256) !== 1) check(false, 'Apple-Nachweis');
 }
 check(json_decode(social_b64($h), true)['kid'] === 'ABCDE12345', 'Key-ID im Nachweis');
+check(json_decode(social_b64(explode('.', apple_secret('de.vialnote.web'))[1]), true)['sub'] === 'de.vialnote.web', 'Nachweis für die Web-Kennung');
+check(apple_tokens('') === [] && apple_tokens('r.alt.x') === ['de.vialnote.app' => 'r.alt.x'] && apple_tokens('{"de.vialnote.web":"w"}') === ['de.vialnote.web' => 'w'], 'Widerrufs-Schlüssel je Client');
 $err = trim((string) preg_replace('/^.*(Accepted|Closing|\[\d+\]:|Development Server).*$/m', '', file_get_contents("$dir/err")));
 check($err === '', "keine PHP-Warnungen: $err");
 echo "ok ($n Prüfungen)\n";

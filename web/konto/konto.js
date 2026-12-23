@@ -147,7 +147,7 @@
 
   // Öffentliche Kennungen, dieselben wie in private/social_lib.php. Leer = Knopf ausgeblendet, bis die Web-Adresse beim Anbieter eingetragen ist.
   const GOOGLE_ID = '';
-  const APPLE_ID = '';
+  const APPLE_ID = 'de.vialnote.web';
   const signedIn = (r) => { token = r.token; email = r.user.email; sessionStorage.setItem('vn_token', token); sessionStorage.setItem('vn_email', email); return load(); };
   const unb64 = (x) => Uint8Array.from(atob(x.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
   const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -173,7 +173,7 @@
     const cancelled = ['access_denied', 'user_cancelled_authorize'].includes(q.get('error'));
     if (!asked || asked.state !== q.get('state') || !q.get('id_token')) return loginView(cancelled ? '' : 'Die Anmeldung hat nicht geklappt. Bitte versuch es noch einmal.');
     app.replaceChildren(h('div', { class: 'login muted' }, 'Melde dich an …'));
-    try { await signedIn(await api('social.php', { op: 'login', provider: asked.provider, token: q.get('id_token') })); }
+    try { await signedIn(await api('social.php', { op: 'login', provider: asked.provider, token: q.get('id_token'), code: q.get('code') || undefined })); }
     catch (e) { if (token) throw e; loginView(e.body && e.body.code === 'consent' ? 'Zu diesem Zugang gibt es noch kein Vialnote-Konto. Leg es zuerst in der App an, dann kommst du auch hier rein.' : e.message); }
   }
   // Farben und Wortlaut nach den Vorgaben von Google und Apple
