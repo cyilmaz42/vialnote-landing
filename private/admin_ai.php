@@ -18,7 +18,7 @@ TXT;
 /** @return array{ok:bool,text?:string,error?:string} */
 function ai_generate(string $prompt): array
 {
-    if (ai_provider_key() === '') return ['ok' => false, 'error' => 'Kein API-Schlüssel hinterlegt. Unter KI-Assistent eintragen.'];
+    if (ai_provider_key() === '') return ['ok' => false, 'error' => 'Kein API-Schlüssel hinterlegt. Im Dashboard unter Schlüssel eintragen.'];
     [$status, $res] = ai_request('admin', [
         'model' => cfg('ai_model') ?: 'claude-opus-5-5',
         'max_tokens' => 8000,

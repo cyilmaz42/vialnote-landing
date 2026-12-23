@@ -25,7 +25,7 @@ if (!logged_in()) {
     }
     $db->exec("DELETE FROM admin_logins WHERE created_at < datetime('now','-30 days')");
     ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261222f"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
+<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261223a"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
 <body class="login"><div class="bg" aria-hidden="true"></div><form method="post" class="card loginbox">
 <div class="brand"><span class="dot"></span>Vialnote <small>Admin</small></div>
 <?php if ($error): ?><p class="err"><?= h($error) ?></p><?php endif; ?>
@@ -122,35 +122,36 @@ if ($method === 'POST') {
 
     if ($action === 'save_key' || $action === 'delete_key') {
         $k = $action === 'save_key' ? trim((string) ($_POST['api_key'] ?? '')) : '';
-        if ($action === 'save_key' && !preg_match('/^sk-ant-[A-Za-z0-9_\-]{20,200}$/', $k)) { flash('Das sieht nicht nach einem Anthropic-Schlüssel aus (beginnt mit sk-ant-).'); go('p=ai'); }
+        if ($action === 'save_key' && !preg_match('/^sk-ant-[A-Za-z0-9_\-]{20,200}$/', $k)) { flash('Das sieht nicht nach einem Anthropic-Schlüssel aus (beginnt mit sk-ant-).'); go('p=keys'); }
+        $old = setting('anthropic_api_key');
         setting('anthropic_api_key', $k);
         if ($k) {
             $t = ai_generate('Antworte nur mit: OK');
-            if (!$t['ok'] && stripos($t['error'], 'api-key') !== false) { setting('anthropic_api_key', ''); flash('Anthropic lehnt diesen Schlüssel ab. Er wurde nicht gespeichert.'); }
+            if (!$t['ok'] && stripos($t['error'], 'api-key') !== false) { setting('anthropic_api_key', $old); flash('Anthropic lehnt diesen Schlüssel ab. Er wurde nicht gespeichert.' . ($old !== '' ? ' Der bisherige gilt weiter.' : '')); }
             else flash($t['ok'] ? 'Schlüssel gespeichert und getestet: KI-Assistent ist aktiv.' : 'Schlüssel gespeichert, aber der Test schlug fehl: ' . $t['error']);
         }
         else flash('Schlüssel entfernt.');
-        go('p=ai');
+        go('p=keys');
     }
 
     if ($action === 'save_bedrock' || ($action === 'delete_bedrock' && ai_provider() !== 'bedrock')) {
         $k = $action === 'save_bedrock' ? trim((string) ($_POST['bedrock_key'] ?? '')) : '';
         if ($action === 'save_bedrock') {
-            if (!preg_match('#^ABSK[A-Za-z0-9+/=]{20,400}$#', $k)) { flash('Das sieht nicht nach einem langfristigen Bedrock-Schlüssel aus (beginnt mit ABSK).'); go('p=ai'); }
+            if (!preg_match('#^ABSK[A-Za-z0-9+/=]{20,400}$#', $k)) { flash('Das sieht nicht nach einem langfristigen Bedrock-Schlüssel aus (beginnt mit ABSK).'); go('p=keys'); }
             $err = bedrock_test($k);
-            if ($err !== '') { flash('Schlüssel nicht gespeichert, der Test schlug fehl. ' . $err); go('p=ai'); }
+            if ($err !== '') { flash('Schlüssel nicht gespeichert, der Test schlug fehl. ' . $err); go('p=keys'); }
         }
         setting('bedrock_api_key', $k);
         flash($k ? 'Schlüssel gespeichert. Coach, Essens-KI und Assistent haben den Test in der EU bestanden. Umgeschaltet ist noch nichts.' : 'Schlüssel entfernt.');
-        go('p=ai');
+        go('p=keys');
     }
 
     if ($action === 'save_rc' || $action === 'delete_rc') {
         $k = $action === 'save_rc' ? trim((string) ($_POST['rc_key'] ?? '')) : '';
-        if ($action === 'save_rc' && !preg_match('/^sk_[A-Za-z0-9]{10,200}$/', $k)) { flash('Das sieht nicht nach einem geheimen RevenueCat-Schlüssel aus (beginnt mit sk_).'); go('p=ai'); }
+        if ($action === 'save_rc' && !preg_match('/^sk_[A-Za-z0-9]{10,200}$/', $k)) { flash('Das sieht nicht nach einem geheimen RevenueCat-Schlüssel aus (beginnt mit sk_).'); go('p=keys'); }
         setting('revenuecat_secret', $k);
         flash($k ? 'RevenueCat-Schlüssel gespeichert. Käufe in der App schalten Pro jetzt frei.' : 'RevenueCat-Schlüssel entfernt.');
-        go('p=ai');
+        go('p=keys');
     }
 
     if ($action === 'save_apple' || $action === 'delete_apple') {
@@ -158,13 +159,13 @@ if ($method === 'POST') {
         $p8 = $action === 'save_apple' ? trim(str_replace("\r", '', (string) ($_POST['apple_p8'] ?? ''))) : '';
         if ($action === 'save_apple') {
             $k = @openssl_pkey_get_private($p8);
-            if (!preg_match('/^[A-Z0-9]{10}$/', $kid)) { flash('Die Key-ID hat genau 10 Buchstaben und Ziffern.'); go('p=ai'); }
-            if (!$k || (openssl_pkey_get_details($k)['ec']['curve_name'] ?? '') !== 'prime256v1') { flash('Das ist kein gültiger Apple-Schlüssel. Bitte den ganzen Inhalt der .p8-Datei einfügen, mit der ersten und letzten Zeile.'); go('p=ai'); }
+            if (!preg_match('/^[A-Z0-9]{10}$/', $kid)) { flash('Die Key-ID hat genau 10 Buchstaben und Ziffern.'); go('p=keys'); }
+            if (!$k || (openssl_pkey_get_details($k)['ec']['curve_name'] ?? '') !== 'prime256v1') { flash('Das ist kein gültiger Apple-Schlüssel. Bitte den ganzen Inhalt der .p8-Datei einfügen, mit der ersten und letzten Zeile.'); go('p=keys'); }
         }
         setting('apple_kid', $kid);
         setting('apple_p8', $p8);
         flash($p8 ? 'Apple-Schlüssel gespeichert. Beim Löschen eines Kontos wird der Apple-Zugang jetzt widerrufen.' : 'Apple-Schlüssel entfernt.');
-        go('p=ai');
+        go('p=keys');
     }
 
     if ($p === 'instagram') {
@@ -334,7 +335,7 @@ if (isset($_GET['csv'])) {
 
 // ---------- Ansicht ----------
 $NAV = [
-    'Start' => ['overview' => 'Übersicht', 'portale' => 'Zugänge'],
+    'Start' => ['overview' => 'Übersicht', 'portale' => 'Zugänge', 'keys' => 'Schlüssel'],
     'Community' => ['subscribers' => 'Anmeldungen', 'testers' => 'Tester', 'feedback' => 'Wünsche', 'reviews' => 'Bewertungen'],
     'Marketing' => ['content' => 'Redaktionsplan', 'influencer' => 'Influencer', 'shops' => 'Shops', 'instagram' => 'Instagram', 'templates' => 'Mail-Vorlagen', 'ai' => 'KI-Assistent'],
     'App & Umsatz' => ['appusers' => 'App-Konten', 'kosten' => 'KI-Kosten', 'downloads' => 'Downloads', 'plans' => 'Abo-Pläne', 'payments' => 'Zahlungen'],
@@ -351,7 +352,7 @@ function del_form(string $p, int $id, string $csrf): string
         . '<button name="action" value="delete" class="link danger">Löschen</button></form>';
 }
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261222f"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261222f" defer></script></head>
+<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261223a"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261223a" defer></script></head>
 <body data-csrf="<?= h($csrf) ?>"><div class="bg" aria-hidden="true"></div><div class="shell">
 <nav class="side">
   <div class="brand"><span class="logo"><img src="/favicon.svg" alt=""></span><span class="bt">Vialnote <small>Admin</small></span><button type="button" class="iconbtn sm" data-rail title="Leiste ein-/ausklappen" aria-label="Leiste ein- oder ausklappen"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 4v16"/></svg></button></div>
@@ -518,34 +519,79 @@ elseif ($p === 'feedback'):
   </tbody></table></div>
 
 <?php
+// ===== Schlüssel und IDs =====
+elseif ($p === 'keys'):
+    // Wert und Herkunft: config.php geht wie im Backend vor. Angezeigt wird höchstens das Ende.
+    $val = fn(string $k) => (string) cfg($k) ?: setting($k);
+    $end = fn(string $v) => $v === '' ? '' : 'endet auf …' . substr($v, -4);
+    $eu = ai_provider() === 'bedrock';
+    $hasApp = (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_users'")->fetchColumn(); // created by the first app sign-up
+    $users = $hasApp ? (int) $db->query('SELECT COUNT(*) FROM app_users')->fetchColumn() : 0;
+    $paid = $hasApp ? (int) $db->query("SELECT COUNT(*) FROM app_users WHERE plan IN ('pro','lifetime')")->fetchColumn() : 0;
+    // teile: Bezeichnung => Anzeige, leer = fehlt. link = wird auf einer anderen Seite verwaltet.
+    $KEYS = [
+        'Künstliche Intelligenz' => [
+            'anthropic' => ['name' => 'Anthropic (Claude)', 'zweck' => 'KI-Coach und Essens-KI in der App, KI-Assistent im Dashboard.', 'teile' => ['API-Schlüssel' => $end($val('anthropic_api_key'))],
+                'cfg' => (bool) cfg('anthropic_api_key'), 'feld' => 'api_key', 'ph' => 'sk-ant-…', 'action' => 'key', 'optional' => $eu,
+                'hilfe' => 'Schlüssel aus <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a> einfügen. Er wird beim Speichern getestet.', 'weg' => 'Ohne diesen Schlüssel stehen Coach, Essens-KI und Assistent still.'],
+            'bedrock' => ['name' => 'Amazon Bedrock (KI in der EU)', 'zweck' => $eu ? 'Aktiv: Alle KI-Anfragen laufen über Server in der EU.' : 'Vorbereitet für später. Bis zum Umschalten läuft alles über Anthropic (USA).', 'teile' => ['API-Schlüssel' => $end($val('bedrock_api_key'))],
+                'cfg' => (bool) cfg('bedrock_api_key'), 'feld' => 'bedrock_key', 'ph' => 'ABSK…', 'action' => 'bedrock', 'optional' => !$eu, 'fest' => $eu,
+                'hilfe' => 'Schlüssel in der <a href="https://console.aws.amazon.com/bedrock/home?region=eu-central-1#/api-keys/long-term/create" target="_blank" rel="noopener">Amazon-Konsole</a> anlegen und hier einfügen. Beim Speichern wird er echt getestet (dauert bis zu eineinhalb Minuten).', 'weg' => ''],
+        ],
+        'App-Käufe' => [
+            'revenuecat' => ['name' => 'RevenueCat', 'zweck' => "Schaltet Pro und Lifetime nach dem Kauf frei. $users App-Konten, davon $paid mit Pro oder Lifetime.", 'teile' => ['Geheimer Schlüssel' => $end($val('revenuecat_secret'))],
+                'cfg' => (bool) cfg('revenuecat_secret'), 'feld' => 'rc_key', 'ph' => 'sk_…', 'action' => 'rc',
+                'hilfe' => 'In <a href="https://app.revenuecat.com" target="_blank" rel="noopener">RevenueCat</a> unter Project → API keys einen geheimen Schlüssel anlegen und hier einfügen.', 'weg' => 'Ohne diesen Schlüssel werden Käufe in der App nicht mehr freigeschaltet.'],
+        ],
+        'Anmeldung in der App' => [
+            'apple' => ['name' => 'Mit Apple anmelden', 'zweck' => 'Widerruft den Apple-Zugang, wenn jemand sein Konto löscht. Das verlangt Apple.', 'teile' => ['Key-ID' => $val('apple_kid'), 'Schlüssel (.p8)' => $val('apple_p8') !== '' ? 'gespeichert' : ''],
+                'cfg' => (bool) cfg('apple_p8'), 'feld' => 'apple_kid', 'ph' => 'Key-ID', 'action' => 'apple',
+                'hilfe' => 'Key-ID und den ganzen Inhalt der .p8-Datei einfügen, mit der ersten und letzten Zeile.', 'weg' => 'Apple gibt die .p8-Datei nur einmal heraus. Ohne deine eigene Kopie brauchst du danach einen neuen Schlüssel.'],
+        ],
+        'Kanäle' => [
+            'instagram' => ['name' => 'Instagram', 'zweck' => 'Postet freigegebene Beiträge automatisch.', 'teile' => ['Zugangsschlüssel' => $end(ig_get('ig_token')), 'Konto' => ig_get('ig_username') !== '' ? '@' . ig_get('ig_username') : ''], 'link' => '?p=instagram'],
+            'telegram' => ['name' => 'Telegram', 'zweck' => 'Nachrichten an Tester und Rückmeldungen über den Bot.', 'teile' => ['Bot-Token' => $end(ig_get('tg_token')), 'Bot' => ig_get('tg_bot') !== '' ? '@' . ig_get('tg_bot') : '', 'Kanal' => ig_get('tg_chat') !== '' ? (ig_get('tg_title') ?: 'verbunden') : ''], 'link' => '?p=testers&msg=1'],
+        ],
+    ];
+    $state = function (array $k): array {
+        $n = count(array_filter($k['teile'], 'strlen'));
+        if ($n === count($k['teile'])) return ['ok', 'hinterlegt'];
+        if ($n) return ['miss', 'unvollständig'];
+        return empty($k['optional']) ? ['miss', 'fehlt'] : ['opt', 'nicht nötig'];
+    };
+    $all = array_merge(...array_values($KEYS));
+    $need = array_filter($all, fn($k) => empty($k['optional']));
+    $have = count(array_filter($need, fn($k) => $state($k)[0] === 'ok')); ?>
+
+  <div class="card keysum"><div><b><?= $have ?> von <?= count($need) ?> hinterlegt</b><p class="small muted"><?= $have === count($need) ? 'Alles Nötige ist da.' : 'Was fehlt, ist unten gelb markiert.' ?> Schlüssel liegen geschützt auf dem Server und werden nie ganz angezeigt.</p></div>
+    <div class="chips"><?php foreach ($all as $id => $k): $s = $state($k); ?><a class="chip key-<?= $s[0] ?>" href="#k-<?= $id ?>"><i class="keydot" aria-hidden="true"></i><?= h($k['name']) ?><span class="sr">: <?= $s[1] ?></span></a><?php endforeach; ?></div></div>
+
+  <?php foreach ($KEYS as $group => $items): ?><h2 class="sub"><?= h($group) ?></h2>
+  <?php foreach ($items as $id => $k): $s = $state($k); $some = (bool) array_filter($k['teile'], 'strlen'); ?>
+  <div class="card keycard key-<?= $s[0] ?>" id="k-<?= $id ?>">
+    <div class="cardhead"><h3><i class="keydot" aria-hidden="true"></i><?= h($k['name']) ?></h3><span class="tag <?= ['ok' => 's-erledigt', 'miss' => 's-offen', 'opt' => ''][$s[0]] ?>"><?= $s[1] ?></span></div>
+    <p class="small muted"><?= h($k['zweck']) ?></p>
+    <dl><?php foreach ($k['teile'] as $label => $v): ?><div><dt><?= h($label) ?></dt><dd<?= $v === '' ? ' class="muted"' : '' ?>><?= $v === '' ? 'nicht hinterlegt' : h($v) ?></dd></div><?php endforeach; ?></dl>
+    <?php if (isset($k['link'])): ?><a class="btn ghost" href="<?= h($k['link']) ?>"><?= $some ? 'Verwalten' : 'Einrichten' ?></a>
+    <?php elseif ($k['cfg']): ?><p class="small muted">Steht fest in der Server-Konfiguration und wird dort geändert.</p>
+    <?php else: $hidden = '<input type="hidden" name="csrf" value="' . h($csrf) . '"><input type="hidden" name="p" value="keys">'; ?>
+    <details<?= $s[0] === 'miss' ? ' open' : '' ?>><summary><?= $some ? 'Ersetzen oder entfernen' : 'Eintragen' ?></summary>
+      <p class="small muted"><?= $k['hilfe'] ?></p>
+      <form method="post" class="form" data-once><?= $hidden ?>
+        <?php if ($id === 'apple'): ?><textarea name="apple_p8" rows="3" placeholder="-----BEGIN PRIVATE KEY----- …" autocomplete="off" spellcheck="false" aria-label="Inhalt der .p8-Datei" required></textarea><?php endif; ?>
+        <span class="row wrap"><input type="<?= $id === 'apple' ? 'text' : 'password' ?>" name="<?= $k['feld'] ?>" placeholder="<?= $k['ph'] ?>"<?= $id === 'apple' ? ' maxlength="10"' : '' ?> autocomplete="off" spellcheck="false" aria-label="<?= h($k['name'] . ': ' . array_key_first($k['teile'])) ?>" required><button name="action" value="save_<?= $k['action'] ?>" class="btn"><?= $some ? 'Ersetzen' : 'Speichern' ?></button></span>
+      </form>
+      <?php if ($some && empty($k['fest'])): ?><form method="post" data-confirm="<?= h(trim($k['name'] . ' wirklich entfernen? ' . $k['weg'])) ?>"><?= $hidden ?><button name="action" value="delete_<?= $k['action'] ?>" class="link danger">Schlüssel entfernen</button></form><?php endif; ?>
+    </details><?php endif; ?>
+  </div>
+  <?php endforeach; if ($group === 'Anmeldung in der App'): ?><p class="small muted">Google-Anmeldung und Passkeys brauchen hier keinen Schlüssel, ihre IDs sind fest eingebaut.</p><?php endif; endforeach; ?>
+
+<?php
 // ===== KI-Assistent =====
 elseif ($p === 'ai'): ?>
 
   <p class="intro">Schreibt Mails, Captions, Skripte, Antworten und Ideen im Vialnote-Ton. Feste Regeln: keine Heilversprechen, keine Dosierangaben, keine Werbung für Substanzen oder Shops. Ergebnisse immer gegenlesen.</p>
-  <?php $fromCfg = (bool) cfg('anthropic_api_key'); $k = ai_key(); ?>
-  <form method="post" class="card form keybox<?= $k ? '' : ' warn' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="ai">
-    <div><b>API-Schlüssel</b><p class="small muted"><?php if ($fromCfg): ?>Steht in der Server-Konfiguration und ist aktiv (endet auf …<?= h(substr($k, -4)) ?>).<?php elseif ($k): ?>Hinterlegt und aktiv (endet auf …<?= h(substr($k, -4)) ?>). Der Schlüssel wird nie wieder angezeigt.<?php else: ?>Noch keiner hinterlegt. Schlüssel aus console.anthropic.com → API Keys hier einfügen. Er wird geschützt auf dem Server gespeichert und nie wieder angezeigt.<?php endif; ?></p></div>
-    <?php if (!$fromCfg): ?><span class="row"><input type="password" name="api_key" placeholder="<?= $k ? 'Neuen Schlüssel einfügen, um ihn zu ersetzen' : 'sk-ant-…' ?>" autocomplete="off" spellcheck="false"><button name="action" value="save_key" class="btn">Speichern</button><?php if ($k): ?><button name="action" value="delete_key" class="btn ghost">Entfernen</button><?php endif; ?></span><?php endif; ?>
-  </form>
-  <?php $eu = ai_provider() === 'bedrock'; $bCfg = (bool) cfg('bedrock_api_key'); $bk = ai_provider_key('bedrock'); ?>
-  <form method="post" class="card form keybox"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="ai">
-    <div><b>KI in der EU (Amazon Bedrock, Frankfurt)</b><p class="small muted"><?= $eu ? 'Aktiv: Alle KI-Anfragen laufen über Server in der EU.' : 'Noch nicht aktiv: KI-Anfragen laufen weiter über Anthropic (USA).' ?> <?php if ($bCfg): ?>Schlüssel steht in der Server-Konfiguration.<?php elseif ($bk): ?>Schlüssel getestet und hinterlegt (endet auf …<?= h(substr($bk, -4)) ?>).<?php else: ?>Schlüssel in der <a href="https://console.aws.amazon.com/bedrock/home?region=eu-central-1#/api-keys/long-term/create" target="_blank" rel="noopener">Amazon-Konsole</a> anlegen und hier einfügen. Beim Speichern wird er echt getestet (dauert bis zu eineinhalb Minuten).<?php endif; ?></p></div>
-    <?php if (!$bCfg): ?><span class="row"><input type="password" name="bedrock_key" placeholder="<?= $bk ? 'Neuen Schlüssel einfügen, um ihn zu ersetzen' : 'ABSK…' ?>" aria-label="Bedrock-Schlüssel" autocomplete="off" spellcheck="false"><button name="action" value="save_bedrock" class="btn">Testen und speichern</button><?php if ($bk && !$eu): ?><button name="action" value="delete_bedrock" class="btn ghost">Entfernen</button><?php endif; ?></span><?php endif; ?>
-  </form>
-  <?php $rcCfg = (bool) cfg('revenuecat_secret'); $rc = $rcCfg ? 'cfg' : setting('revenuecat_secret');
-    $hasApp = (bool) $db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_users'")->fetchColumn(); // created by the first app sign-up
-    $users = $hasApp ? (int) $db->query('SELECT COUNT(*) FROM app_users')->fetchColumn() : 0;
-    $paid = $hasApp ? (int) $db->query("SELECT COUNT(*) FROM app_users WHERE plan IN ('pro','lifetime')")->fetchColumn() : 0; ?>
-  <form method="post" class="card form keybox<?= $rc ? '' : ' warn' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="ai">
-    <div><b>App-Käufe (RevenueCat)</b><p class="small muted"><?= $users ?> App-Konten, davon <?= $paid ?> mit Pro oder Lifetime. <?php if ($rcCfg): ?>Schlüssel steht in der Server-Konfiguration.<?php elseif ($rc): ?>Geheimer Schlüssel hinterlegt (endet auf …<?= h(substr($rc, -4)) ?>).<?php else: ?>Noch kein Schlüssel: In RevenueCat unter Project → API keys einen geheimen Schlüssel (sk_…) anlegen und hier einfügen.<?php endif; ?></p></div>
-    <?php if (!$rcCfg): ?><span class="row"><input type="password" name="rc_key" placeholder="sk_…" autocomplete="off" spellcheck="false"><button name="action" value="save_rc" class="btn">Speichern</button><?php if ($rc): ?><button name="action" value="delete_rc" class="btn ghost">Entfernen</button><?php endif; ?></span><?php endif; ?>
-  </form>
-  <?php $apple = setting('apple_p8') !== ''; ?>
-  <form method="post" class="card form keybox<?= $apple ? '' : ' warn' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="ai">
-    <div><b>Mit Apple anmelden</b><p class="small muted"><?php if ($apple): ?>Schlüssel <?= h(setting('apple_kid')) ?> hinterlegt.<?php else: ?>Noch kein Schlüssel. Apple verlangt ihn, damit beim Löschen eines Kontos der Apple-Zugang widerrufen wird. Key-ID und den ganzen Inhalt der .p8-Datei hier einfügen.<?php endif; ?></p></div>
-    <span class="row"><input name="apple_kid" placeholder="Key-ID" autocomplete="off" spellcheck="false" maxlength="10" aria-label="Key-ID"><button name="action" value="save_apple" class="btn">Speichern</button><?php if ($apple): ?><button name="action" value="delete_apple" class="btn ghost">Entfernen</button><?php endif; ?></span>
-    <textarea name="apple_p8" rows="3" placeholder="-----BEGIN PRIVATE KEY----- …" autocomplete="off" spellcheck="false" aria-label="Inhalt der .p8-Datei"></textarea>
-  </form>
+  <?php if (ai_provider_key() === ''): ?><p class="card warn">Es ist noch kein KI-Schlüssel hinterlegt. <a href="?p=keys#k-anthropic">Unter Schlüssel eintragen</a></p><?php endif; ?>
   <div class="card form ai">
     <div class="chips">
       <?php foreach (['10 Ideen für Instagram-Reels über Vorrat und Nachbestellen, je mit Hook', 'Wochenplan mit 5 Posts für TikTok und Instagram zum Früh-Zugang', 'Newsletter an die Früh-Zugang-Liste: Stand der Entwicklung, Dank fürs Abstimmen', 'Nachfass-Mail an einen Influencer, der nach 7 Tagen nicht geantwortet hat', 'Antwort auf die Frage: Ist Vialnote ein Medizinprodukt?'] as $chip): ?><button type="button" class="chip" data-chip><?= h($chip) ?></button><?php endforeach; ?>

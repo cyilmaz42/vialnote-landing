@@ -57,7 +57,8 @@ Geschützte Steuerzentrale mit Login, Glass-Design hell/dunkel, als App installi
 - **Neue Felder:** in `private/admin_schema.php` eintragen. Fehlende Spalten legt das Dashboard beim nächsten Aufruf selbst an.
 - Deploy: `web/admin/` wird mit dem `web/`-Ordner hochgeladen, `private/admin_schema.php` mit `private/`.
 - **KI-Assistent:** schreibt Mails, Captions und Antworten über die Claude API (`anthropic_api_key` in `private/config.php`). Regeln (keine Heilversprechen, keine Dosierangaben, keine Werbung für Substanzen/Shops) stehen in `private/admin_ai.php`. E-Mail-Adressen werden nicht an die KI geschickt.
-- **KI in der EU:** Alle KI-Aufrufe laufen über `private/ai_request.php`. `private/ai_provider.php` sagt, welcher Weg gilt: Anthropic (USA) oder Amazon Bedrock (EU-Profil, Frankfurt). Den Bedrock-Schlüssel trägt man unter KI-Assistent ein, dort wird er echt getestet. Umschalten:
+- **Schlüssel (`?p=keys`):** alle Schlüssel und IDs nach Dienst, mit Status. Ein neuer Dienst kommt als Eintrag in `$KEYS` in `web/admin/index.php` dazu. Test: `python3 tools/test_keys.py`.
+- **KI in der EU:** Alle KI-Aufrufe laufen über `private/ai_request.php`. `private/ai_provider.php` sagt, welcher Weg gilt: Anthropic (USA) oder Amazon Bedrock (EU-Profil, Frankfurt). Den Bedrock-Schlüssel trägt man unter Schlüssel (`?p=keys`) ein, dort wird er echt getestet. Umschalten:
   1. `git apply --check tools/ki-eu.patch && git apply tools/ki-eu.patch`, committen.
   2. `python3 tools/deploy.py private/ai_provider.php web/datenschutz.html web/konto-loeschen.html web/index.html`. Technik und Texte wechseln so in einem Upload.
   3. Zurück: `git apply -R tools/ki-eu.patch` und dieselben vier Dateien hochladen.
