@@ -442,7 +442,8 @@
     const perPep = d.peptides.map((p) => ({ p, n: doses.filter((l) => l.peptideId === p.id).length })).filter((x) => x.n).sort((a, b) => b.n - a.n);
     const sym = {}; d.metrics.filter((m) => m.kind === 'symptom' && inRange(m.at)).forEach((m) => (m.tags || []).forEach((t) => (sym[t] = (sym[t] || 0) + 1)));
     const now = new Date();
-    const todayPlan = plannedFor(now), nutri = VNF.nutrientsOf(d.logs.filter((l) => dayKey(new Date(l.at)) === dayKey(now)), d.peptides);
+    const todayPlan = plannedFor(now), todayLogs = d.logs.filter((l) => dayKey(new Date(l.at)) === dayKey(now)), nutri = VNF.nutrientsOf(todayLogs, d.peptides);
+    const noNut = d.peptides.filter((p) => p.kind === 'supplement' && counted(p) && !p.nutrients && todayLogs.some((l) => l.peptideId === p.id)).map((p) => p.name);
     const recent = feed().filter((e) => e.kind !== 'health').slice(0, 8);
     return h('div', {},
       top(now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }), 'Übersicht', h('button', { class: 'ghost sm', title: 'Dein Paket ansehen', onclick: () => go('acct') }, `Paket: ${planLabel()[0]}`), rangeSwitch()),
@@ -457,7 +458,8 @@
           todayPlan.length ? todayPlan.map((x) => h('div', { class: 'plan' }, h('span', { class: 'dot', style: `background:${hsl(x.p.hue || 200)}` }), h('span', { class: 'mono muted' }, x.sc.time), h('b', { style: 'flex:1' }, x.p.name), h('span', { class: 'mono muted small' }, doseText(x.p, x.sc.units)), x.log ? h('span', { class: 'ok done' }, '✓') : h('button', { class: 'ok', title: 'Abhaken', 'aria-label': `${x.p.name} ${x.sc.time} abhaken`, onclick: (e) => { e.currentTarget.disabled = true; tick(x); } }, '✓')))
             : empty('Heute ist nichts geplant.'),
           h('button', { class: 'ghost sm', onclick: () => openDose() }, d.peptides.some(counted) ? '+ Anderes eintragen' : '+ Andere Injektion eintragen')),
-        d.peptides.some((p) => p.nutrients && !p.archived) || nutri.length ? card('c12', 'Nährstoffe heute', null, nutri.length ? h('div', { class: 'nutri' }, nutri.map((x) => h('div', {}, h('div', { class: 'row' }, h('b', { style: 'flex:1;min-width:0;overflow-wrap:anywhere' }, x.n), h('span', { class: 'mono' }, VNF.nutrientAmount(x.v, x.u))), x.from.length > 1 ? h('div', { class: 'muted small' }, x.from.map((y) => `${y.name} ${VNF.nutrientAmount(y.v, x.u)}`).join(' + ')) : null))) : empty('Sobald du eine Einnahme einträgst, steht hier, wie viel drin war.'),
+        d.peptides.some((p) => p.nutrients && !p.archived) || nutri.length ? card('c12', 'Nährstoffe heute', null, nutri.length ? h('div', { class: 'nutri' }, nutri.map((x) => h('div', {}, h('div', { class: 'row' }, h('b', { style: 'flex:1;min-width:0;overflow-wrap:anywhere' }, x.n), h('span', { class: 'mono' }, VNF.nutrientAmount(x.v, x.u))), x.from.length > 1 ? h('div', { class: 'muted small' }, x.from.map((y) => `${y.name}\u00a0${VNF.nutrientAmount(y.v, x.u)}`).join(' + ')) : null))) : empty('Sobald du eine Einnahme einträgst, steht hier, wie viel drin war.'),
+          noNut.length ? h('p', { class: 'small', style: 'margin:12px 0 0' }, `Nicht mitgezählt, weil die Nährwerte fehlen: ${noNut.join(', ')}.`) : null,
           h('p', { class: 'muted small', style: 'margin:12px 0 0' }, 'Aus deinen Einträgen und den Angaben auf der Packung. Was im Essen steckt, ist nicht dabei.')) : null,
         card('c6', 'Plan-Kalender', `${range} Tage`, heatmap(days)),
         card('c6', 'Blutdruck', bp.length ? `${bp.length} Messungen` : null, lineChart([{ name: 'Oben', color: '#4C82FF', points: bp.map((m) => [Date.parse(m.at), m.sys]) }, { name: 'Unten', color: '#22D3EE', points: bp.map((m) => [Date.parse(m.at), m.dia]) }], { noArea: true, h: 200, fmt: (v) => String(Math.round(v)), empty: 'Noch kein Blutdruck im Zeitraum.' })),
@@ -1170,7 +1172,7 @@
     const kindChips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Form' });
     const labels = () => {
       const k = k0(), sol = form === 'solution', w = wraps({ form: real(), pen });
-      ml.el.hidden = capEl.hidden = !!k; stEl.hidden = !k; nutSec.hidden = !k || (kind !== 'supplement' && !nut.length); if (k) nutPer.lbl.textContent = `Die Werte gelten für … (${k.unit})`;
+      ml.el.hidden = capEl.hidden = !!k; stEl.hidden = !k || (kind === 'supplement' && !p.strength); /* sonst stünden zwei mg-Angaben nebeneinander */ nutSec.hidden = !k || (kind !== 'supplement' && !nut.length); if (k) nutUnit.textContent = k.unit;
       if (k) stLbl.textContent = `Stärke je ${k.per} laut Packung (optional)`;
       fill(pic, real() ? vialSvg({ form, hue: p.hue, cap: capSel.value, mgPerVial: 1, currentLeft: 0.7 }, 40) : null);
       mg.lbl.textContent = k ? `Inhalt einer Packung (${k.unit})` : sol ? 'Wirkstoff pro 1 ml (mg)' : pen ? 'mg pro Pen' : mix ? 'mg pro Vial (Mischung)' : 'mg pro Vial';
@@ -1204,10 +1206,12 @@
     drawStock();
     // Nährwerte laut Packung
     let nut = ((p.nutrients || {}).list || []).map((x) => ({ n: x.n, v: val(x.v), u: x.u }));
-    const nutPer = field('', { value: val((p.nutrients || {}).per || ''), inputmode: 'decimal' }), nutBox = h('div'), nutSec = h('div', {}, h('div', { class: 'sec' }, 'Nährwerte laut Packung (optional)'), nutBox);
+    // „1.000“ und „1.234,5“ vom Etikett sind Tausender, „1.5“ bleibt 1,5
+    const nutNum = (v) => { const t = String(v).replace(/\s/g, ''); return num(/^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t) ? t.replace(/\./g, '') : t); };
+    const nutPer = h('input', { class: 'inp', style: 'width:90px;flex:none', value: val((p.nutrients || {}).per || ''), inputmode: 'decimal', 'aria-label': 'Die Werte gelten für', oninput: () => nutMark() }), nutUnit = h('b'), nutHint = h('div', { class: 'small', style: 'color:var(--warn);margin-top:6px' }, 'Bitte selbst eintragen.'), nutMark = () => { nutHint.hidden = num(nutPer.value) > 0; nutPer.style.borderColor = nutHint.hidden ? '' : 'var(--warn)'; }, nutBox = h('div'), nutSec = h('div', {}, h('div', { class: 'sec' }, 'Nährwerte laut Packung (optional)'), nutBox);
     const drawNut = () => fill(nutBox,
       h('datalist', { id: 'vn-nutrients' }, VNF.NUTRIENTS.map((n) => h('option', { value: n }))),
-      nut.length ? h('div', { style: 'max-width:260px;margin-bottom:12px' }, nutPer.el) : null,
+      nut.length ? h('div', { style: 'margin-bottom:14px' }, h('span', { class: 'lbl' }, 'Die Werte gelten für'), h('div', { class: 'row', style: 'gap:8px' }, nutPer, nutUnit), nutHint, h('div', { class: 'muted small', style: 'margin-top:6px' }, 'Steht über der Tabelle oder in der Fußnote, z.\u00a0B. „pro Tagesdosis (2 Kapseln)“.')) : null,
       ...nut.map((x, i) => h('div', { class: 'srow nrow' },
         h('input', { class: 'inp', value: x.n, list: 'vn-nutrients', maxlength: 60, placeholder: 'Nährstoff', autocomplete: 'off', 'aria-label': `Nährstoff ${i + 1}`, oninput: (e) => (x.n = e.target.value) }),
         h('input', { class: 'inp', inputmode: 'decimal', value: x.v, placeholder: '0', 'aria-label': `Menge Nährstoff ${i + 1}`, oninput: (e) => (x.v = e.target.value) }),
@@ -1215,7 +1219,7 @@
         h('button', { type: 'button', class: 'x', 'aria-label': `Nährstoff ${i + 1} entfernen`, onclick: () => { nut.splice(i, 1); drawNut(); } }, '×'))),
       h('button', { type: 'button', class: 'ghost sm', onclick: () => { nut.push({ n: '', v: '', u: 'mg' }); drawNut(); nutBox.querySelectorAll('.nrow input')[nut.length * 2 - 2].focus(); } }, '+ Nährstoff'),
       h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'Aus der Tabelle auf der Packung. Daraus zählt Vialnote, wie viel du am Tag genommen hast. In der App kannst du die Tabelle auch fotografieren.'));
-    drawNut();
+    drawNut(); nutMark();
     // plan rows
     let plans = d.schedules.filter((x) => x.peptideId === p.id).map((x) => ({ ...x, amount: val(p.pen ? r3(x.units * mgPerUnit(p)) : x.units), mode: x.every ? 'e' : 'w', days: [...(x.days || [])] }));
     const planBox = h('div');
@@ -1255,13 +1259,13 @@
       if (!(lv >= 0) || lv > m) return k ? `In der offenen Packung können 0 bis ${k.say(m)} sein.` : `Im offenen Vial können 0 bis ${de(m)} mg sein.`;
       const rows = [];
       for (const g of stock) { const c = Math.round(num(g.count)), gm = num(g.mg); if (!c) continue; if (!(c > 0) || !(gm > 0)) return 'Bitte im Lager Anzahl und Inhalt prüfen.'; rows.push({ mg: gm, count: c }); }
-      const nl = k ? nut.filter((x) => x.n.trim() || String(x.v).trim()) : [], np1 = num(nutPer.inp.value);
-      if (nl.some((x) => !x.n.trim() || !(num(x.v) > 0))) return 'Bitte bei jedem Nährstoff Name und Menge eintragen.';
+      const nl = k ? nut.filter((x) => x.n.trim() || String(x.v).trim()) : [], np1 = num(nutPer.value);
+      if (nl.some((x) => !x.n.trim() || !(nutNum(x.v) > 0))) return 'Bitte bei jedem Nährstoff Name und Menge eintragen.';
       if (nl.length && !(np1 > 0)) return `Bitte eintragen, für welche Menge die Nährwerte gelten (${k.unit}).`;
       const rd = Math.round(num(re.inp.value)), pv = pur.inp.value.trim(), ru = rep.inp.value.trim();
       if (pv && !(num(pv) > 0 && num(pv) <= 100)) return 'Reinheit bitte als Zahl zwischen 0 und 100 eintragen.';
       if (ru && !/^https?:\/\/\S+\.\S+$/.test(ru)) return 'Der Link zum Prüfbericht muss mit https:// beginnen.';
-      const np = clean({ ...p, cap: capSel.value || undefined, name: nm, mgPerVial: m, waterMl: w, syringe: pen ? p.syringe || 100 : syr, pen: pen || undefined, form: real(), kind: kind || undefined, strength: k && num(st.n) > 0 ? { n: num(st.n), unit: st.unit } : undefined, nutrients: nl.length ? { per: np1, list: nl.map((x) => ({ n: VNF.nutrientKey(x.n), v: num(x.v), u: x.u })) } : undefined, currentLeft: r3(lv), stock: rows, reorderDays: rd >= 0 ? rd : 7,
+      const np = clean({ ...p, cap: capSel.value || undefined, name: nm, mgPerVial: m, waterMl: w, syringe: pen ? p.syringe || 100 : syr, pen: pen || undefined, form: real(), kind: kind || undefined, strength: k && num(st.n) > 0 ? { n: num(st.n), unit: st.unit } : undefined, nutrients: nl.length ? { per: np1, list: nl.map((x) => ({ n: VNF.nutrientKey(x.n), v: nutNum(x.v), u: x.u })) } : undefined, currentLeft: r3(lv), stock: rows, reorderDays: rd >= 0 ? rd : 7,
         price: num(price.inp.value) > 0 ? num(price.inp.value) : undefined, lot: lot.inp.value.trim() || undefined, vendor: ven.inp.value.trim() || undefined,
         boughtAt: bought.inp.value || undefined, expiresAt: exp.inp.value || undefined, purity: pv ? num(pv) : undefined, lab: lab.inp.value.trim() || undefined, reportUrl: ru || undefined,
         halfLifeH: k ? undefined : p.halfLifeH || ((((window.VN || {}).k || {})[nm] || {}).hl || {}).h });

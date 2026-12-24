@@ -403,6 +403,10 @@ fieldset.ro{border:0;margin:0 0 16px;padding:0;min-width:0}
 .grad{background-image:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.07) 48%,rgba(255,255,255,0) 50%,rgba(0,0,0,.16)),linear-gradient(90deg,var(--kobalt),var(--cyan));box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),inset 0 1px 0 rgba(255,255,255,.45),0 4px 14px rgba(34,211,238,.22)}
 .chip[aria-pressed=true]{background-image:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.07) 48%,rgba(255,255,255,0) 50%,rgba(0,0,0,.16));box-shadow:inset 0 0 0 1px rgba(255,255,255,.45),0 3px 10px rgba(34,211,238,.25)}
 .ghost:active,.chip:active,.grad:active{transform:scale(.97)}
+/* Heute: Menge unter dem Namen, damit er auch in der schmalen Spalte ganz bleibt */
+.plan:has(>.mono.small){display:grid;grid-template-columns:auto auto 1fr auto;gap:2px 10px}
+.plan>.mono.small{grid-area:2/3}
+.plan>.mono.small+.ok{grid-area:1/4/3/5}
 /* Nährstoffe: Tageskarte und Zeilen im Bearbeiten-Fenster */
 .nutri{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 28px}
 .nutri>div{padding:10px 0;border-top:1px solid var(--line)}
@@ -414,8 +418,6 @@ fieldset.ro{border:0;margin:0 0 16px;padding:0;min-width:0}
 @media (max-width:480px){
 .nrow{flex-wrap:wrap;justify-content:flex-end;margin-bottom:14px}
 .nrow .inp:first-child{flex:1 0 100%}
+.nrow .inp:nth-child(2){flex:1}
 .fields>div{grid-column:1/-1;order:1}
-.plan:has(>.mono.small){display:grid;grid-template-columns:auto auto 1fr auto;gap:2px 10px}
-.plan>.mono.small{grid-area:2/3}
-.plan>.mono.small+.ok{grid-area:1/4/3/5}
 }

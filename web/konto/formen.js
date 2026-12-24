@@ -15,10 +15,10 @@ window.VNF = (() => {
   // --- Nährwerte laut Packung: p.nutrients = { per, list: [{ n, v, u }] }, list steht für `per` Stück; gleiche Namen und Regeln wie src/nutrients.ts in der App ---
   const NUTRIENTS = ['Vitamin A', 'Vitamin B1', 'Vitamin B2', 'Niacin (B3)', 'Pantothensäure (B5)', 'Vitamin B6', 'Biotin (B7)', 'Folsäure (B9)', 'Vitamin B12', 'Vitamin C', 'Vitamin D', 'Vitamin E', 'Vitamin K', 'Kalzium', 'Kalium', 'Magnesium', 'Natrium', 'Phosphor', 'Chlorid', 'Eisen', 'Zink', 'Kupfer', 'Mangan', 'Selen', 'Jod', 'Chrom', 'Molybdän', 'Cholin', 'Omega-3', 'EPA', 'DHA', 'Coenzym Q10'];
   const ALSO = { niacin: 3, 'vitamin b3': 3, pantothensäure: 4, 'vitamin b5': 4, biotin: 6, 'vitamin b7': 6, folsäure: 7, folat: 7, 'vitamin b9': 7, 'vitamin d3': 10, 'vitamin k2': 12, calcium: 13, iod: 24, 'omega 3': 28, q10: 31 };
-  const nutrientKey = (t) => { const s = String(t).replace(/\s+/g, ' ').trim(), low = s.toLowerCase(); return NUTRIENTS.find((n) => n.toLowerCase() === low) || (Object.hasOwn(ALSO, low) ? NUTRIENTS[ALSO[low]] : s); };
+  const nutrientKey = (t) => { const s = String(t).replace(/\s+/g, ' ').trim(), low = s.toLowerCase().replace(/\s*(\((?!i+\))|\b(als|aus)\b).*$/, ''); /* „Magnesium (aus Citrat)“ ist Magnesium, „Magnesiumcitrat“ nicht */ return NUTRIENTS.find((n) => n.toLowerCase() === low) || (Object.hasOwn(ALSO, low) ? NUTRIENTS[ALSO[low]] : s); };
   const MASS = { mcg: 1, mg: 1000, g: 1e6 }, factor = (n, u) => MASS[u] || (n === 'Vitamin D' ? 0.025 : undefined); // 1 IE Vitamin D = 0,025 µg; bei A und E hängt es vom Stoff ab, darum eigene Zeile
   const nutrientAmount = (v, u) => `${(v >= 100 ? Math.round(v * 10) / 10 : v >= 1 ? Math.round(v * 100) / 100 : +v.toPrecision(3)).toLocaleString('de-DE', { maximumFractionDigits: 6 })}\u00a0${u === 'mcg' ? 'µg' : u}`;
-  const nutrientsText = (p) => (counted(p) && p.nutrients ? `je ${counted(p).say(p.nutrients.per)}: ${p.nutrients.list.map((x) => `${x.n} ${nutrientAmount(x.v, x.u)}`).join(', ')}` : '');
+  const nutrientsText = (p) => (counted(p) && p.nutrients ? `je ${counted(p).say(p.nutrients.per)}: ${p.nutrients.list.map((x) => `${x.n}\u00a0${nutrientAmount(x.v, x.u)}`).join(', ')}` : '');
   /** Summe je Stoff aus den übergebenen Einträgen. Nur addiert, nie bewertet. */
   function nutrientsOf(logs, peptides) {
     const out = [];
