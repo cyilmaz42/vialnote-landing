@@ -768,6 +768,7 @@ elseif ($def && isset($def['outreach']) && isset($_GET['contact'])):
     <label>Betreff<input id="m-subject" value="<?= h($subject) ?>"></label>
     <label>Text<textarea id="m-body" rows="14"><?= h($body) ?></textarea></label>
     <?php if (preg_match('/\{\w+\}/', $subject . $body)): ?><p class="late">Einige Platzhalter sind noch nicht befüllt. Bitte vor dem Senden ergänzen.</p><?php endif; ?>
+    <?php if (!$row['email'] && in_array($row['plattform'] ?? '', ['tiktok', 'instagram'], true)): ?><p role="note"><b class="late">Nicht als Direktnachricht schicken.</b> <?= h($vars['plattform']) ?> kann solche Nachrichten blockieren und unser Konto sperren, und Werbung ohne Einladung kann abgemahnt werden. Nutze den Text nur per E-Mail oder Kontaktformular, wenn das Profil zu Kooperationen einlädt.</p><?php endif; ?>
     <div class="actions">
       <button type="button" class="btn ghost" data-copy="m-body">Text kopieren</button>
       <?php if ($row['email']): ?><a class="btn ghost" id="m-mailto" data-to="<?= h($row['email']) ?>" href="mailto:<?= h(rawurlencode($row['email'])) ?>?subject=<?= h(rawurlencode($subject)) ?>&amp;body=<?= h(rawurlencode($body)) ?>">In Mail-Programm öffnen</a><?php endif; ?>
