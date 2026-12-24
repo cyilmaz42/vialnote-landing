@@ -20,6 +20,8 @@ const list = [C('ta', 'Magnesium', 'tablet', 60, 2, 200, { stock: [{ mg: 100, co
     await p.goto(O + '/robots.txt'); await p.evaluate((t) => { sessionStorage.vn_token = t; sessionStorage.vn_email = 'a@b.de'; sessionStorage.vn_page = 'vials'; }, token); await p.goto(O + '/konto/'); await p.waitForSelector('.shelf'); await shot('1-regal');
     const sheet = p.locator('#sheet'), data = async () => (await api()).data, btn = (t) => sheet.getByRole('button', { name: t, exact: true }), text = await p.innerText('#app');
     assert.match(text, /1,5 Tabletten · 600 mg/); assert.match(text, /2 \/ 60 Tabletten/); assert.match(text, /Nahrungsergänzung · Kapseln/);
+    const tiles = await p.$$eval('.vr', (l) => l.map((e) => Math.round(e.getBoundingClientRect().height))); assert.equal(new Set(tiles).size, 1, 'Vorratkacheln gleich groß: ' + tiles);
+    if (out) { await p.waitForTimeout(900); await p.locator('.vorrat').screenshot({ path: `${out}/portal-${w}-5-vorrat.png` }); }
     // eintragen: 3 Tabletten, eine davon aus der neuen Packung mit 100
     await p.getByRole('button', { name: '+ Einnahme' }).first().click(); await sheet.getByLabel('Menge (Tabletten)').or(sheet.locator('.fields input').first()).first().fill('3');
     assert.match(await sheet.innerText(), /1\.200 mg/); assert.equal(await sheet.getByText('Oder klick die Stelle').isVisible(), false); await shot('2-eintragen');

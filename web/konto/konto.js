@@ -914,7 +914,7 @@
         batch ? h('div', { class: 'muted small' }, batch) : null,
         e ? h('div', { class: 'small', style: e.warn ? 'color:var(--warn);font-weight:600' : 'color:var(--muted)' }, e.text) : null,
         p.reportUrl && /^https?:\/\//.test(p.reportUrl) ? h('a', { class: 'small', href: p.reportUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Prüfbericht öffnen ↗') : null,
-        h('div', { class: 'row', style: 'gap:8px;margin-top:8px' }, h('button', { class: 'ghost sm0', onclick: () => openStock(p) }, wraps(p).add), h('button', { class: 'ghost sm0', onclick: () => openVial(p) }, 'Charge & Prüfbericht')));
+        h('div', { class: 'acts' }, h('button', { class: 'ghost sm0', onclick: () => openStock(p) }, wraps(p).add), h('button', { class: 'ghost sm0', onclick: () => openVial(p) }, 'Charge & Prüfbericht')));
     })));
   }
   /** Add unopened vials to a peptide's stock; a new peptide goes to "Neues Vial". */

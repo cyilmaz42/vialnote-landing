@@ -279,7 +279,8 @@ button.ok:hover{border-color:var(--emerald);color:var(--emerald)}
 .vorrat{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px}
 .vr{display:flex;flex-direction:column;gap:4px;padding:14px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
 .vr .kv{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:14px}
-.vr .kv span:first-child{white-space:nowrap}.vorrat{align-items:start}
+.vr .kv{flex-direction:column;gap:2px}.vorrat{grid-auto-rows:1fr}
+.vr .acts{display:flex;gap:8px;margin-top:auto;padding-top:12px}.vr .acts .ghost{flex:1 1 0;min-width:max-content;padding:5px 10px;text-align:center}
 /* Zufuhr + Workouts (Körperwerte) */
 .irow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .irow .bar{height:6px;width:160px;border-radius:3px;background:rgba(255,255,255,.08);margin-top:6px;overflow:hidden}
@@ -396,3 +397,9 @@ html[data-theme] .navi[aria-current=page]{background:linear-gradient(90deg,color
 .vr>.row>b{flex:1;min-width:0;overflow-wrap:anywhere}
 .bar{grid-template-columns:minmax(70px,38%) 1fr minmax(48px,auto)}
 fieldset.ro{border:0;margin:0 0 16px;padding:0;min-width:0}
+/* 3D-Glas wie in der App (Gloss in src/ui.tsx): helle obere Hälfte, harte Kante, dunkler Rand unten */
+.ghost,.chip,.seg button[aria-pressed=true]{background-image:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.06) 48%,rgba(255,255,255,.01) 50%,rgba(0,0,0,.14));box-shadow:inset 0 0 0 1px rgba(255,255,255,.14),inset 0 1px 0 rgba(255,255,255,.28),0 3px 8px rgba(0,0,0,.35)}
+.ghost{border-color:transparent}
+.grad{background-image:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.07) 48%,rgba(255,255,255,0) 50%,rgba(0,0,0,.16)),linear-gradient(90deg,var(--kobalt),var(--cyan));box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),inset 0 1px 0 rgba(255,255,255,.45),0 4px 14px rgba(34,211,238,.22)}
+.chip[aria-pressed=true]{background-image:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.07) 48%,rgba(255,255,255,0) 50%,rgba(0,0,0,.16));box-shadow:inset 0 0 0 1px rgba(255,255,255,.45),0 3px 10px rgba(34,211,238,.25)}
+.ghost:active,.chip:active,.grad:active{transform:scale(.97)}
