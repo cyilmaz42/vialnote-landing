@@ -1464,19 +1464,36 @@
     const err = h('div', { class: 'err', role: 'alert' });
     const num = (v) => Number(String(v).replace(',', '.'));
     let inputs = {};
-    let mood = 0, level = 0; const tags = new Set();
+    let mood = 0; const tags = new Map(); // side effect -> strength 0-3, each keeps its own like in the app
     const chip = (label, on, click) => h('button', { type: 'button', class: 'chip', 'aria-pressed': on ? 'true' : 'false', onclick: click }, label);
     // toggles in place, so typed text stays
     const press = (ev, on, only) => { if (only) ev.currentTarget.parentNode.querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', 'false')); ev.currentTarget.setAttribute('aria-pressed', on ? 'true' : 'false'); };
+    /** Own side effects are plain text in `tags`; every one logged before is offered again. A known spelling wins, so "übelkeit" opens no second history. */
+    const knownTags = () => [...new Set([...symptomTags, ...(state.data.metrics || []).filter((m) => m.kind === 'symptom').flatMap((m) => m.tags || []), ...tags.keys()])];
+    const addOwn = (typed) => { const t = typed.replace(/\s+/g, ' ').trim().slice(0, 40), low = t.toLocaleLowerCase('de'); const name = knownTags().find((k) => k.toLocaleLowerCase('de') === low) || t; if (name && !tags.has(name)) tags.set(name, 0); };
+    function symptomFields() {
+      const box = h('div');
+      const own = inputs.own = h('input', { class: 'inp', maxlength: 40, placeholder: 'z. B. Kribbeln in den Händen', 'aria-label': 'Eigene Nebenwirkung', style: 'flex:1;min-width:0', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); take(); } } });
+      const take = () => { addOwn(own.value); own.value = ''; paint(); own.focus(); };
+      const paint = () => {
+        const at = [...box.querySelectorAll('button')].indexOf(document.activeElement); // keyboard users stay on the pressed button
+        box.replaceChildren(
+        h('div', { class: 'chips' }, knownTags().map((t) => chip(t, tags.has(t), () => { tags.has(t) ? tags.delete(t) : tags.set(t, 0); paint(); }))),
+        ...[...tags].map(([t, lv]) => h('div', { role: 'group', 'aria-label': `Stärke: ${t}` }, h('div', { class: 'lbl' }, `Wie stark? ${t}`),
+          h('div', { class: 'chips' }, [1, 2, 3].map((n) => chip(levels[n], lv === n, () => { tags.set(t, lv === n ? 0 : n); paint(); }))))));
+        if (at >= 0) box.querySelectorAll('button')[at]?.focus();
+      };
+      paint();
+      return [box, h('div', { class: 'row', style: 'gap:8px;margin-bottom:12px' }, own, h('button', { type: 'button', class: 'ghost sm', onclick: take }, '+ Eigene'))];
+    }
     const body = h('div');
     function draw() {
       inputs = {};
       body.replaceChildren(...[
-        h('div', { class: 'chips', role: 'group', 'aria-label': 'Art' }, Object.keys(forms).map((k) => chip(kindName[k], kind === k, () => { kind = k; mood = 0; level = 0; tags.clear(); draw(); }))),
+        h('div', { class: 'chips', role: 'group', 'aria-label': 'Art' }, Object.keys(forms).map((k) => chip(kindName[k], kind === k, () => { kind = k; mood = 0; tags.clear(); draw(); }))),
         forms[kind].length ? h('div', { class: 'fields' }, forms[kind].map(([k, label, ph]) => h('label', {}, h('span', { class: 'lbl' }, label), inputs[k] = h('input', { class: 'inp', inputmode: 'decimal', placeholder: ph })))) : null,
         kind === 'mood' ? h('div', { class: 'chips' }, moods.map((m, i) => chip(m, mood === i + 1, (ev) => { mood = i + 1; press(ev, true, true); }))) : null,
-        kind === 'symptom' ? [h('div', { class: 'chips' }, symptomTags.map((t) => chip(t, tags.has(t), (ev) => { tags.has(t) ? tags.delete(t) : tags.add(t); press(ev, tags.has(t)); }))),
-          h('div', { class: 'chips' }, [1, 2, 3].map((n) => chip(levels[n], level === n, (ev) => { level = level === n ? 0 : n; press(ev, level === n, true); })))] : null,
+        kind === 'symptom' ? symptomFields() : null,
         ['note', 'mood', 'symptom'].includes(kind) ? (inputs.text = h('textarea', { class: 'inp', placeholder: kind === 'note' ? 'Wie geht es dir heute?' : 'Notiz (optional)', 'aria-label': 'Notiz', style: 'margin-bottom:12px' })) : null,
       ].flat().filter(Boolean));
       const first = body.querySelector('input,textarea'); if (first) setTimeout(() => first.focus());
@@ -1486,15 +1503,21 @@
       err.textContent = '';
       const v = (k) => (inputs[k] ? inputs[k].value.trim() : '');
       const ok = (n, lo, hi) => Number.isFinite(n) && n >= lo && n <= hi;
-      let m;
+      let m, more = [];
       if (kind === 'weight') { if (!ok(num(v('kg')), 20, 400)) return (err.textContent = 'Bitte ein Gewicht in kg eingeben.'); m = { kg: num(v('kg')) }; }
       else if (kind === 'bp') { if (!ok(num(v('sys')), 50, 260) || !ok(num(v('dia')), 30, 180)) return (err.textContent = 'Bitte oberen und unteren Wert eingeben.'); m = { sys: num(v('sys')), dia: num(v('dia')), pulse: ok(num(v('pulse')), 20, 250) ? num(v('pulse')) : undefined }; }
       else if (kind === 'mood') { if (!mood) return (err.textContent = 'Bitte ein Befinden wählen.'); m = { mood, text: v('text') || undefined }; }
-      else if (kind === 'symptom') { if (!tags.size) return (err.textContent = 'Bitte mindestens ein Symptom wählen.'); m = { tags: [...tags], level: level || undefined, text: v('text') || undefined }; }
+      else if (kind === 'symptom') {
+        addOwn(v('own')); // typed but not added yet
+        if (!tags.size) return (err.textContent = 'Bitte mindestens ein Symptom wählen.');
+        const by = {}; tags.forEach((lv, t) => (by[lv] = by[lv] || []).push(t)); // one entry per strength, the note goes on the first
+        [m, ...more] = Object.entries(by).map(([lv, ts], i) => ({ tags: ts, level: Number(lv) || undefined, text: i ? undefined : v('text') || undefined }));
+      }
       else if (kind === 'measure') { const w = num(v('waist')), f = num(v('fat')); if (!ok(w, 30, 250) && !ok(f, 2, 70)) return (err.textContent = 'Bitte Taille in cm oder Körperfett in % eingeben.'); m = ok(w, 30, 250) ? { spot: 'taille', cm: w, fat: ok(f, 2, 70) ? f : undefined } : { fat: f }; }
       else { if (!v('text')) return (err.textContent = 'Bitte etwas schreiben.'); m = { text: v('text') }; }
-      const entry = JSON.parse(JSON.stringify(Object.assign({ id: uid(), at: new Date().toISOString(), kind }, m))); // drops undefined
-      try { await change((d) => ({ ...d, metrics: [entry, ...(d.metrics || [])] })); } catch (e) { err.textContent = e.message; }
+      const at = new Date().toISOString();
+      const entries = JSON.parse(JSON.stringify([m, ...more].map((x) => Object.assign({ id: uid(), at, kind }, x)))); // drops undefined
+      try { await change((d) => ({ ...d, metrics: [...entries, ...(d.metrics || [])] })); } catch (e) { err.textContent = e.message; }
     };
     const close = () => { sheet.replaceChildren(); document.removeEventListener('keydown', esc); };
     const esc = (e) => { if (e.key === 'Escape') close(); };
