@@ -442,7 +442,7 @@
     const perPep = d.peptides.map((p) => ({ p, n: doses.filter((l) => l.peptideId === p.id).length })).filter((x) => x.n).sort((a, b) => b.n - a.n);
     const sym = {}; d.metrics.filter((m) => m.kind === 'symptom' && inRange(m.at)).forEach((m) => (m.tags || []).forEach((t) => (sym[t] = (sym[t] || 0) + 1)));
     const now = new Date();
-    const todayPlan = plannedFor(now), todayLogs = d.logs.filter((l) => dayKey(new Date(l.at)) === dayKey(now)), nutri = VNF.nutrientsOf(todayLogs, d.peptides);
+    const todayPlan = plannedFor(now), todayLogs = d.logs.filter((l) => dayKey(new Date(l.at)) === dayKey(now)), nutri = VNF.nutrientsOf(todayLogs, d.peptides, todayPlan.filter((x) => !x.log).map((x) => ({ peptideId: x.p.id, units: x.sc.units })));
     const noNut = d.peptides.filter((p) => p.kind === 'supplement' && counted(p) && !p.nutrients && todayLogs.some((l) => l.peptideId === p.id)).map((p) => p.name);
     const recent = feed().filter((e) => e.kind !== 'health').slice(0, 8);
     return h('div', {},
@@ -458,7 +458,7 @@
           todayPlan.length ? todayPlan.map((x) => h('div', { class: 'plan' }, h('span', { class: 'dot', style: `background:${hsl(x.p.hue || 200)}` }), h('span', { class: 'mono muted' }, x.sc.time), h('b', { style: 'flex:1' }, x.p.name), h('span', { class: 'mono muted small' }, doseText(x.p, x.sc.units)), x.log ? h('span', { class: 'ok done' }, '✓') : h('button', { class: 'ok', title: 'Abhaken', 'aria-label': `${x.p.name} ${x.sc.time} abhaken`, onclick: (e) => { e.currentTarget.disabled = true; tick(x); } }, '✓')))
             : empty('Heute ist nichts geplant.'),
           h('button', { class: 'ghost sm', onclick: () => openDose() }, d.peptides.some(counted) ? '+ Anderes eintragen' : '+ Andere Injektion eintragen')),
-        d.peptides.some((p) => p.nutrients && !p.archived) || nutri.length ? card('c12', 'Nährstoffe heute', null, nutri.length ? h('div', { class: 'nutri' }, nutri.map((x) => h('div', {}, h('div', { class: 'row' }, h('b', { style: 'flex:1;min-width:0;overflow-wrap:anywhere' }, x.n), h('span', { class: 'mono' }, VNF.nutrientAmount(x.v, x.u))), x.from.length > 1 ? h('div', { class: 'muted small' }, x.from.map((y) => `${y.name}\u00a0${VNF.nutrientAmount(y.v, x.u)}`).join(' + ')) : null))) : empty('Sobald du eine Einnahme einträgst, steht hier, wie viel drin war.'),
+        d.peptides.some((p) => p.nutrients && !p.archived) || nutri.length ? card('c12', 'Nährstoffe heute', null, nutri.length ? h('div', { class: 'nutri' }, nutri.map((x) => h('div', {}, h('div', { class: 'row' }, h('b', { style: 'flex:1;min-width:0;overflow-wrap:anywhere' }, x.n), h('span', { class: 'mono' }, VNF.nutrientAmount(x.v, x.u))), x.from.length > 1 ? h('div', { class: 'muted small' }, x.from.map((y) => `${y.name}\u00a0${VNF.nutrientAmount(y.v, x.u)}`).join(' + ')) : null, x.open > 0 ? h('div', { class: 'small', style: 'color:var(--cyan)' }, `noch geplant: ${VNF.nutrientAmount(x.open, x.u)}`) : null))) : empty('Sobald du eine Einnahme einträgst, steht hier, wie viel drin war.'),
           noNut.length ? h('p', { class: 'small', style: 'margin:12px 0 0' }, `Nicht mitgezählt, weil die Nährwerte fehlen: ${noNut.join(', ')}.`) : null,
           h('p', { class: 'muted small', style: 'margin:12px 0 0' }, 'Aus deinen Einträgen und den Angaben auf der Packung. Was im Essen steckt, ist nicht dabei.')) : null,
         card('c6', 'Plan-Kalender', `${range} Tage`, heatmap(days)),

@@ -20,13 +20,14 @@ window.VNF = (() => {
   const nutrientAmount = (v, u) => `${(v >= 100 ? Math.round(v * 10) / 10 : v >= 1 ? Math.round(v * 100) / 100 : +v.toPrecision(3)).toLocaleString('de-DE', { maximumFractionDigits: 6 })}\u00a0${u === 'mcg' ? 'µg' : u}`;
   const nutrientsText = (p) => (counted(p) && p.nutrients ? `je ${counted(p).say(p.nutrients.per)}: ${p.nutrients.list.map((x) => `${x.n}\u00a0${nutrientAmount(x.v, x.u)}`).join(', ')}` : '');
   /** Summe je Stoff aus den übergebenen Einträgen. Nur addiert, nie bewertet. */
-  function nutrientsOf(logs, peptides) {
+  function nutrientsOf(logs, peptides, planned = []) { // geplant = noch offen heute, steht getrennt in `open`
     const out = [];
-    for (const l of logs) { const p = peptides.find((x) => x.id === l.peptideId), x = counted(p) && p.nutrients; if (!x || !(x.per > 0)) continue;
+    for (const l of [...logs, ...planned]) { const p = peptides.find((x) => x.id === l.peptideId), x = counted(p) && p.nutrients; if (!x || !(x.per > 0)) continue;
       for (const y of x.list) { const n = nutrientKey(y.n), f = factor(n, y.u);
         let row = out.find((r) => r.n.toLowerCase() === n.toLowerCase() && (f ? factor(r.n, r.u) : r.u === y.u));
-        if (!row) out.push(row = { n, v: 0, u: y.u, from: [] });
+        if (!row) out.push(row = { n, v: 0, u: y.u, open: 0, from: [] });
         const add = (y.v / x.per) * l.units * (!f || row.u === y.u ? 1 : f / factor(row.n, row.u)), src = row.from.find((z) => z.name === p.name);
+        if (planned.includes(l)) { row.open += add; continue; }
         row.v += add; if (src) src.v += add; else row.from.push({ name: p.name, v: add }); } }
     const at = (n) => (NUTRIENTS.indexOf(n) + 1 || 999);
     return out.sort((a, b) => at(a.n) - at(b.n));
