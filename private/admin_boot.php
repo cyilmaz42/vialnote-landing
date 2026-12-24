@@ -45,6 +45,8 @@ function admin_db(array $schema): PDO
         if ($isNew && !empty($def['seed'])) {
             foreach ($def['seed'] as $r) $db->prepare("INSERT INTO $t (" . implode(',', array_keys($r)) . ') VALUES (' . implode(',', array_fill(0, count($r), '?')) . ')')->execute(array_values($r));
         }
+        // Formulare speichern Zeilenumbrüche als \r\n, deshalb ohne \r vergleichen.
+        foreach ($def['ersetzt'] ?? [] as [$f, $alt, $neu]) $db->prepare("UPDATE $t SET $f=? WHERE replace($f, char(13), '')=?")->execute([$neu, $alt]);
     }
     return $db;
 }

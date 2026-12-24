@@ -8,6 +8,11 @@ const TESTER_STATUS = ['neu' => 'Neu', 'eingeladen' => 'Eingeladen', 'installier
 
 const PORTAL_BEREICH = ['store' => 'App-Stores & Käufe', 'google' => 'Google', 'technik' => 'Entwicklung & KI', 'server' => 'Server & Domains', 'social' => 'Social Media', 'andere' => 'Weitere'];
 
+$ERSTKONTAKT = [
+    'betreff' => 'Testest du unsere Tagebuch-App vor dem Start?',
+    'text' => "Hi {name},\n\nich bin Cetin von Vialnote. Wir bauen gerade eine App, mit der man Injektionen, Vorrat und Körperwerte übersichtlich an einem Ort dokumentiert, ohne Werbe-Tracking.\n\nDeine Inhalte auf {plattform} passen gut zu dem, was wir vorhaben. Vor dem Start in den Stores suchen wir eine kleine Gruppe Tester ab 18 für iPhone und Android. Hättest du Lust, die App auszuprobieren und uns ehrliches Feedback zu geben?\n\nWer bis zum Store-Start mittestet, bekommt ab dann das erste Jahr Pro geschenkt. Es endet von selbst, ohne Abo; dafür brauchst du nur ein Konto in der App. Einen Beitrag erwarten wir dafür nicht.\n\nWichtig für uns: Vialnote ist ein Tagebuch, kein Medizinprodukt, und gibt keine Dosierempfehlungen. Werbung für bestimmte Substanzen machen wir nicht.\n\nAlles zum Test: https://www.vialnote.de/tester/\n\nViele Grüße\nCetin\nVialnote · LuminexSolutions GbR",
+];
+
 return [
     'testers' => [
         'title' => 'Tester', 'one' => 'Tester', 'order' => "CASE status WHEN 'neu' THEN 0 WHEN 'eingeladen' THEN 1 WHEN 'inaktiv' THEN 3 ELSE 2 END, id DESC",
@@ -90,9 +95,13 @@ return [
             'text' => ['Text', 'textarea'],
         ],
         'list' => ['name', 'zielgruppe', 'betreff'],
+        // Gespeicherte Startwerte mit falschen Zusagen (Stand bis 24.12.2026). Nur unveränderte Texte werden ersetzt.
+        'ersetzt' => [
+            ['betreff', 'Vialnote x {name}: früher Zugang für deine Community', $ERSTKONTAKT['betreff']],
+            ['text', "Hi {name},\n\nich bin Cetin von Vialnote. Wir bauen gerade eine App, mit der man Injektionen, Vorrat und Körperwerte privat dokumentiert: übersichtlich, ohne Tracking, Daten bleiben beim Nutzer.\n\nDeine Inhalte auf {plattform} passen gut zu dem, was wir vorhaben. Hättest du Lust, die App vor dem Start zu testen und uns ehrliches Feedback zu geben? Für dich und deine Community gäbe es frühen Zugang und Pro gratis zum Start.\n\nWichtig für uns: Vialnote ist ein Tagebuch, kein Medizinprodukt, und gibt keine Dosierempfehlungen. Werbung für bestimmte Substanzen machen wir nicht.\n\nMehr Infos: https://www.vialnote.de\n\nViele Grüße\nCetin\nVialnote · LuminexSolutions GbR", $ERSTKONTAKT['text']],
+        ],
         'seed' => [
-            ['name' => 'Erstkontakt Influencer', 'zielgruppe' => 'influencer', 'betreff' => 'Vialnote x {name}: früher Zugang für deine Community',
-             'text' => "Hi {name},\n\nich bin Cetin von Vialnote. Wir bauen gerade eine App, mit der man Injektionen, Vorrat und Körperwerte privat dokumentiert: übersichtlich, ohne Tracking, Daten bleiben beim Nutzer.\n\nDeine Inhalte auf {plattform} passen gut zu dem, was wir vorhaben. Hättest du Lust, die App vor dem Start zu testen und uns ehrliches Feedback zu geben? Für dich und deine Community gäbe es frühen Zugang und Pro gratis zum Start.\n\nWichtig für uns: Vialnote ist ein Tagebuch, kein Medizinprodukt, und gibt keine Dosierempfehlungen. Werbung für bestimmte Substanzen machen wir nicht.\n\nMehr Infos: https://www.vialnote.de\n\nViele Grüße\nCetin\nVialnote · LuminexSolutions GbR"],
+            ['name' => 'Erstkontakt Influencer', 'zielgruppe' => 'influencer', 'betreff' => $ERSTKONTAKT['betreff'], 'text' => $ERSTKONTAKT['text']],
             ['name' => 'Erstkontakt Shop', 'zielgruppe' => 'shop', 'betreff' => 'Kooperation: Vialnote für eure Kunden',
              'text' => "Hallo {ansprechpartner},\n\nich bin Cetin von Vialnote. Wir bringen eine App heraus, in der Nutzer ihre Einnahmen, ihren Vorrat und Körperwerte privat dokumentieren, inklusive Erinnerung, wenn der Vorrat zur Neige geht.\n\nWir suchen Partner, die Vialnote ihren Kunden empfehlen, z. B. im Newsletter, auf Social Media oder als Hinweis beim Versand. Im Gegenzug bekommen eure Kunden einen exklusiven Vorteil beim Pro-Abo. In der App selbst verlinken wir keine Shops.\n\nHättet ihr Interesse an einem kurzen Austausch?\n\nMehr Infos: https://www.vialnote.de\n\nViele Grüße\nCetin\nVialnote · LuminexSolutions GbR"],
         ],
