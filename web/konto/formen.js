@@ -18,6 +18,9 @@ window.VNF = (() => {
   const nutrientKey = (t) => { const s = String(t).replace(/\s+/g, ' ').trim(), low = s.toLowerCase().replace(/\s*(\((?!i+\))|\b(als|aus)\b).*$/, ''); /* „Magnesium (aus Citrat)“ ist Magnesium, „Magnesiumcitrat“ nicht */ return NUTRIENTS.find((n) => n.toLowerCase() === low) || (Object.hasOwn(ALSO, low) ? NUTRIENTS[ALSO[low]] : s); };
   const MASS = { mcg: 1, mg: 1000, g: 1e6 }, factor = (n, u) => MASS[u] || (n === 'Vitamin D' ? 0.025 : undefined); // 1 IE Vitamin D = 0,025 µg; bei A und E hängt es vom Stoff ab, darum eigene Zeile
   const nutrientAmount = (v, u) => `${(v >= 100 ? Math.round(v * 10) / 10 : v >= 1 ? Math.round(v * 100) / 100 : +v.toPrecision(3)).toLocaleString('de-DE', { maximumFractionDigits: 6 })}\u00a0${u === 'mcg' ? 'µg' : u}`;
+  // EU-Referenzmengen für Erwachsene am Tag in µg (VO 1169/2011, Anhang XIII), wie bei „% NRV“ auf Packungen; nur Vergleich, keine Bewertung
+  const NRV = { 'Vitamin A': 800, 'Vitamin B1': 1100, 'Vitamin B2': 1400, 'Niacin (B3)': 16000, 'Pantothensäure (B5)': 6000, 'Vitamin B6': 1400, 'Biotin (B7)': 50, 'Folsäure (B9)': 200, 'Vitamin B12': 2.5, 'Vitamin C': 80000, 'Vitamin D': 5, 'Vitamin E': 12000, 'Vitamin K': 75, Kalzium: 800000, Kalium: 2000000, Magnesium: 375000, Phosphor: 700000, Chlorid: 800000, Eisen: 14000, Zink: 10000, Kupfer: 1000, Mangan: 2000, Selen: 55, Jod: 150, Chrom: 40, 'Molybdän': 50 };
+  const nrvText = ({ n, v, u }) => { const f = factor(n, u), p = f && Object.hasOwn(NRV, n) && v > 0 ? (v * f * 100) / NRV[n] : 0; return p ? `${p.toLocaleString('de-DE', { maximumFractionDigits: p >= 10 ? 0 : 2 })}\u00a0% NRV` : ''; };
   const nutrientsText = (p) => (counted(p) && p.nutrients ? `je ${counted(p).say(p.nutrients.per)}: ${p.nutrients.list.map((x) => `${x.n}\u00a0${nutrientAmount(x.v, x.u)}`).join(', ')}` : '');
   /** Summe je Stoff aus den übergebenen Einträgen. Nur addiert, nie bewertet. */
   function nutrientsOf(logs, peptides, planned = []) { // geplant = noch offen heute, steht getrennt in `open`
@@ -78,5 +81,5 @@ window.VNF = (() => {
     return `<svg viewBox="0 0 300 82" style="display:block;width:100%;max-width:340px;margin:6px auto" aria-hidden="true"><defs>${round(id + 'r')}${round(id + 'd', 1)}</defs>${s}</svg>`;
   }
   const svg = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }; // nur Zahlen und geprüfte Farben im Text, nichts vom Nutzer Getipptes
-  return { NUTRIENTS, nutrientKey, nutrientAmount, nutrientsText, nutrientsOf, FORMS, KINDS, SOLUTION, UNITS, counted, kindText, strengthText, count, wraps, pack: (p, size) => svg(pack(p, size)), amount: (form, n, hue) => svg(amount(form, n, hue)) };
+  return { NUTRIENTS, nrvText, nutrientKey, nutrientAmount, nutrientsText, nutrientsOf, FORMS, KINDS, SOLUTION, UNITS, counted, kindText, strengthText, count, wraps, pack: (p, size) => svg(pack(p, size)), amount: (form, n, hue) => svg(amount(form, n, hue)) };
 })();
