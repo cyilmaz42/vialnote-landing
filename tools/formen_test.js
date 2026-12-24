@@ -30,6 +30,18 @@ const list = [C('ta', 'Magnesium', 'tablet', 60, 2, 200, { stock: [{ mg: 100, co
     // bearbeiten lässt alles stehen, die Zählweise bleibt
     await p.getByRole('button', { name: 'Bearbeiten', exact: true }).first().click(); assert.equal(await btn('Fertigpen').count(), 0); await shot('3-bearbeiten'); await btn('Speichern').click(); await p.waitForTimeout(700);
     d = await data(); assert.deepEqual(d.peptides[0], t); assert.equal(d.schedules[0].units, 1.5);
+    // Nährwerte: laut Packung je 2 Tabletten, die Übersicht zählt die 3 eingetragenen
+    await p.getByRole('button', { name: 'Bearbeiten', exact: true }).first().click(); await btn('+ Nährstoff').click(); await sheet.getByLabel('Nährstoff 1', { exact: true }).fill('magnesium'); await sheet.getByLabel('Menge Nährstoff 1').fill('1.000'); assert.equal(await sheet.getByText('Bitte selbst eintragen.').isVisible(), true);
+    await btn('+ Nährstoff').click(); await sheet.getByLabel('Nährstoff 2', { exact: true }).fill('Vitamin D3'); await sheet.getByLabel('Menge Nährstoff 2').fill('7,5'); await sheet.getByLabel('Einheit Nährstoff 2').selectOption('mcg');
+    await btn('Speichern').click(); await p.waitForTimeout(300); assert.match(await sheet.innerText(), /für welche Menge die Nährwerte gelten \(Tabletten\)/); // nie geraten
+    await sheet.getByLabel('Nährstoff 1', { exact: true }).scrollIntoViewIfNeeded(); await shot('6-naehrwerte'); await sheet.getByLabel('Die Werte gelten für').fill('2'); assert.equal(await sheet.getByText('Bitte selbst eintragen.').isVisible(), false); await btn('Speichern').click(); await p.waitForTimeout(700); d = await data();
+    assert.deepEqual(d.peptides[0].nutrients, { per: 2, list: [{ n: 'Magnesium', v: 1000, u: 'mg' }, { n: 'Vitamin D', v: 7.5, u: 'mcg' }] });
+    await p.evaluate(() => (sessionStorage.vn_page = 'home')); await p.reload(); await p.waitForSelector('.nutri'); assert.match((await p.innerText('.nutri')).replace(/\s+/g, ' '), /Vitamin D 11,25 µg aus \S.* 225 % NRV Magnesium 1.500 mg aus \S.* 400 % NRV/);
+    const sum = await p.evaluate(() => VNF.nutrientsOf([{ peptideId: 'a', units: 1 }, { peptideId: 'b', units: 2 }], [{ id: 'a', name: 'A', form: 'tablet', nutrients: { per: 1, list: [{ n: 'Vitamin D', v: 20, u: 'mcg' }, { n: 'Calcium (aus Carbonat)', v: 1, u: 'g' }] } }, { id: 'b', name: 'B', form: 'capsule', nutrients: { per: 2, list: [{ n: 'Vitamin D', v: 800, u: 'IE' }, { n: 'Kalzium', v: 200, u: 'mg' }] } }]).map((x) => [x.n, +x.v.toFixed(6), x.u]));
+    const open = await p.evaluate(() => VNF.nutrientsOf([], [{ id: 'a', name: 'A', form: 'tablet', nutrients: { per: 2, list: [{ n: 'Zink', v: 10, u: 'mg' }] } }], [{ peptideId: 'a', units: 1 }]).map((x) => [x.n, x.v, x.open])); assert.deepEqual(open, [['Zink', 0, 5]]);
+    assert.deepEqual(sum, [['Vitamin D', 40, 'mcg'], ['Kalzium', 1.2, 'g']]); if (out) { await p.locator('.nutri').scrollIntoViewIfNeeded(); await shot('7-tag'); }
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nichts ragt seitlich raus');
+    await p.evaluate(() => (sessionStorage.vn_page = 'vials')); await p.reload(); await p.waitForSelector('.shelf');
     // neu anlegen: Pulver
     await p.getByRole('button', { name: '+ Neu anlegen' }).first().click(); await sheet.getByLabel('Art', { exact: true }).selectOption('supplement'); await btn('Pulver').click(); await sheet.getByLabel('Name', { exact: true }).fill('Kreatin 2');
     const vis = await sheet.locator('.lbl:visible').allInnerTexts(); assert.ok(vis.includes('Inhalt einer Packung (g)') && !vis.includes('Wasser (ml)') && !vis.includes('Deine Spritze') && !vis.includes('Kappenfarbe'), vis.join('|'));

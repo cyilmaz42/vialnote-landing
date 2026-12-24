@@ -12,6 +12,30 @@ window.VNF = (() => {
   const count = (p, n, st) => [counted(p).say(n), strengthText(st, n)].filter(Boolean).join(' · ');
   const wraps = (p) => (counted(p) ? { one: 'Packung', open: 'Offene Packung', stock: 'Packungen im Lager', add: '+ Packungen', many: 'Packungen' } : p.pen && p.form !== 'solution' ? { one: 'Pen', open: 'Offener Pen', stock: 'Pens im Lager', add: '+ Pens', many: 'Pens' } : { one: 'Vial', open: 'Offenes Vial', stock: 'Vials im Lager', add: '+ Vials', many: 'Vials' });
 
+  // --- Nährwerte laut Packung: p.nutrients = { per, list: [{ n, v, u }] }, list steht für `per` Stück; gleiche Namen und Regeln wie src/nutrients.ts in der App ---
+  const NUTRIENTS = ['Vitamin A', 'Vitamin B1', 'Vitamin B2', 'Niacin (B3)', 'Pantothensäure (B5)', 'Vitamin B6', 'Biotin (B7)', 'Folsäure (B9)', 'Vitamin B12', 'Vitamin C', 'Vitamin D', 'Vitamin E', 'Vitamin K', 'Kalzium', 'Kalium', 'Magnesium', 'Natrium', 'Phosphor', 'Chlorid', 'Eisen', 'Zink', 'Kupfer', 'Mangan', 'Selen', 'Jod', 'Chrom', 'Molybdän', 'Cholin', 'Omega-3', 'EPA', 'DHA', 'Coenzym Q10'];
+  const ALSO = { niacin: 3, 'vitamin b3': 3, pantothensäure: 4, 'vitamin b5': 4, biotin: 6, 'vitamin b7': 6, folsäure: 7, folat: 7, 'vitamin b9': 7, 'vitamin d3': 10, 'vitamin k2': 12, calcium: 13, iod: 24, 'omega 3': 28, q10: 31 };
+  const nutrientKey = (t) => { const s = String(t).replace(/\s+/g, ' ').trim(), low = s.toLowerCase().replace(/\s*(\((?!i+\))|\b(als|aus)\b).*$/, ''); /* „Magnesium (aus Citrat)“ ist Magnesium, „Magnesiumcitrat“ nicht */ return NUTRIENTS.find((n) => n.toLowerCase() === low) || (Object.hasOwn(ALSO, low) ? NUTRIENTS[ALSO[low]] : s); };
+  const MASS = { mcg: 1, mg: 1000, g: 1e6 }, factor = (n, u) => MASS[u] || (n === 'Vitamin D' ? 0.025 : undefined); // 1 IE Vitamin D = 0,025 µg; bei A und E hängt es vom Stoff ab, darum eigene Zeile
+  const nutrientAmount = (v, u) => `${(v >= 100 ? Math.round(v * 10) / 10 : v >= 1 ? Math.round(v * 100) / 100 : +v.toPrecision(3)).toLocaleString('de-DE', { maximumFractionDigits: 6 })}\u00a0${u === 'mcg' ? 'µg' : u}`;
+  // EU-Referenzmengen für Erwachsene am Tag in µg (VO 1169/2011, Anhang XIII), wie bei „% NRV“ auf Packungen; nur Vergleich, keine Bewertung
+  const NRV = { 'Vitamin A': 800, 'Vitamin B1': 1100, 'Vitamin B2': 1400, 'Niacin (B3)': 16000, 'Pantothensäure (B5)': 6000, 'Vitamin B6': 1400, 'Biotin (B7)': 50, 'Folsäure (B9)': 200, 'Vitamin B12': 2.5, 'Vitamin C': 80000, 'Vitamin D': 5, 'Vitamin E': 12000, 'Vitamin K': 75, Kalzium: 800000, Kalium: 2000000, Magnesium: 375000, Phosphor: 700000, Chlorid: 800000, Eisen: 14000, Zink: 10000, Kupfer: 1000, Mangan: 2000, Selen: 55, Jod: 150, Chrom: 40, 'Molybdän': 50 };
+  const nrvText = ({ n, v, u }) => { const f = factor(n, u), p = f && Object.hasOwn(NRV, n) && v > 0 ? (v * f * 100) / NRV[n] : 0; return p ? `${p.toLocaleString('de-DE', { maximumFractionDigits: p >= 10 ? 0 : 2 })}\u00a0% NRV` : ''; };
+  const nutrientsText = (p) => (counted(p) && p.nutrients ? `je ${counted(p).say(p.nutrients.per)}: ${p.nutrients.list.map((x) => `${x.n}\u00a0${nutrientAmount(x.v, x.u)}`).join(', ')}` : '');
+  /** Summe je Stoff aus den übergebenen Einträgen. Nur addiert, nie bewertet. */
+  function nutrientsOf(logs, peptides, planned = []) { // geplant = noch offen heute, steht getrennt in `open`
+    const out = [];
+    for (const l of [...logs, ...planned]) { const p = peptides.find((x) => x.id === l.peptideId), x = counted(p) && p.nutrients; if (!x || !(x.per > 0)) continue;
+      for (const y of x.list) { const n = nutrientKey(y.n), f = factor(n, y.u);
+        let row = out.find((r) => r.n.toLowerCase() === n.toLowerCase() && (f ? factor(r.n, r.u) : r.u === y.u));
+        if (!row) out.push(row = { n, v: 0, u: y.u, open: 0, from: [] });
+        const add = (y.v / x.per) * l.units * (!f || row.u === y.u ? 1 : f / factor(row.n, row.u)), src = row.from.find((z) => z.name === p.name);
+        if (planned.includes(l)) { row.open += add; continue; }
+        row.v += add; if (src) src.v += add; else row.from.push({ name: p.name, v: add }); } }
+    const at = (n) => (NUTRIENTS.indexOf(n) + 1 || 999);
+    return out.sort((a, b) => at(a.n) - at(b.n));
+  }
+
   // --- Bilder ---
   let nr = 0;
   const hs = (h, s, l) => `hsl(${h},${s}%,${l}%)`, num = (x, d) => (Number.isFinite(+x) ? +x : d);
@@ -57,5 +81,5 @@ window.VNF = (() => {
     return `<svg viewBox="0 0 300 82" style="display:block;width:100%;max-width:340px;margin:6px auto" aria-hidden="true"><defs>${round(id + 'r')}${round(id + 'd', 1)}</defs>${s}</svg>`;
   }
   const svg = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }; // nur Zahlen und geprüfte Farben im Text, nichts vom Nutzer Getipptes
-  return { FORMS, KINDS, SOLUTION, UNITS, counted, kindText, strengthText, count, wraps, pack: (p, size) => svg(pack(p, size)), amount: (form, n, hue) => svg(amount(form, n, hue)) };
+  return { NUTRIENTS, nrvText, nutrientKey, nutrientAmount, nutrientsText, nutrientsOf, FORMS, KINDS, SOLUTION, UNITS, counted, kindText, strengthText, count, wraps, pack: (p, size) => svg(pack(p, size)), amount: (form, n, hue) => svg(amount(form, n, hue)) };
 })();
