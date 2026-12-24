@@ -194,6 +194,10 @@ button.ok:hover{border-color:var(--emerald);color:var(--emerald)}
 .vial{width:112px;flex:none;padding:14px 0 12px;border-radius:22px;border:1px solid transparent;background:none;color:var(--text);display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;font:inherit;transition:background .2s,border-color .2s,transform .25s}
 .vial:hover{background:rgba(255,255,255,.04);border-color:var(--line);transform:translateY(-3px)}
 .vial .liq{transform-box:fill-box;transform-origin:bottom;transform:scaleY(0);transition:transform 1s cubic-bezier(.2,.8,.2,1)}
+/* Tabletten, Kapseln … fallen ein */
+.fall{transform-box:fill-box;animation:fall .5s cubic-bezier(.2,.8,.3,1.2) both}
+@keyframes fall{from{opacity:0;transform:translateY(-40px) rotate(-90deg)}}
+@media (prefers-reduced-motion:reduce){.fall{animation:none}}
 .vial b{font-size:13px;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dropfill{transform-box:view-box;animation:rise 1.2s cubic-bezier(.2,.8,.2,1) both}
 @keyframes rise{from{transform:translateY(56px)}}
