@@ -27,7 +27,7 @@ const data = { peptides: [{ id: 'p', name: 'BPC-157', mgPerVial: 10, waterMl: 2,
   await walled('Ziel', btn('+ Neues Ziel')); await walled('Messung', p.locator('#app button', { hasText: '+ Messung' })); await walled('Zufuhr', p.locator('.irow button').first()); await walled('Foto', btn('+ Foto hochladen'));
   await p.click('.goal'); assert.equal(await p.locator('#sheet >> text=Ziel speichern').count(), 0); assert.ok(await p.locator('#sheet input').first().isDisabled()); assert.equal(await p.locator('#sheet >> text=Ziel löschen').isEnabled(), true);
   await go('vials');
-  await walled('Neues Vial', btn('+ Neues Vial')); await walled('Vorrat', btn('+ Vorrat eintragen')); await walled('+ Vials', btn('+ Vials')); await walled('Backwasser', p.locator('#app .card', { hasText: 'Backwasser' }).last().locator('button'));
+  await walled('Neu anlegen', btn('+ Neu anlegen')); await walled('Vorrat', btn('+ Vorrat eintragen')); await walled('+ Vials', btn('+ Vials')); await walled('Backwasser', p.locator('#app .card', { hasText: 'Backwasser' }).last().locator('button'));
   await p.click('.shelf .vial'); assert.equal(await p.locator('#sheet button.grad').count(), 0, 'kein Speichern'); assert.ok(await p.locator('#sheet input').first().isDisabled()); assert.ok(await p.locator('#sheet >> text=Vial löschen').isEnabled());
   await go('coach'); await p.waitForSelector('text=Der Coach ist Teil von Pro und Lifetime'); assert.equal(await p.locator('#app textarea').count(), 0);
   await go('log'); const dl = p.waitForEvent('download'); await btn('Als CSV laden').click(); await dl;
