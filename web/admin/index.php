@@ -386,7 +386,7 @@ if ($method === 'POST') {
         foreach (TESTER_DEFAULTS as $k => $d) {
             $v = str_replace("\r\n", "\n", trim((string) ($_POST[$k] ?? '')));
             if ($k === 'tester_max' && $v !== '' && (!ctype_digit($v) || (int) $v < 1)) { $bad++; continue; }
-            if (str_starts_with($k, 'tester_link') || $k === 'tester_play_console') { if ($v !== '' && !preg_match('#^https://#', $v)) { $bad++; continue; } }
+            if (str_starts_with($k, 'tester_link') || $k === 'tester_play_console' || $k === 'tester_gruppe') { if ($v !== '' && !preg_match('#^https://#', $v)) { $bad++; continue; } }
             setting($k, $v === $d ? '' : mb_substr($v, 0, 4000)); // leer = Startwert
         }
         flash($bad ? 'Gespeichert, aber ein Link ohne https:// oder eine ungültige Platzzahl wurde nicht übernommen.' : 'Einladung gespeichert.');
@@ -1122,7 +1122,7 @@ elseif ($p === 'testers' && isset($_GET['invite'])):
     $android = $row['geraet'] === 'android';
     $num = wa_number((string) $row['telefon']);
     $msg = tester_message($row);
-    $needPlay = $android && $row['play_liste'] !== 'ja';
+    $needPlay = tester_needs_play($row);
 ?>
   <div class="head"><h2 class="pagetitle">Einladen: <?= h($row['name']) ?></h2><a class="btn ghost" href="?p=testers&amp;edit=<?= (int) $row['id'] ?>">Daten bearbeiten</a></div>
   <p class="intro"><span class="tag s-<?= h($row['status']) ?>"><?= h(TESTER_STATUS[$row['status']] ?? 'Neu') ?></span>
@@ -1131,7 +1131,7 @@ elseif ($p === 'testers' && isset($_GET['invite'])):
     · <?= ($to = tester_mail($row)) !== '' ? h($to) : '<span class="late">keine E-Mail erlaubt</span>' ?>
     <?php if ($row['eingeladen_am']): ?> · eingeladen am <?= h(date('d.m.Y', strtotime($row['eingeladen_am']))) ?><?php endif; ?></p>
   <?php if (!$row['geraet']): ?><p class="late">Bitte erst das Gerät eintragen, sonst weiß ich nicht, welcher Link in die Nachricht gehört (gerade: iPhone).</p><?php endif; ?>
-  <?php if ($android): ?>
+  <?php if ($android && $needPlay): ?>
   <div class="card steps<?= $needPlay ? '' : ' done' ?>">
     <div class="cardhead"><h2>Schritt 1: Gmail in die Play-Testerliste</h2><span class="tag <?= $needPlay ? 's-offen' : 's-erledigt' ?>"><?= $needPlay ? 'offen' : 'erledigt' ?></span></div>
     <?php if (!$row['gmail']): ?><p class="late">Noch keine Gmail-Adresse hinterlegt. Ohne sie lässt Google die Person nicht in den Test. <a href="?p=testers&amp;edit=<?= (int) $row['id'] ?>">Jetzt eintragen</a></p>
@@ -1207,11 +1207,11 @@ elseif ($def):
     foreach ($rows as $r) $byDay[date('Y-m-d', strtotime($r['created_at'] . ' UTC'))][] = $r;
     $days = []; for ($i = 13; $i >= 0; $i--) $days[] = date('Y-m-d', strtotime("-$i days"));
     $n7 = 0; foreach (array_slice($days, -7) as $d) $n7 += count($byDay[$d] ?? []);
-    $wartet = count(array_filter($aktiv, fn($r) => $r['geraet'] === 'android' && $r['play_liste'] !== 'ja'));
+    $wartet = count(array_filter($aktiv, fn($r) => tester_needs_play($r)));
     $ohneMail = count(array_filter($aktiv, fn($r) => (string) ($r['einladung_mail'] ?? '') === '' && in_array($r['status'] ?? 'neu', ['neu', null], true)));
     $peak = max(1, ...array_map(fn($d) => count($byDay[$d] ?? []), $days)); ?>
   <div class="kpis"><?php foreach ([['Tester', count($aktiv)], ['Plätze frei', max(0, $tmax - count($aktiv)) . ' von ' . $tmax], ['iPhone / Android', count(array_filter($aktiv, fn($r) => $r['geraet'] === 'iphone')) . ' / ' . count(array_filter($aktiv, fn($r) => $r['geraet'] === 'android'))], ['Neu heute / 7 Tage', count($byDay[date('Y-m-d')] ?? []) . ' / ' . $n7], ['Wartet auf Play', $wartet], ['Noch nicht eingeladen', $ohneMail]] as [$l, $v]): ?><div class="card kpi"><span><?= h($l) ?></span><b><?= h((string) $v) ?></b></div><?php endforeach; ?></div>
-  <div class="card" style="margin:14px 0"><div class="cardhead"><h2>Anmeldungen, letzte 14 Tage</h2><span class="muted small">Einladungen gehen nach der Anmeldung automatisch per E-Mail raus: iPhone sofort, Android sobald du „Ist eingetragen“ (Play-Liste) klickst.</span></div>
+  <div class="card" style="margin:14px 0"><div class="cardhead"><h2>Anmeldungen, letzte 14 Tage</h2><span class="muted small">Einladungen gehen nach der Anmeldung automatisch per E-Mail raus: iPhone sofort, <?= tester_gruppe_an() ? 'Android auch sofort (Google-Gruppe).' : 'Android sobald du „Ist eingetragen“ (Play-Liste) klickst.' ?></span></div>
     <div style="display:flex;align-items:flex-end;gap:6px;height:110px;padding-top:8px"><?php foreach ($days as $d): $c = count($byDay[$d] ?? []); ?><div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0" title="<?= h(date('d.m.', strtotime($d))) ?>: <?= $c ?>"><span class="small"><?= $c ?: '' ?></span><div style="width:100%;max-width:26px;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,#22D3EE,#4C82FF);height:<?= $c ? max(6, round($c / $peak * 70)) : 2 ?>px;opacity:<?= $c ? 1 : .25 ?>"></div><span class="muted small" style="font-size:10px"><?= date('d.', strtotime($d)) ?></span></div><?php endforeach; ?></div></div>
   <?php endif; ?>
   <?php $sug = open_suggestions($db, $p, $SUGGEST); if ($sug): $sk = $SUGGEST[$p]['key']; ?>
@@ -1242,19 +1242,23 @@ elseif ($def):
       <?php elseif ($fd[1] === 'date' && $v): ?><span class="<?= $c === 'naechster_schritt' && $v < $today ? 'late' : '' ?>"><?= h(date('d.m.Y', strtotime($v))) ?></span>
       <?php else: ?><?= h(opt_label($fd, $v)) ?><?php endif; ?></td>
     <?php endforeach; ?>
-    <?php if ($p === 'testers'): $a = $appOf[$r['id']] ?? null; $em = (string) ($r['einladung_mail'] ?? ''); ?><td class="small"><?= h(date('d.m. H:i', strtotime($r['created_at'] . ' UTC'))) ?><br><span class="muted"><?= $em !== '' ? 'Einladung gemailt ' . h(date('d.m. H:i', strtotime($em . ' UTC'))) : ($r['geraet'] === 'android' && $r['play_liste'] !== 'ja' ? 'Mail wartet auf Play' : (in_array($r['status'] ?? 'neu', ['neu', null], true) ? 'noch nicht eingeladen' : 'eingeladen ohne Mail')) ?></span></td><td class="small"><?php if ($a): ?>Konto seit <?= h(date('d.m.', strtotime($a['created_at'] . ' UTC'))) ?><br><span class="muted">zuletzt aktiv <?= h(date('d.m. H:i', strtotime($a['last'] . ' UTC'))) ?><?= $a['synced'] ? '' : ' · noch nichts gesichert' ?></span><?php elseif (trim($r['konto_email'] . $r['gmail']) === ''): ?><span class="tag s-offen" title="Ohne die E-Mail des App-Kontos kein geschenktes Pro">E-Mail fehlt</span><?php else: ?><span class="muted" title="Kein App-Konto mit der E-Mail dieses Testers gefunden">kein Konto</span><?php endif; ?></td><?php endif; ?>
-    <td class="right"><?php if (isset($def['outreach'])): ?><a href="?p=<?= $p ?>&amp;contact=<?= (int) $r['id'] ?>">Mail</a><?php elseif ($p === 'testers'): ?><a class="walink" href="?p=testers&amp;invite=<?= (int) $r['id'] ?>">Einladen</a><?php if ($r['geraet'] === 'android' && $r['play_liste'] !== 'ja'): ?> <span class="tag s-offen" title="Gmail noch nicht in der Play-Testerliste">Play</span><?php endif; ?><?php endif; ?></td></tr>
+    <?php if ($p === 'testers'): $a = $appOf[$r['id']] ?? null; $em = (string) ($r['einladung_mail'] ?? ''); ?><td class="small"><?= h(date('d.m. H:i', strtotime($r['created_at'] . ' UTC'))) ?><br><span class="muted"><?= $em !== '' ? 'Einladung gemailt ' . h(date('d.m. H:i', strtotime($em . ' UTC'))) : (tester_needs_play($r) ? 'Mail wartet auf Play' : (in_array($r['status'] ?? 'neu', ['neu', null], true) ? 'noch nicht eingeladen' : 'eingeladen ohne Mail')) ?></span></td><td class="small"><?php if ($a): ?>Konto seit <?= h(date('d.m.', strtotime($a['created_at'] . ' UTC'))) ?><br><span class="muted">zuletzt aktiv <?= h(date('d.m. H:i', strtotime($a['last'] . ' UTC'))) ?><?= $a['synced'] ? '' : ' · noch nichts gesichert' ?></span><?php elseif (trim($r['konto_email'] . $r['gmail']) === ''): ?><span class="tag s-offen" title="Ohne die E-Mail des App-Kontos kein geschenktes Pro">E-Mail fehlt</span><?php else: ?><span class="muted" title="Kein App-Konto mit der E-Mail dieses Testers gefunden">kein Konto</span><?php endif; ?></td><?php endif; ?>
+    <td class="right"><?php if (isset($def['outreach'])): ?><a href="?p=<?= $p ?>&amp;contact=<?= (int) $r['id'] ?>">Mail</a><?php elseif ($p === 'testers'): ?><a class="walink" href="?p=testers&amp;invite=<?= (int) $r['id'] ?>">Einladen</a><?php if (tester_needs_play($r)): ?> <span class="tag s-offen" title="Gmail noch nicht in der Play-Testerliste">Play</span><?php endif; ?><?php endif; ?></td></tr>
   <?php endforeach; if (!$rows): ?><tr><td colspan="<?= count($def['list']) + ($p === 'testers' ? 3 : 1) ?>" class="muted">Noch keine Einträge.</td></tr><?php endif; ?>
   </tbody></table></div>
   <?php if ($p === 'testers'): ?>
-  <details class="card form testercfg"><summary><b>Links und Einladungstexte</b> <span class="muted small">Platzhalter: {vorname}, {name}, {link}, {gmail}</span></summary>
+  <details class="card form testercfg"><summary><b>Links und Einladungstexte</b> <span class="muted small">Platzhalter: {vorname}, {name}, {link}, {gmail}, {gruppe}</span></summary>
     <form method="post" class="grid"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="testers">
       <label>Plätze auf der Tester-Seite (inaktive zählen nicht)<input name="tester_max" type="number" min="1" value="<?= h(tester_cfg('tester_max')) ?>"></label>
       <label>iPhone: TestFlight-Link<input name="tester_link_iphone" value="<?= h(tester_cfg('tester_link_iphone')) ?>"></label>
       <label>Android: Play-Testlink<input name="tester_link_android" value="<?= h(tester_cfg('tester_link_android')) ?>"></label>
       <label class="wide">Play Console: Seite mit der Testerliste<input name="tester_play_console" value="<?= h(tester_cfg('tester_play_console')) ?>"></label>
+      <label>Android ohne Play-Liste: Google-Gruppe (Beitreten-Link)<input name="tester_gruppe" placeholder="https://groups.google.com/g/…" value="<?= h(tester_cfg('tester_gruppe')) ?>"></label>
+      <label>Android ohne Play-Liste: Link des geschlossenen Tests<input name="tester_link_geschlossen" placeholder="https://play.google.com/apps/testing/…" value="<?= h(tester_cfg('tester_link_geschlossen')) ?>"></label>
+      <p class="wide muted small" style="margin:0">Sind beide Links eingetragen, bekommen neue Android-Tester die Einladung sofort und treten der Gruppe selbst bei. Du musst dann keine Adresse mehr in die Play Console eintragen. Wer schon in der Play-Liste steht, behält den alten Link.</p>
       <label class="wide">Text für iPhone<textarea name="tester_text_iphone" rows="9"><?= h(tester_cfg('tester_text_iphone')) ?></textarea></label>
       <label class="wide">Text für Android<textarea name="tester_text_android" rows="9"><?= h(tester_cfg('tester_text_android')) ?></textarea></label>
+      <label class="wide">Text für Android mit Google-Gruppe<textarea name="tester_text_android_gruppe" rows="9"><?= h(tester_cfg('tester_text_android_gruppe')) ?></textarea></label>
       <div class="actions wide"><button name="action" value="tester_cfg" class="btn">Speichern</button><span class="muted small">Feld leeren und speichern = Startwert zurück</span></div>
     </form></details>
   <?php endif; ?>

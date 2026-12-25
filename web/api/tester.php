@@ -78,7 +78,7 @@ if (tester_places()['frei'] < 1) respond(['ok' => false, 'error' => 'voll'], 409
 $db->prepare("INSERT INTO a_testers (name, geraet, gmail, konto_email, kontakt, play_liste, status, notiz, ip_hash) VALUES (?,?,?,?,?,?,?,?,?)")
     ->execute([$name, $dev, $gmail ?: null, $konto ?: null, $kontakt, $dev === 'android' ? 'nein' : null, 'neu', 'Selbst ' . $note, $hash]);
 $db->exec('COMMIT');
-// iPhone bekommt den TestFlight-Link sofort; Android erst, wenn Cetin die Gmail in der Play-Liste als eingetragen markiert.
+// iPhone bekommt den TestFlight-Link sofort; Android auch, wenn die Google-Gruppe eingerichtet ist, sonst erst nach „Ist eingetragen“ (Play-Liste).
 $invite = tester_auto_invite((int) $db->lastInsertId());
 
 // Kurze Info an uns, ohne Name/Adresse in der Mail.

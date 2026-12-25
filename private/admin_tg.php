@@ -121,22 +121,30 @@ const TESTER_DEFAULTS = [
     'tester_link_iphone' => 'https://testflight.apple.com/join/ZavQbuHC',
     'tester_link_android' => 'https://play.google.com/apps/internaltest/4700016886326301625',
     'tester_play_console' => 'https://play.google.com/console/u/1/developers/5245828836886194965/app/4976092659472400499/tracks/internal-testing?tab=testers',
+    'tester_gruppe' => '', // Google-Gruppe des geschlossenen Tests: Beitreten-Link. Mit Testlink unten = Android ohne Play-Liste
+    'tester_link_geschlossen' => '', // Teilnahme-Link des geschlossenen Tests (Play Console, Geschlossener Test, Tester)
     'tester_text_iphone' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, dein digitales Vial-Tagebuch für Plan, Vorrat, Körperwerte, Ernährung und Training. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf dem iPhone:\n1. TestFlight aus dem App Store laden: https://apps.apple.com/app/testflight/id899247664\n2. Diesen Link öffnen: {link}\n3. „Akzeptieren“ und „Installieren“ tippen.\n\n🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo. Leg dafür in der App ein Konto an (Einstellungen, Konto) und antworte mir kurz mit der E-Mail dazu.\n\nFeedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
     'tester_text_android' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, dein digitales Vial-Tagebuch für Plan, Vorrat, Körperwerte, Ernährung und Training. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf Android:\n1. Diesen Link öffnen, angemeldet mit deinem Google-Konto {gmail}: {link}\n2. „Tester werden“ tippen.\n3. Dann „Bei Google Play herunterladen“ tippen und installieren.\n\n🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo. Leg dafür in der App ein Konto an (Einstellungen, Konto) und antworte mir kurz mit der E-Mail dazu.\n\nFalls der Link „nicht verfügbar“ sagt: kurz Bescheid geben, dann trage ich dich nach. Feedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
+    'tester_text_android_gruppe' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, dein digitales Vial-Tagebuch für Plan, Vorrat, Körperwerte, Ernährung und Training. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf Android, alles mit deinem Google-Konto {gmail}:\n1. Der Testgruppe beitreten: {gruppe}\n   (oben rechts mit {gmail} angemeldet sein, dann „Gruppe beitreten“ tippen. Die anderen Tester sehen deine Adresse nicht.)\n2. Danach diesen Link öffnen: {link}\n3. „Tester werden“ tippen, dann „Bei Google Play herunterladen“ und installieren.\n\n🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo. Leg dafür in der App ein Konto an (Einstellungen, Konto) und antworte mir kurz mit der E-Mail dazu.\n\nFalls der Link „nicht verfügbar“ sagt: ein paar Minuten nach dem Beitreten nochmal öffnen. Feedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
 ];
 function tester_cfg(string $k): string { return ig_get($k) ?: TESTER_DEFAULTS[$k]; }
+
+/** Android über Google-Gruppe + geschlossenen Test: Tester tritt selbst bei, kein Eintrag in der Play-Liste nötig. */
+function tester_gruppe_an(): bool { return tester_cfg('tester_gruppe') !== '' && tester_cfg('tester_link_geschlossen') !== ''; }
+function tester_needs_play(array $t): bool { return ($t['geraet'] ?? '') === 'android' && ($t['play_liste'] ?? '') !== 'ja' && !tester_gruppe_an(); }
 
 function tester_message(array $t): string
 {
     $dev = ($t['geraet'] ?? '') === 'android' ? 'android' : 'iphone';
+    $gr = $dev === 'android' && ($t['play_liste'] ?? '') !== 'ja' && tester_gruppe_an(); // schon in der Play-Liste = alter Weg
     $vals = [
         'vorname' => trim(explode(' ', trim((string) $t['name']))[0] ?? ''), 'name' => (string) $t['name'],
-        'link' => tester_cfg("tester_link_$dev"), 'gmail' => $t['gmail'] ?? null,
+        'link' => $gr ? tester_cfg('tester_link_geschlossen') : tester_cfg("tester_link_$dev"), 'gmail' => $t['gmail'] ?? null, 'gruppe' => tester_cfg('tester_gruppe'),
     ];
-    return preg_replace_callback('/\{(\w+)\}/', fn($m) => isset($vals[$m[1]]) ? (string) $vals[$m[1]] : $m[0], tester_cfg("tester_text_$dev")) . (ig_get('tg_invite') !== '' && ($t['kontakt'] ?? '') !== 'mail' ? "\n\nPS: Neuigkeiten zum Test gibt es im Telegram-Kanal: " . ig_get('tg_invite') : '');
+    return preg_replace_callback('/\{(\w+)\}/', fn($m) => isset($vals[$m[1]]) ? (string) $vals[$m[1]] : $m[0], tester_cfg($gr ? 'tester_text_android_gruppe' : "tester_text_$dev")) . (ig_get('tg_invite') !== '' && ($t['kontakt'] ?? '') !== 'mail' ? "\n\nPS: Neuigkeiten zum Test gibt es im Telegram-Kanal: " . ig_get('tg_invite') : '');
 }
 
-/** Einladung per Mail, einmal pro Tester. Android erst, wenn die Gmail in der Play-Testerliste steht. Gibt zurück, was passiert ist. */
+/** Einladung per Mail, einmal pro Tester. Android erst, wenn die Gmail in der Play-Testerliste steht, außer die Google-Gruppe ist eingerichtet. Gibt zurück, was passiert ist. */
 function tester_auto_invite(int $id): string
 {
     $db = db();
@@ -145,7 +153,7 @@ function tester_auto_invite(int $id): string
     if (!$t) return '';
     if ((string) ($t['einladung_mail'] ?? '') !== '') return 'schon gesendet';
     if (!in_array($t['status'] ?? 'neu', ['neu', null], true)) return 'schon eingeladen'; // z. B. früher per WhatsApp
-    if (($t['geraet'] ?? '') === 'android' && ($t['play_liste'] ?? '') !== 'ja') return 'wartet auf Play';
+    if (tester_needs_play($t)) return 'wartet auf Play';
     if (($to = tester_mail($t)) === '') return 'keine E-Mail';
     // Erst als gesendet vormerken, damit ein zweiter gleichzeitiger Aufruf nicht doppelt schickt.
     $mark = $db->prepare("UPDATE a_testers SET einladung_mail=datetime('now') WHERE id=? AND COALESCE(einladung_mail,'')=''");
