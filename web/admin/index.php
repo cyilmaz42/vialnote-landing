@@ -1123,6 +1123,7 @@ elseif ($p === 'testers' && isset($_GET['invite'])):
     $num = wa_number((string) $row['telefon']);
     $msg = tester_message($row);
     $needPlay = tester_needs_play($row);
+    $playStep = $android && ($needPlay || $row['play_liste'] === 'ja'); // mit Google-Gruppe entfällt der Play-Schritt
 ?>
   <div class="head"><h2 class="pagetitle">Einladen: <?= h($row['name']) ?></h2><a class="btn ghost" href="?p=testers&amp;edit=<?= (int) $row['id'] ?>">Daten bearbeiten</a></div>
   <p class="intro"><span class="tag s-<?= h($row['status']) ?>"><?= h(TESTER_STATUS[$row['status']] ?? 'Neu') ?></span>
@@ -1131,7 +1132,7 @@ elseif ($p === 'testers' && isset($_GET['invite'])):
     · <?= ($to = tester_mail($row)) !== '' ? h($to) : '<span class="late">keine E-Mail erlaubt</span>' ?>
     <?php if ($row['eingeladen_am']): ?> · eingeladen am <?= h(date('d.m.Y', strtotime($row['eingeladen_am']))) ?><?php endif; ?></p>
   <?php if (!$row['geraet']): ?><p class="late">Bitte erst das Gerät eintragen, sonst weiß ich nicht, welcher Link in die Nachricht gehört (gerade: iPhone).</p><?php endif; ?>
-  <?php if ($android && $needPlay): ?>
+  <?php if ($playStep): ?>
   <div class="card steps<?= $needPlay ? '' : ' done' ?>">
     <div class="cardhead"><h2>Schritt 1: Gmail in die Play-Testerliste</h2><span class="tag <?= $needPlay ? 's-offen' : 's-erledigt' ?>"><?= $needPlay ? 'offen' : 'erledigt' ?></span></div>
     <?php if (!$row['gmail']): ?><p class="late">Noch keine Gmail-Adresse hinterlegt. Ohne sie lässt Google die Person nicht in den Test. <a href="?p=testers&amp;edit=<?= (int) $row['id'] ?>">Jetzt eintragen</a></p>
@@ -1144,7 +1145,7 @@ elseif ($p === 'testers' && isset($_GET['invite'])):
   </div>
   <?php endif; ?>
   <div class="card form">
-    <div class="cardhead"><h2><?= $android ? 'Schritt 2: ' : '' ?>Einladung senden</h2><span class="muted small">kannst du vor dem Senden ändern</span></div>
+    <div class="cardhead"><h2><?= $playStep ? 'Schritt 2: ' : '' ?>Einladung senden</h2><span class="muted small">kannst du vor dem Senden ändern</span></div>
     <label>Text<textarea id="t-msg" name="text" form="t-mail" rows="14"><?= h($msg) ?></textarea></label>
     <?php if (preg_match('/\{\w+\}/', $msg)): ?><p class="late">Einige Platzhalter sind noch leer (z. B. Gmail). Bitte ergänzen.</p><?php endif; ?>
     <div class="actions">
