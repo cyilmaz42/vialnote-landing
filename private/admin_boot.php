@@ -105,16 +105,6 @@ function setting(string $k, ?string $set = null): string
 }
 function ai_key(): string { return (string) cfg('anthropic_api_key') ?: setting('anthropic_api_key'); }
 
-// Tester-Einladung: Links und Texte sind im Dashboard änderbar, das hier sind die Startwerte.
-const TESTER_DEFAULTS = [
-    'tester_max' => '20', // Plätze auf vialnote.de/tester (inaktive Tester zählen nicht)
-    'tester_link_iphone' => 'https://testflight.apple.com/join/ZavQbuHC',
-    'tester_link_android' => 'https://play.google.com/apps/internaltest/4700016886326301625',
-    'tester_play_console' => 'https://play.google.com/console/u/1/developers/5245828836886194965/app/4976092659472400499/tracks/internal-testing?tab=testers',
-    'tester_text_iphone' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf dem iPhone:\n1. TestFlight aus dem App Store laden: https://apps.apple.com/app/testflight/id899247664\n2. Diesen Link öffnen: {link}\n3. „Akzeptieren“ und „Installieren“ tippen.\n\n🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo. Leg dafür in der App ein Konto an (Einstellungen, Konto) und antworte mir kurz mit der E-Mail dazu.\n\nFeedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
-    'tester_text_android' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf Android:\n1. Diesen Link öffnen, angemeldet mit deinem Google-Konto {gmail}: {link}\n2. „Tester werden“ tippen.\n3. Dann „Bei Google Play herunterladen“ tippen und installieren.\n\n🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo. Leg dafür in der App ein Konto an (Einstellungen, Konto) und antworte mir kurz mit der E-Mail dazu.\n\nFalls der Link „nicht verfügbar“ sagt: kurz Bescheid geben, dann trage ich dich nach. Feedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
-];
-function tester_cfg(string $k): string { return setting($k) ?: TESTER_DEFAULTS[$k]; }
 
 /** WhatsApp will die Nummer international ohne + und ohne führende Nullen; 0170… wird als deutsche Nummer gelesen. */
 function wa_number(string $raw): string
@@ -177,14 +167,6 @@ function tester_dank(PDO $db, string $start): string
     return "$n Tester haben jetzt Pro bis " . date('d.m.Y', strtotime($end)) . '.' . ($keep ? " $keep unverändert, weil schon mindestens so lange freigeschaltet." : '') . ($miss ? ' Noch ohne App-Konto: ' . implode(', ', $miss) . '. Klick später einfach noch einmal.' : '');
 }
 
-function tester_message(array $t): string
-{
-    $dev = ($t['geraet'] ?? '') === 'android' ? 'android' : 'iphone';
-    return fill(tester_cfg("tester_text_$dev"), [
-        'vorname' => trim(explode(' ', trim((string) $t['name']))[0] ?? ''), 'name' => (string) $t['name'],
-        'link' => tester_cfg("tester_link_$dev"), 'gmail' => $t['gmail'] ?? null,
-    ]) . (ig_get('tg_invite') !== '' && ($t['kontakt'] ?? '') !== 'mail' ? "\n\nPS: Neuigkeiten zum Test gibt es im Telegram-Kanal: " . ig_get('tg_invite') : '');
-}
 
 $SUGGEST = require __DIR__ . '/admin_suggest.php';
 

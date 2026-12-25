@@ -2,6 +2,7 @@
 // Öffentliche Tester-Anmeldung (vialnote.de/tester/). Landet in der Tester-Liste im Dashboard mit Status „Neu“.
 require __DIR__ . '/../../private/lib.php';
 require __DIR__ . '/../../private/admin_ig.php';
+require __DIR__ . '/../../private/admin_tg.php';
 $SCHEMA = require __DIR__ . '/../../private/admin_schema.php';
 
 const TESTER_CONSENT = 'Ich bin einverstanden, dass Vialnote meine Angaben speichert und mich per E-Mail und, wenn ich das wähle, über den Telegram-Kanal zum Test kontaktiert. '
@@ -74,10 +75,15 @@ if (tester_places()['frei'] < 1) respond(['ok' => false, 'error' => 'voll'], 409
 $db->prepare("INSERT INTO a_testers (name, geraet, gmail, konto_email, kontakt, play_liste, status, notiz, ip_hash) VALUES (?,?,?,?,?,?,?,?,?)")
     ->execute([$name, $dev, $gmail ?: null, $konto ?: null, $kontakt, $dev === 'android' ? 'nein' : null, 'neu', 'Selbst ' . $note, $hash]);
 $db->exec('COMMIT');
+// iPhone bekommt den TestFlight-Link sofort; Android erst, wenn Cetin die Gmail in der Play-Liste als eingetragen markiert.
+$invite = tester_auto_invite((int) $db->lastInsertId());
 
 // Kurze Info an uns, ohne Name/Adresse in der Mail.
 $devName = $dev === 'android' ? 'Android' : 'iPhone';
+$info = $invite === 'gesendet' ? 'Die Einladung mit dem Link ist automatisch rausgegangen.'
+    : ($invite === 'wartet auf Play' ? 'Bitte die Gmail in die Play-Testerliste eintragen und im Dashboard „Ist eingetragen“ klicken, dann geht die Einladung automatisch raus.'
+    : 'Die Einladung ist NICHT rausgegangen (' . $invite . '), bitte im Dashboard einladen.');
 send_mail((string) cfg('mail_from'), "Neuer Tester: $devName",
-    '<p>Neue Tester-Anmeldung (' . $devName . ').</p><p><a href="' . cfg('site_url') . '/admin/?p=testers">Im Dashboard einladen</a></p>',
-    "Neue Tester-Anmeldung ($devName).\nIm Dashboard einladen: " . cfg('site_url') . '/admin/?p=testers');
+    '<p>Neue Tester-Anmeldung (' . $devName . ').</p><p>' . htmlspecialchars($info) . '</p><p><a href="' . cfg('site_url') . '/admin/?p=testers">Tester-Liste</a></p>',
+    "Neue Tester-Anmeldung ($devName).\n$info\nTester-Liste: " . cfg('site_url') . '/admin/?p=testers');
 respond($done);

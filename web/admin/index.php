@@ -283,8 +283,10 @@ if ($method === 'POST') {
         $id = (int) ($_POST['id'] ?? 0);
         if ($action === 'invited') $db->prepare("UPDATE a_testers SET status=CASE WHEN status IS NULL OR status='neu' THEN 'eingeladen' ELSE status END, eingeladen_am=date('now','localtime'), updated_at=datetime('now') WHERE id=?")->execute([$id]);
         else $db->prepare("UPDATE a_testers SET play_liste='ja', updated_at=datetime('now') WHERE id=?")->execute([$id]);
+        // Steht die Gmail in der Play-Liste, geht die Einladung jetzt automatisch raus (nur einmal, nur bei erlaubter Mail).
+        $auto = $action === 'play_ok' ? tester_auto_invite($id) : '';
         if (!empty($_POST['ajax'])) { http_response_code(204); exit; }
-        flash($action === 'invited' ? 'Als eingeladen markiert.' : 'Gmail als eingetragen markiert.');
+        flash($action === 'invited' ? 'Als eingeladen markiert.' : 'Gmail als eingetragen markiert.' . (['gesendet' => ' Einladung automatisch per E-Mail gesendet.', 'fehlgeschlagen' => ' Die Einladungsmail ist fehlgeschlagen, bitte unten von Hand senden.', 'keine E-Mail' => ' Keine E-Mail erlaubt, bitte per WhatsApp einladen.'][$auto] ?? ''));
         go("p=testers&invite=$id");
     }
 
@@ -296,7 +298,7 @@ if ($method === 'POST') {
         if (tester_mail($t) === '' || $text === '') flash('Nicht gesendet: E-Mail-Adresse oder Text fehlt.');
         elseif (!tester_send_mail(tester_mail($t), 'Dein Zugang zum Vialnote-Test', $text)) flash('Der Server hat die Mail nicht angenommen. Bitte später noch einmal versuchen.');
         else {
-            $db->prepare("UPDATE a_testers SET status=CASE WHEN status IS NULL OR status='neu' THEN 'eingeladen' ELSE status END, eingeladen_am=date('now','localtime'), updated_at=datetime('now') WHERE id=?")->execute([$id]);
+            $db->prepare("UPDATE a_testers SET status=CASE WHEN status IS NULL OR status='neu' THEN 'eingeladen' ELSE status END, eingeladen_am=date('now','localtime'), einladung_mail=COALESCE(einladung_mail, datetime('now')), updated_at=datetime('now') WHERE id=?")->execute([$id]);
             flash('Einladung per E-Mail gesendet.');
         }
         go("p=testers&invite=$id");
@@ -1198,6 +1200,20 @@ elseif ($def):
 ?>
   <div class="head"><span></span><span><?php if ($p === 'testers'): $offen = (int) tg_bot_db()->query("SELECT COUNT(*) FROM a_tg_inbox WHERE status='offen'")->fetchColumn(); ?><a class="btn<?= $offen ? '' : ' ghost' ?>" href="?p=testers&amp;inbox=1">Postfach<?= $offen ? " ($offen)" : '' ?></a> <a class="btn" href="?p=testers&amp;msg=1">Nachricht an Tester</a> <a class="btn ghost" href="?p=testers&amp;dank=1">🎁 1 Jahr Pro</a> <?php endif; ?><a class="btn ghost" href="?p=<?= $p ?>&amp;csv=1">CSV</a> <a class="btn" href="?p=<?= $p ?>&amp;edit=new">+ <?= h($def['one']) ?></a></span></div>
   <p class="intro"><?= h($def['intro']) ?></p>
+  <?php if ($p === 'testers'):
+    $aktiv = array_filter($rows, fn($r) => ($r['status'] ?? '') !== 'inaktiv');
+    $tmax = (int) tester_cfg('tester_max') ?: 20;
+    $byDay = [];
+    foreach ($rows as $r) $byDay[date('Y-m-d', strtotime($r['created_at'] . ' UTC'))][] = $r;
+    $days = []; for ($i = 13; $i >= 0; $i--) $days[] = date('Y-m-d', strtotime("-$i days"));
+    $n7 = 0; foreach (array_slice($days, -7) as $d) $n7 += count($byDay[$d] ?? []);
+    $wartet = count(array_filter($aktiv, fn($r) => $r['geraet'] === 'android' && $r['play_liste'] !== 'ja'));
+    $ohneMail = count(array_filter($aktiv, fn($r) => (string) ($r['einladung_mail'] ?? '') === '' && in_array($r['status'] ?? 'neu', ['neu', null], true)));
+    $peak = max(1, ...array_map(fn($d) => count($byDay[$d] ?? []), $days)); ?>
+  <div class="kpis"><?php foreach ([['Tester', count($aktiv)], ['Plätze frei', max(0, $tmax - count($aktiv)) . ' von ' . $tmax], ['iPhone / Android', count(array_filter($aktiv, fn($r) => $r['geraet'] === 'iphone')) . ' / ' . count(array_filter($aktiv, fn($r) => $r['geraet'] === 'android'))], ['Neu heute / 7 Tage', count($byDay[date('Y-m-d')] ?? []) . ' / ' . $n7], ['Wartet auf Play', $wartet], ['Noch nicht eingeladen', $ohneMail]] as [$l, $v]): ?><div class="card kpi"><span><?= h($l) ?></span><b><?= h((string) $v) ?></b></div><?php endforeach; ?></div>
+  <div class="card" style="margin:14px 0"><div class="cardhead"><h2>Anmeldungen, letzte 14 Tage</h2><span class="muted small">Einladungen gehen nach der Anmeldung automatisch per E-Mail raus: iPhone sofort, Android sobald du „Ist eingetragen“ (Play-Liste) klickst.</span></div>
+    <div style="display:flex;align-items:flex-end;gap:6px;height:110px;padding-top:8px"><?php foreach ($days as $d): $c = count($byDay[$d] ?? []); ?><div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0" title="<?= h(date('d.m.', strtotime($d))) ?>: <?= $c ?>"><span class="small"><?= $c ?: '' ?></span><div style="width:100%;max-width:26px;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,#22D3EE,#4C82FF);height:<?= $c ? max(6, round($c / $peak * 70)) : 2 ?>px;opacity:<?= $c ? 1 : .25 ?>"></div><span class="muted small" style="font-size:10px"><?= date('d.', strtotime($d)) ?></span></div><?php endforeach; ?></div></div>
+  <?php endif; ?>
   <?php $sug = open_suggestions($db, $p, $SUGGEST); if ($sug): $sk = $SUGGEST[$p]['key']; ?>
   <div class="card suggest"><div><span class="eyebrow">Vorschlag von Claude</span><h3><?= h($SUGGEST[$p]['label']) ?> · <?= count($sug) ?> Einträge</h3>
     <p class="small muted"><?= h(implode(' · ', array_slice(array_column($sug, $sk), 0, 6))) ?><?= count($sug) > 6 ? ' …' : '' ?></p></div>
@@ -1216,7 +1232,7 @@ elseif ($def):
       <?php foreach ($byDay[$ds] ?? [] as $r): ?><a class="cal-item k-<?= h($r['kanal']) ?> s-<?= h($r['status']) ?>" href="?p=content&amp;edit=<?= (int) $r['id'] ?>"><?= h(opt_label($def['fields']['kanal'], $r['kanal'])) ?> · <?= h($r['titel'] ?: '(ohne Titel)') ?></a><?php endforeach; ?></div>
     <?php endfor; ?></div></div>
   <?php endif; ?>
-  <div class="card tablewrap"><table><thead><tr><?php foreach ($def['list'] as $c): ?><th><?= h($def['fields'][$c][0]) ?></th><?php endforeach; ?><?php if ($p === 'testers'): ?><th>App</th><?php endif; ?><th></th></tr></thead><tbody>
+  <div class="card tablewrap"><table><thead><tr><?php foreach ($def['list'] as $c): ?><th><?= h($def['fields'][$c][0]) ?></th><?php endforeach; ?><?php if ($p === 'testers'): ?><th>Angemeldet</th><th>App</th><?php endif; ?><th></th></tr></thead><tbody>
   <?php $grp = null; foreach ($rows as $r): if ($p === 'portale' && $grp !== ($g = PORTAL_BEREICH[$r['kategorie'] ?? ''] ?? 'Weitere')): $grp = $g; ?><tr class="grp"><th colspan="<?= count($def['list']) + 1 ?>" scope="colgroup"><?= h($g) ?></th></tr><?php endif; ?><tr>
     <?php foreach ($def['list'] as $i => $c): $fd = $def['fields'][$c]; $v = $r[$c]; ?><td class="<?= in_array($fd[1], ['date', 'number'], true) ? 'mono' : '' ?>">
       <?php if ($i === 0): ?><a href="?p=<?= $p ?>&amp;edit=<?= (int) $r['id'] ?>"><?= h(($fd[1] === 'date' && $v ? date('d.m.Y', strtotime($v)) : opt_label($fd, $v)) ?: '(leer)') ?></a>
@@ -1226,9 +1242,9 @@ elseif ($def):
       <?php elseif ($fd[1] === 'date' && $v): ?><span class="<?= $c === 'naechster_schritt' && $v < $today ? 'late' : '' ?>"><?= h(date('d.m.Y', strtotime($v))) ?></span>
       <?php else: ?><?= h(opt_label($fd, $v)) ?><?php endif; ?></td>
     <?php endforeach; ?>
-    <?php if ($p === 'testers'): $a = $appOf[$r['id']] ?? null; ?><td class="small"><?php if ($a): ?>Konto seit <?= h(date('d.m.', strtotime($a['created_at'] . ' UTC'))) ?><br><span class="muted">zuletzt aktiv <?= h(date('d.m. H:i', strtotime($a['last'] . ' UTC'))) ?><?= $a['synced'] ? '' : ' · noch nichts gesichert' ?></span><?php elseif (trim($r['konto_email'] . $r['gmail']) === ''): ?><span class="tag s-offen" title="Ohne die E-Mail des App-Kontos kein geschenktes Pro">E-Mail fehlt</span><?php else: ?><span class="muted" title="Kein App-Konto mit der E-Mail dieses Testers gefunden">kein Konto</span><?php endif; ?></td><?php endif; ?>
+    <?php if ($p === 'testers'): $a = $appOf[$r['id']] ?? null; $em = (string) ($r['einladung_mail'] ?? ''); ?><td class="small"><?= h(date('d.m. H:i', strtotime($r['created_at'] . ' UTC'))) ?><br><span class="muted"><?= $em !== '' ? 'Einladung gemailt ' . h(date('d.m. H:i', strtotime($em . ' UTC'))) : ($r['geraet'] === 'android' && $r['play_liste'] !== 'ja' ? 'Mail wartet auf Play' : (in_array($r['status'] ?? 'neu', ['neu', null], true) ? 'noch nicht eingeladen' : 'eingeladen ohne Mail')) ?></span></td><td class="small"><?php if ($a): ?>Konto seit <?= h(date('d.m.', strtotime($a['created_at'] . ' UTC'))) ?><br><span class="muted">zuletzt aktiv <?= h(date('d.m. H:i', strtotime($a['last'] . ' UTC'))) ?><?= $a['synced'] ? '' : ' · noch nichts gesichert' ?></span><?php elseif (trim($r['konto_email'] . $r['gmail']) === ''): ?><span class="tag s-offen" title="Ohne die E-Mail des App-Kontos kein geschenktes Pro">E-Mail fehlt</span><?php else: ?><span class="muted" title="Kein App-Konto mit der E-Mail dieses Testers gefunden">kein Konto</span><?php endif; ?></td><?php endif; ?>
     <td class="right"><?php if (isset($def['outreach'])): ?><a href="?p=<?= $p ?>&amp;contact=<?= (int) $r['id'] ?>">Mail</a><?php elseif ($p === 'testers'): ?><a class="walink" href="?p=testers&amp;invite=<?= (int) $r['id'] ?>">Einladen</a><?php if ($r['geraet'] === 'android' && $r['play_liste'] !== 'ja'): ?> <span class="tag s-offen" title="Gmail noch nicht in der Play-Testerliste">Play</span><?php endif; ?><?php endif; ?></td></tr>
-  <?php endforeach; if (!$rows): ?><tr><td colspan="<?= count($def['list']) + ($p === 'testers' ? 2 : 1) ?>" class="muted">Noch keine Einträge.</td></tr><?php endif; ?>
+  <?php endforeach; if (!$rows): ?><tr><td colspan="<?= count($def['list']) + ($p === 'testers' ? 3 : 1) ?>" class="muted">Noch keine Einträge.</td></tr><?php endif; ?>
   </tbody></table></div>
   <?php if ($p === 'testers'): ?>
   <details class="card form testercfg"><summary><b>Links und Einladungstexte</b> <span class="muted small">Platzhalter: {vorname}, {name}, {link}, {gmail}</span></summary>

@@ -28,6 +28,7 @@ return [
             'play_liste' => ['In Play-Testerliste', 'select', ['nein' => 'Noch nicht', 'ja' => 'Eingetragen']],
             'status' => ['Status', 'select', TESTER_STATUS],
             'eingeladen_am' => ['Eingeladen am', 'date'],
+            'einladung_mail' => ['Einladung gemailt (UTC, leer = noch nicht)', 'text'],
             'notiz' => ['Notiz / Feedback', 'textarea'],
         ],
         'list' => ['name', 'geraet', 'status'],

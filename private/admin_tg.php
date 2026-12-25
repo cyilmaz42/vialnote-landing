@@ -114,3 +114,46 @@ function tester_broadcast(string $nonce, string $subject, string $text, bool $tg
     $db->prepare('UPDATE a_tester_msgs SET ergebnis=? WHERE id=?')->execute([implode(' · ', $res), $id]);
     return implode(' · ', $res) . ($failed ? ' (nicht zugestellt: ' . implode(', ', $failed) . ')' : '');
 }
+
+// Tester-Einladung: Links und Texte sind im Dashboard änderbar, das hier sind die Startwerte.
+const TESTER_DEFAULTS = [
+    'tester_max' => '20', // Plätze auf vialnote.de/tester (inaktive Tester zählen nicht)
+    'tester_link_iphone' => 'https://testflight.apple.com/join/ZavQbuHC',
+    'tester_link_android' => 'https://play.google.com/apps/internaltest/4700016886326301625',
+    'tester_play_console' => 'https://play.google.com/console/u/1/developers/5245828836886194965/app/4976092659472400499/tracks/internal-testing?tab=testers',
+    'tester_text_iphone' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf dem iPhone:\n1. TestFlight aus dem App Store laden: https://apps.apple.com/app/testflight/id899247664\n2. Diesen Link öffnen: {link}\n3. „Akzeptieren“ und „Installieren“ tippen.\n\n🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo. Leg dafür in der App ein Konto an (Einstellungen, Konto) und antworte mir kurz mit der E-Mail dazu.\n\nFeedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
+    'tester_text_android' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf Android:\n1. Diesen Link öffnen, angemeldet mit deinem Google-Konto {gmail}: {link}\n2. „Tester werden“ tippen.\n3. Dann „Bei Google Play herunterladen“ tippen und installieren.\n\n🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo. Leg dafür in der App ein Konto an (Einstellungen, Konto) und antworte mir kurz mit der E-Mail dazu.\n\nFalls der Link „nicht verfügbar“ sagt: kurz Bescheid geben, dann trage ich dich nach. Feedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
+];
+function tester_cfg(string $k): string { return ig_get($k) ?: TESTER_DEFAULTS[$k]; }
+
+function tester_message(array $t): string
+{
+    $dev = ($t['geraet'] ?? '') === 'android' ? 'android' : 'iphone';
+    $vals = [
+        'vorname' => trim(explode(' ', trim((string) $t['name']))[0] ?? ''), 'name' => (string) $t['name'],
+        'link' => tester_cfg("tester_link_$dev"), 'gmail' => $t['gmail'] ?? null,
+    ];
+    return preg_replace_callback('/\{(\w+)\}/', fn($m) => isset($vals[$m[1]]) ? (string) $vals[$m[1]] : $m[0], tester_cfg("tester_text_$dev")) . (ig_get('tg_invite') !== '' && ($t['kontakt'] ?? '') !== 'mail' ? "\n\nPS: Neuigkeiten zum Test gibt es im Telegram-Kanal: " . ig_get('tg_invite') : '');
+}
+
+/** Einladung per Mail, einmal pro Tester. Android erst, wenn die Gmail in der Play-Testerliste steht. Gibt zurück, was passiert ist. */
+function tester_auto_invite(int $id): string
+{
+    $db = db();
+    $st = $db->prepare('SELECT * FROM a_testers WHERE id=?'); $st->execute([$id]);
+    if (!$t = $st->fetch()) return '';
+    if ((string) ($t['einladung_mail'] ?? '') !== '') return 'schon gesendet';
+    if (($t['status'] ?? 'neu') === 'inaktiv') return 'inaktiv';
+    if (($t['geraet'] ?? '') === 'android' && ($t['play_liste'] ?? '') !== 'ja') return 'wartet auf Play';
+    if (($to = tester_mail($t)) === '') return 'keine E-Mail';
+    // Erst als gesendet vormerken, damit ein zweiter gleichzeitiger Aufruf nicht doppelt schickt.
+    $mark = $db->prepare("UPDATE a_testers SET einladung_mail=datetime('now') WHERE id=? AND COALESCE(einladung_mail,'')=''");
+    $mark->execute([$id]);
+    if (!$mark->rowCount()) return 'schon gesendet';
+    if (!tester_send_mail($to, 'Dein Zugang zum Vialnote-Test', tester_message($t))) {
+        $db->prepare('UPDATE a_testers SET einladung_mail=NULL WHERE id=?')->execute([$id]);
+        return 'fehlgeschlagen';
+    }
+    $db->prepare("UPDATE a_testers SET status=CASE WHEN status IS NULL OR status='neu' THEN 'eingeladen' ELSE status END, eingeladen_am=date('now','localtime'), updated_at=datetime('now') WHERE id=?")->execute([$id]);
+    return 'gesendet';
+}
