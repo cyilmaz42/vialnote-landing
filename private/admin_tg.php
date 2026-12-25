@@ -143,7 +143,7 @@ function tester_auto_invite(int $id): string
     $st = $db->prepare('SELECT * FROM a_testers WHERE id=?'); $st->execute([$id]);
     if (!$t = $st->fetch()) return '';
     if ((string) ($t['einladung_mail'] ?? '') !== '') return 'schon gesendet';
-    if (($t['status'] ?? 'neu') === 'inaktiv') return 'inaktiv';
+    if (!in_array($t['status'] ?? 'neu', ['neu', null], true)) return 'schon eingeladen'; // z. B. früher per WhatsApp
     if (($t['geraet'] ?? '') === 'android' && ($t['play_liste'] ?? '') !== 'ja') return 'wartet auf Play';
     if (($to = tester_mail($t)) === '') return 'keine E-Mail';
     // Erst als gesendet vormerken, damit ein zweiter gleichzeitiger Aufruf nicht doppelt schickt.
