@@ -44,7 +44,7 @@ function ai_prompt(string $kind, array $row, string $extra, array $schema): stri
     $facts = [];
     foreach ($schema['fields'] ?? [] as $f => $fd) {
         $v = $row[$f] ?? null;
-        if ($v === null || $v === '' || $fd[1] === 'email') continue; // Adressen bleiben hier
+        if ($v === null || $v === '' || $fd[1] === 'email' || str_starts_with($f, 'mail_')) continue; // Adressen und Mail-Texte bleiben hier
         if ($fd[1] === 'select') $v = $fd[2][$v] ?? $v;
         $facts[] = $fd[0] . ': ' . $v;
     }

@@ -405,3 +405,15 @@ tr.grp th{padding-top:22px;font-size:13px;color:var(--text)}a.ext{white-space:no
 .askslide::-webkit-slider-thumb{-webkit-appearance:none;width:52px;height:52px;margin-top:1px;border-radius:50%;border:0;box-shadow:0 4px 14px rgba(0,0,0,.35);background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E5446A' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l6 6-6 6M13 6l6 6-6 6'/%3E%3C/svg%3E") center/24px no-repeat}
 .askslide::-moz-range-track{background:none}
 .askslide::-moz-range-thumb{width:52px;height:52px;border-radius:50%;border:0;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E5446A' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l6 6-6 6M13 6l6 6-6 6'/%3E%3C/svg%3E") center/24px no-repeat}
+
+/* E-Mails */
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:0 14px}
+.sig{display:block;margin-top:4px;padding-left:10px;border-left:2px solid var(--line)}
+.mailboxes{margin-bottom:14px}.mailkpis .kpi{min-height:0}.mailtabs{width:max-content;max-width:100%;margin-bottom:14px}
+.maillist{list-style:none;margin:0;padding:0}.maillist li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.maillist li:last-child{border:0}
+.maillist a{flex:1;min-width:0;display:flex;gap:12px;color:var(--text)}.maillist a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mwer{flex:0 0 34%}.mbet{flex:1;color:var(--muted)}
+.maillist .neu .mwer,.maillist .neu .mbet{font-weight:700;color:var(--text)}.maillist time{white-space:nowrap}
+.mailtext{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.55;margin:14px 0}
+@media(max-width:560px){.maillist li{flex-wrap:wrap;gap:4px 10px}.maillist a{flex:1 0 100%;flex-direction:column;gap:2px}.mwer{flex:none}.mailtabs a{padding:6px 9px}}
+.mailkontakte .muted{white-space:nowrap}#m-send{margin-bottom:12px}
+@media(max-width:560px){.mailkontakte th:nth-child(2),.mailkontakte td:nth-child(2){display:none}.mailkontakte th{letter-spacing:0;padding-inline:6px}.mailkontakte td{padding-inline:6px}}

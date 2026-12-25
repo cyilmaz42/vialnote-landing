@@ -87,6 +87,7 @@ require __DIR__ . '/admin_ai.php';
 require __DIR__ . '/admin_ig.php';
 require __DIR__ . '/admin_tg.php';
 require __DIR__ . '/tg_bot.php';
+require __DIR__ . '/mailbox.php';
 ig_cols();
 
 // API-Schlüssel: aus config.php oder im Dashboard hinterlegt (liegt in der SQLite-Datei außerhalb des Web-Ordners)
@@ -320,6 +321,7 @@ function nav_counts(PDO $db): array
         'templates' => $one('SELECT COUNT(*) FROM a_templates'),
         'plans' => $one('SELECT COUNT(*) FROM a_plans'),
         'testers' => $one("SELECT COUNT(*) FROM a_testers WHERE status IS NULL OR status != 'inaktiv'"),
+        'mail' => (int) mail_db()->query("SELECT COUNT(*) FROM a_mails WHERE richtung='ein' AND neu=1")->fetchColumn(),
     ];
 }
 
@@ -342,6 +344,8 @@ function admin_insights(array $S): array
     $out[] = ['info', "Kurz gesagt: {$sub['period']} neue Anmeldungen in $d Tagen" . ($delta !== null ? ' (' . ($delta >= 0 ? '+' : '') . "$delta % zum Vorzeitraum)" : '') . ", {$S['feedback']['period']} Abstimmungen.", null];
     if ($sub['pending'] >= 3 && ($sub['confirm_rate'] ?? 100) < 70) $out[] = ['bad', "Nur {$sub['confirm_rate']} % bestätigen ihre Anmeldung. Landet die Bestätigungsmail im Spam?", '?p=subscribers'];
     if ($sub['last_7_days'] === 0) $out[] = ['warn', 'Keine neue Anmeldung in den letzten 7 Tagen. Zeit für einen Post mit Link auf vialnote.de.', '?p=content&edit=new'];
+    foreach (mail_db()->query('SELECT email, fehler FROM a_postfach WHERE fehler IS NOT NULL')->fetchAll() as $b) $out[] = ['bad', "Postfach {$b['email']}: {$b['fehler']}", '?p=mail'];
+    if ($n = (int) mail_db()->query("SELECT COUNT(*) FROM a_mails WHERE status IN ('fehler','unklar','unzustellbar')")->fetchColumn()) $out[] = ['bad', $n . ($n > 1 ? ' Mails brauchen' : ' Mail braucht') . ' deinen Blick: nicht gesendet, unklar oder unzustellbar.', '?p=mail&t=aus'];
     $late = array_filter($S['outreach']['due'], fn($r) => $r['naechster_schritt'] < date('Y-m-d'));
     if ($late) $out[] = ['bad', count($late) . ' Kontakt' . (count($late) > 1 ? 'e' : '') . ' überfällig zum Nachfassen, zuerst ' . reset($late)['name'] . '.', '?p=' . reset($late)['bereich'] . '&contact=' . reset($late)['id']];
     $next7 = array_filter($S['content']['next_14_days'], fn($r) => $r['datum'] <= date('Y-m-d', strtotime('+6 days')));
@@ -365,6 +369,7 @@ function icon(string $k): string
         'influencer' => 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0M19 3l1 2 2 .5-1.5 1.5.5 2-2-1-2 1 .5-2L16 5.5l2-.5z',
         'shops' => 'M3 9l1.5-5h15L21 9M3 9h18M3 9v11h18V9M9 20v-6h6v6',
         'templates' => 'M4 6h16v12H4zM4 7l8 6 8-6',
+        'mail' => 'M3 13l3-8h12l3 8v6H3zM3 13h5l1.5 3h5L16 13h5',
         'instagram' => 'M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M17.5 6.5h.01',
         'ai' => 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
         'keys' => 'M6 11h12v10H6zM8.5 11V7a3.5 3.5 0 0 1 7 0v4M12 15v2',

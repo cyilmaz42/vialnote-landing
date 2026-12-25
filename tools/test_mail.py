@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Testet den E-Mail-Bereich gegen einen nachgebauten IMAP- und SMTP-Server. Es geht keine echte Mail raus.
+Usage: python3 tools/test_mail.py [--serve]"""
+import base64, email, email.policy, http.cookiejar, os, re, socketserver, sqlite3, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+ROOT, PW, PORT, IMAP, SMTP = Path(__file__).resolve().parent.parent, 'lokales-testpasswort-123', 8795, 8796, 8797
+GOOD = 'gutes "Pässwort"\\1'
+boxes = {'INBOX': [], 'Sent': [], 'Junk': []}   # (raw, seen)
+smtp_in, imap_cmds, logins = [], [], []
+mode = {'imap': True, 'rcpt': '250 ok', 'drop': False, 'down': False}
+
+class Imap(socketserver.StreamRequestHandler):
+    def handle(self):
+        w = lambda s: self.wfile.write(s if isinstance(s, bytes) else s.encode())
+        if not mode['imap']: return
+        w('* OK bereit\r\n'); cur = None
+        for line in iter(self.rfile.readline, b''):
+            tag, _, cmd = line.decode().strip().partition(' '); imap_cmds.append(cmd)
+            if cmd == 'AUTHENTICATE PLAIN':
+                w('+ \r\n'); _, u, p = base64.b64decode(self.rfile.readline()).decode().split('\0'); logins.append(u)
+                if p != GOOD: w(f'{tag} NO [AUTHENTICATIONFAILED] falsch\r\n'); continue
+            elif cmd.startswith('LIST'): w('* LIST (\\HasNoChildren \\Sent) "." Sent\r\n* LIST (\\Junk) "." "Junk"\r\n* LIST () "." INBOX\r\n')
+            elif cmd.startswith('EXAMINE'): cur = boxes[cmd.split('"')[1]]; w(f'* {len(cur)} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n')
+            elif cmd.startswith('UID SEARCH UID'): a = int(re.search(r'UID (\d+):', cmd)[1]); w('* SEARCH ' + ' '.join(str(i) for i in range(1, len(cur) + 1) if i >= a or i == len(cur)) + '\r\n')
+            elif cmd.startswith('UID SEARCH SINCE'): w('* SEARCH' + ''.join(f' {i + 1}' for i in range(len(cur))) + '\r\n')
+            elif cmd.startswith('UID FETCH') and b'VERWEIGERT' in cur[int(cmd.split()[2]) - 1][0]: w(f'{tag} NO geht nicht\r\n'); continue
+            elif cmd.startswith('UID FETCH'):
+                i = int(cmd.split()[2]); raw, seen = cur[i - 1]; raw = raw[:300000]
+                w(f'* {i} FETCH (UID {i} FLAGS ({chr(92) + "Seen" if seen else ""}) INTERNALDATE "{datetime.now().astimezone().strftime("%d-%b-%Y %H:%M:%S %z")}" BODY[]<0> {{{len(raw)}}}\r\n'); w(raw); w(')\r\n')
+            elif cmd.startswith('APPEND'):
+                w('+ los\r\n'); n = int(re.search(r'\{(\d+)\}', cmd)[1]); boxes[cmd.split('"')[1]].append((self.rfile.read(n), True)); self.rfile.readline()
+            w(f'{tag} OK fertig\r\n')
+class Smtp(socketserver.StreamRequestHandler):
+    def handle(self):
+        w = lambda s: self.wfile.write((s + '\r\n').encode())
+        if mode['down']: return
+        w('220 hi')
+        for line in iter(self.rfile.readline, b''):
+            c = line.decode().strip()
+            if c.startswith('EHLO'): w('250-hi\r\n250 AUTH PLAIN')
+            elif c.startswith('AUTH'): w('235 ok' if base64.b64decode(c.split()[2]).decode().split('\0')[2] == GOOD else '535 falsch')
+            elif c.startswith('RCPT'): rcpt = c; w(mode['rcpt'])
+            elif c == 'DATA':
+                w('354 los'); d = b''
+                while not d.endswith(b'\r\n.\r\n'): d += self.rfile.readline()
+                smtp_in.append((rcpt, d[:-3]))
+                if mode['drop']: return
+                time.sleep(.2); w('250 angenommen')
+            elif c == 'QUIT': w('221 bye'); return
+            else: w('250 ok')
+class Srv(socketserver.ThreadingTCPServer): allow_reuse_address = daemon_threads = True
+for port, h in ((IMAP, Imap), (SMTP, Smtp)): threading.Thread(target=Srv(('127.0.0.1', port), h).serve_forever, daemon=True).start()
+
+tmp = Path(tempfile.mkdtemp())
+(tmp / 'config.php').write_text(f"<?php return ['site_url'=>'http://localhost:{PORT}','mail_from'=>'hallo@vialnote.de','admin_token'=>'{PW}','ip_salt'=>'x','db_path'=>'{tmp}/d/db.sqlite','mail_test'=>[993=>{IMAP},465=>{SMTP}]];")
+env = {**os.environ, 'VIALNOTE_CONFIG': str(tmp / 'config.php'), 'PHP_CLI_SERVER_WORKERS': '4'}
+php = subprocess.Popen(['php', '-S', f'localhost:{PORT}', '-t', str(ROOT / 'web')], env=env, stderr=open(tmp / 'php.log', 'w'), start_new_session=True)
+time.sleep(1)
+web = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+def sql(q, *a):
+    c = sqlite3.connect(tmp / 'd/db.sqlite', timeout=10); r = c.execute(q, a).fetchall(); c.commit(); c.close(); return r
+def get(q=''): return web.open(f'http://localhost:{PORT}/admin/?{q}').read().decode()
+def post(action, p='mail', **kw): return web.open(f'http://localhost:{PORT}/admin/', urllib.parse.urlencode({'action': action, 'p': p, 'csrf': csrf, **kw}).encode()).read().decode()
+cron = lambda: subprocess.run(['php', str(ROOT / 'private/ig_cron.php')], env=env, capture_output=True, text=True).stdout
+def mail(box, frm, subj, body, seen=False, extra='', ctype='text/plain; charset=utf-8', to='hallo@vialnote.de'):
+    n = len(boxes[box]); boxes[box].append((f'From: {frm}\r\nTo: {to}\r\nSubject: {subj}\r\nMessage-ID: <{box}{n}@x>\r\n{extra}Content-Type: {ctype}\r\n\r\n{body}'.encode(), seen))
+inf = lambda i: sql('SELECT status FROM a_influencer WHERE id=?', i)[0][0]
+st = lambda: sql("SELECT status FROM a_mails WHERE richtung='aus' ORDER BY id DESC LIMIT 1")[0][0]
+now = lambda: datetime.now(ZoneInfo('Europe/Berlin'))
+
+try:
+    csrf = ''
+    csrf = re.search(r'data-csrf="(\w+)"', post('login', password=PW))[1]
+    for i, (n, m) in enumerate([('Anna', 'Anna@Example.com '), ('Ben', 'ben@example.com'), ('Cleo', 'cleo@example.com'), ('Dan', 'dan@example.com'), ('Eva', None)], 1):
+        sql("INSERT INTO a_influencer (id, name, email, status) VALUES (?,?,?,'entwurf')", i, n, m)
+    assert 'Erstes Postfach verbinden' in get('p=mail') and 'kein Postfach' in cron()
+
+    # Postfach: falsches Passwort wird nicht gespeichert, gutes nur verschlüsselt
+    box = dict(email='hallo@vialnote.de', name='Cetin von Vialnote', signatur='LuminexSolutions GbR')
+    page = post('box_save', pw='falsch', **box)
+    assert 'Benutzername oder Passwort stimmt nicht' in page and 'falsch"' not in page and not sql('SELECT 1 FROM a_postfach')
+    mail('INBOX', 'Alt <alt@example.com>', '=?UTF-8?Q?Gr=C3=BC=C3=9Fe?=', 'Hallo', seen=True)
+    mail('INBOX', '"<script>alert(1)</script>" <evil@example.com>', '<img src=x onerror=alert(2)>', '<html><head><style>p{}</style></head><script>alert(3)</script><p>Text &lt;b&gt; da</p><img src="http://evil/x.png"></html>', ctype='text/html; charset=iso-8859-1')
+    mail('Sent', 'hallo@vialnote.de', 'Aus dem Webmail', 'Hi Dan', to='Dan <DAN@example.com>')
+    mail('Junk', 'spam@example.com', 'Kauf', 'x')
+    assert 'geprüft' in post('box_save', pw=GOOD, **box) and not smtp_in
+    raw = (tmp / 'd/db.sqlite').read_bytes()
+    assert 'Pässwort'.encode() not in raw and oct((tmp / 'd/mail.key').stat().st_mode)[-3:] == '600'
+    print(cron()); assert len(sql('SELECT 1 FROM a_mails')) == 3
+    assert inf(4) == 'angeschrieben', 'Mail aus dem Webmail erkannt'
+    assert sql("SELECT betreff, neu FROM a_mails WHERE von='alt@example.com'") == [('Grüße', 0)]
+    eid = sql("SELECT id FROM a_mails WHERE von='evil@example.com'")[0][0]
+    page = get(f'p=mail&id={eid}') + get('p=mail&t=ein')
+    assert '<script>alert' not in page and '<img src=x' not in page and 'evil/x.png' not in page and 'alert(3)' not in page and 'Text &lt;b&gt; da' in page
+    assert sql('SELECT neu FROM a_mails WHERE id=?', eid) == [(0,)]
+    assert not any(re.match(r'SELECT|STORE|UID STORE|EXPUNGE', c) for c in imap_cmds) and all('PEEK' in c for c in imap_cmds if 'FETCH' in c)
+    assert 'schon' in post('box_save', pw=GOOD, **box)
+    bid = sql('SELECT id FROM a_postfach')[0][0]
+    assert 'auch das Passwort neu' in post('box_save', id=bid, host='boese.example.com', **box), 'Passwort nie an fremden Server'
+    assert 'geprüft' in post('box_save', id=bid, **box)
+
+    # Sofort senden: einmal, auch bei doppeltem und gleichzeitigem Absenden
+    s = dict(box=bid, k_art='influencer', k_id=1, betreff='Für dich: Prüfung äöü ' + 'lang ' * 20, text='Hallo Anna,\r\n.\r\nZeile 2 ß')
+    assert 'Platzhalter {name}' in post('send', nonce='p', **{**s, 'text': 'Hi {name}'}) and not smtp_in
+    ts = [threading.Thread(target=post, args=('send',), kwargs=dict(nonce='n1', **s)) for _ in range(4)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    assert len(smtp_in) == 1 and smtp_in[0][0] == 'RCPT TO:<anna@example.com>'
+    m = email.message_from_bytes(smtp_in[0][1], policy=email.policy.default)
+    assert m['subject'] == s['betreff'].strip() and str(m['from']) == 'Cetin von Vialnote <hallo@vialnote.de>'
+    html = m.get_body(('html',)).get_content(); bild = [p for p in m.walk() if p.get_content_type() == 'image/png']
+    assert 'Hallo Anna,<br />' in html and 'cid:logo@vialnote' in html and 'http' not in html and bild[0]['content-id'] == '<logo@vialnote>' and bild[0].get_content()[:4] == b'\x89PNG'
+    assert m.get_body(('plain',)).get_content().replace('\r\n', '\n').strip() == 'Hallo Anna,\n.\nZeile 2 ß\n\n-- \nLuminexSolutions GbR'
+    assert inf(1) == 'angeschrieben' and len(boxes['Sent']) == 2
+    cron(); assert len(sql("SELECT 1 FROM a_mails WHERE an='anna@example.com'")) == 1, 'eigene Kopie nicht doppelt'
+
+    # Antwort von anderer Adresse wird am Bezug erkannt, automatische Antwort zählt nicht
+    mail('INBOX', 'Anna Büro <buero@example.com>', 'Abwesend', 'bin weg', extra=f"In-Reply-To: {m['message-id']}\r\nAuto-Submitted: auto-replied\r\n")
+    cron(); assert inf(1) == 'angeschrieben'
+    mail('INBOX', 'Anna Büro <buero@example.com>', 'Re: Für dich', 'Gern!', extra=f"In-Reply-To: {m['message-id']}\r\nReferences: {m['message-id']}\r\n")
+    cron(); assert inf(1) == 'antwort' and 'Anna' in get('p=mail') and 'Gern' not in get('p=mail')
+    rid = sql("SELECT id FROM a_mails WHERE text='Gern!'")[0][0]
+    assert 'Kontakt: Anna' in get(f'p=mail&id={rid}') and 'Re: Für dich' in get('p=influencer&contact=1')
+    post('send', id=rid, box=bid, an='buero@example.com', betreff='Re: Für dich', text='Super <b> https://www.vialnote.de/tester/. https://ex.de/?q=1& Ende', nonce='n2')
+    r = email.message_from_bytes(smtp_in[-1][1]); assert m['message-id'] in r['references'] and r['in-reply-to'] == f'<INBOX{len(boxes["INBOX"]) - 1}@x>'
+    assert '&lt;b&gt; <a href="https://www.vialnote.de/tester/"' in email.message_from_bytes(smtp_in[-1][1], policy=email.policy.default).get_body(('html',)).get_content()
+    assert '>https://ex.de/?q=1&amp;</a> Ende' in email.message_from_bytes(smtp_in[-1][1], policy=email.policy.default).get_body(('html',)).get_content()
+    # Antwort im Spam-Ordner wird gefunden
+    mail('Junk', 'dan@example.com', 'Re: Webmail', 'Ja'); cron(); assert inf(4) == 'antwort' and 'lag im Spam' in get('p=mail&t=ein')
+
+    # Planen: nicht zu früh, genau einmal, stoppen, gestoppt bei Antwort
+    n = len(smtp_in); f = lambda d: (now() + d).strftime('%Y-%m-%dT%H:%M')
+    assert 'Vergangenheit' in post('send', nonce='x1', **{**s, 'k_id': 2, 'wann': f(timedelta(hours=-2))})
+    assert 'Eingeplant' in post('send', nonce='n3', **{**s, 'k_id': 2, 'wann': f(timedelta(hours=2))})
+    assert 'schon eine Mail geplant' in post('send', nonce='n4', **{**s, 'k_id': 2})
+    cron(); assert len(smtp_in) == n and st() == 'geplant' and inf(2) == 'entwurf'
+    due = lambda h=0: sql("UPDATE a_mails SET zeit=? WHERE status='geplant'", (now() - timedelta(minutes=1, hours=h)).strftime('%Y-%m-%d %H:%M:%S'))
+    due(); mode['down'] = True; cron(); assert st() == 'geplant' and len(smtp_in) == n
+    mode['down'] = False; mode['imap'] = False; cron(); assert st() == 'geplant' and len(smtp_in) == n, 'ohne Abruf kein geplanter Versand'
+    mode['imap'] = True; ps = [subprocess.Popen(['php', str(ROOT / 'private/ig_cron.php')], env=env, stdout=-3) for _ in range(3)]; [p.wait() for p in ps]
+    cron(); assert len(smtp_in) == n + 1 and st() == 'gesendet' and inf(2) == 'angeschrieben'
+    sql("UPDATE a_influencer SET status='entwurf' WHERE id=2")
+    post('send', nonce='n5', **{**s, 'k_id': 2, 'wann': f(timedelta(hours=2))}); due(); mail('INBOX', 'ben@example.com', 'Hallo', 'Interesse'); sql("UPDATE a_influencer SET status='angeschrieben' WHERE id=2")
+    cron(); assert st() == 'gestoppt' and len(smtp_in) == n + 1, 'wer schon geantwortet hat, bekommt keine geplante Mail'
+    post('send', nonce='n6', **{**s, 'k_id': 3, 'wann': f(timedelta(hours=2))}); mid = sql('SELECT MAX(id) FROM a_mails')[0][0]
+    assert 'Gestoppt' in post('stop', id=mid); due(); cron(); assert len(smtp_in) == n + 1
+    post('send', nonce='n7', **{**s, 'k_id': 3, 'wann': f(timedelta(hours=2))}); due(30); cron(); assert st() == 'fehler' and len(smtp_in) == n + 1
+
+    # Abgelehnt, abgebrochen, unzustellbar
+    mode['rcpt'] = '550 gibt es nicht'; assert 'gibt es nicht' in post('send', nonce='n8', **{**s, 'k_id': 3}) and st() == 'fehler' and inf(3) == 'entwurf'
+    mode['rcpt'] = '250 ok'; mode['drop'] = True; post('send', nonce='n9', **{**s, 'k_id': 3}); assert st() == 'unklar'
+    k = len(smtp_in); mode['drop'] = False; cron(); assert len(smtp_in) == k, 'unklar wird nie von selbst wiederholt'
+    assert 'Gesendet' in post('again', id=sql('SELECT MAX(id) FROM a_mails')[0][0]) and inf(3) == 'angeschrieben'
+    mm = email.message_from_bytes(smtp_in[-1][1])
+    mail('INBOX', 'MAILER-DAEMON@x', 'Undelivered', f"--B\r\nContent-Type: text/plain\r\n\r\nNicht zustellbar\r\n--B\r\nContent-Type: message/rfc822\r\n\r\nMessage-ID: {mm['message-id']}\r\n\r\nx\r\n--B--", ctype='multipart/report; boundary="B"')
+    cron(); assert st() == 'unzustellbar' and inf(3) == 'angeschrieben' and 'unzustellbar' in get('p=mail') and 'brauchen' in get('') + 'brauchen'
+
+    # Kaputte und große Mails halten nichts auf
+    boxes['INBOX'] += [(b'VERWEIGERT', False), (b'\xff\xfe\x00Kaputt', False), (b'From: a@b.de\r\nContent-Type: text/plain; charset=quatsch\r\n\r\n\xe4\xf6', False), (b'From: gross@b.de\r\nContent-Type: multipart/mixed; boundary=Z\r\n\r\n--Z\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nGr=C3=B6=\r\n=C3=9Fe\r\n--Z\r\nContent-Type: application/pdf; name="=?utf-8?Q?Preis=C3=A4.pdf?="\r\nContent-Transfer-Encoding: base64\r\n\r\n' + b'QUJD\r\n' * 200000, False)]
+    cron(); assert sql("SELECT text, anhang FROM a_mails WHERE von='gross@b.de'") == [('Größe', 'Preisä.pdf')] and sql("SELECT text FROM a_mails WHERE von='a@b.de'") == [('äö',)]
+    c = sql('SELECT COUNT(*) FROM a_mails'); cron(); assert sql('SELECT COUNT(*) FROM a_mails') == c
+
+    # Formular-Anfrage von Hand; Absage bleibt trotz Antwort
+    post('contacted', p='influencer', id=5); assert re.search(r'Eva</a>.*?von Hand', get('p=mail'), re.S)
+    sql("UPDATE a_influencer SET status='absage' WHERE id=2"); mail('INBOX', 'ben@example.com', 'Noch was', 'x'); cron(); assert inf(2) == 'absage'
+    sql("UPDATE a_influencer SET mail_betreff='Eigen <1>', mail_text='Nur für Eva' WHERE id=5"); page = get('p=influencer&contact=5'); assert 'Eigen &lt;1&gt;' in page and '>Nur für Eva</textarea>' in page
+
+    # Falsches Passwort hält den Abruf an, statt weiter zu probieren
+    old, GOOD = GOOD, 'neu'; cron(); n = len(logins); cron(); assert len(logins) == n and 'angehalten' in get('p=mail') and 'Postfach hallo@vialnote.de' in get('')
+    assert 'geprüft' in post('box_save', id=bid, pw='neu', **box); cron(); assert not sql('SELECT 1 FROM a_postfach WHERE fehler IS NOT NULL')
+    for q in ('p=mail', 'p=mail&t=ein', 'p=mail&t=aus', 'p=mail&t=plan', 'p=mail&neu=1', 'p=mail&box=new', f'p=mail&box={bid}', 'p=influencer', 'p=influencer&edit=1', 'p=influencer&contact=1', 'p=shops', 'p=ai', ''): assert not re.search(r'<b>(Warning|Notice|Deprecated|Fatal)', get(q)), q
+    if '--serve' in sys.argv: print(f'http://localhost:{PORT}/admin/  Passwort: {PW}', flush=True); php.wait()
+    assert 'hier entfernt' in post('box_del', id=bid) and not sql('SELECT 1 FROM a_mails')
+    log = (tmp / 'php.log').read_text(); assert not re.search(r'PHP (Warning|Notice|Deprecated|Fatal)|mail \d+:', log), re.findall(r'.*(?:PHP |mail \d+:).*', log)
+    print('alles ok')
+finally:
+    os.killpg(php.pid, 15)

@@ -160,3 +160,14 @@ document.querySelectorAll('[data-upload]').forEach(b => b.addEventListener('clic
     }
   } catch (e) { st.textContent = 'Nicht hochgeladen: ' + e.message; b.disabled = false; }
 }));
+
+// Mail senden: Knopf und Rückfrage sagen, ob sie sofort rausgeht oder geplant wird
+document.querySelectorAll('input[name=wann]').forEach(w => {
+  const f = w.form, b = f.querySelector('button[value=send]'), warn = (f.dataset.confirm.match(/ACHTUNG.*/) || [''])[0], an = f.dataset.confirm.split('?')[0].replace(/ absenden$/, '');
+  const upd = () => {
+    const t = w.value && new Date(w.value).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+    b.textContent = t ? 'Einplanen' : 'Jetzt senden';
+    f.dataset.confirm = an + (t ? ' einplanen? Sie geht am ' + t + ' Uhr von selbst raus.' : ' jetzt senden? Sie geht sofort raus.') + (warn && '\n\n' + warn);
+  };
+  w.addEventListener('input', upd); upd();
+});

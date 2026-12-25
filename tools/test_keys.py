@@ -35,7 +35,7 @@ try:
     csrf = ''
     csrf = re.search(r'data-csrf="(\w+)"', post('login', password=PW))[1]
     h = get('p=keys')
-    assert '0 von 5 hinterlegt' in h and status(h, 'apple') == 'fehlt' and status(h, 'bedrock') == 'nicht nötig'
+    assert '0 von 6 hinterlegt' in h and status(h, 'apple') == 'fehlt' and status(h, 'bedrock') == 'nicht nötig'
     assert 'p=keys#k-anthropic' in get('p=ai')
 
     old, p8 = 'sk-ant-gut-' + 'A' * 30 + 'alt1', subprocess.run(['openssl', 'genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:P-256'], capture_output=True, text=True, check=True).stdout.strip()
@@ -44,7 +44,7 @@ try:
     post('save_apple', apple_kid='abcde12345', apple_p8=p8.replace('\n', '\r\n'))
     for k, v in {'ig_token': 'IG' + 'x' * 40, 'ig_username': 'vialnote.app', 'ig_last_run': str(int(time.time())), 'tg_token': '1:' + 'y' * 35, 'tg_bot': 'testbot'}.items(): put(k, v)
     h = get('p=keys')
-    assert '4 von 5 hinterlegt' in h and status(h, 'telegram') == 'unvollständig', status(h, 'telegram')
+    assert '4 von 6 hinterlegt' in h and status(h, 'telegram') == 'unvollständig', status(h, 'telegram')
     assert [status(h, i) for i in ('anthropic', 'revenuecat', 'apple', 'instagram')] == ['hinterlegt'] * 4
     assert 'ABCDE12345' in h and 'endet auf …alt1' in h
     before = rows()

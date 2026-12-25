@@ -25,7 +25,7 @@ if (!logged_in()) {
     }
     $db->exec("DELETE FROM admin_logins WHERE created_at < datetime('now','-30 days')");
     ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261223b"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
+<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261224a"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
 <body class="login"><div class="bg" aria-hidden="true"></div><form method="post" class="card loginbox">
 <div class="brand"><span class="dot"></span>Vialnote <small>Admin</small></div>
 <?php if ($error): ?><p class="err"><?= h($error) ?></p><?php endif; ?>
@@ -45,6 +45,10 @@ $def = $SCHEMA[$p] ?? null;
 // Nebenbei-Cron: falls der echte Cron ausfällt, prüft jeder Dashboard-Aufruf (höchstens alle 2 Min.) nach Antwort an den Browser.
 if ($method === 'GET' && ig_get('ig_token') !== '' && (int) ig_get('ig_last_run') < time() - 120) {
     register_shutdown_function(function () { if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); try { ig_run(); } catch (Throwable $e) { ig_log('Fehler: ' . $e->getMessage()); } });
+}
+
+if ($method === 'GET' && (int) ig_get('mail_last_run') < time() - 420 && mail_db()->query('SELECT 1 FROM a_postfach')->fetchColumn()) {
+    register_shutdown_function(function () { session_write_close(); if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); try { mail_run(); } catch (Throwable $e) { error_log('mail_run: ' . $e->getMessage()); } });
 }
 
 if ($method === 'POST') {
@@ -93,6 +97,8 @@ if ($method === 'POST') {
             $db->prepare('INSERT INTO ' . tbl($p) . ' (' . implode(',', $cols) . ') VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')')
                 ->execute(array_values($vals));
         }
+        // Schon vorhandene Mails dieser Adresse dem Kontakt zuordnen
+        if (isset($def['outreach']) && $vals['email']) mail_db()->prepare('UPDATE a_mails SET k_art=?, k_id=? WHERE k_art IS NULL AND ? IN (von, an)')->execute([$p, $id ?: (int) $db->lastInsertId(), strtolower($vals['email'])]);
         flash($def['one'] . ' gespeichert.' . ($igNote ?? ''));
         if ($action === 'save_invite' && $p === 'testers') go('p=testers&invite=' . ($id ?: (int) $db->lastInsertId()));
         go("p=$p");
@@ -206,6 +212,71 @@ if ($method === 'POST') {
         $db->prepare('UPDATE app_users SET comp_plan=?, comp_until=? WHERE id=?')->execute([$v, $until, (int) ($_POST['id'] ?? 0)]);
         flash($v ? ($v === 'pro' ? 'Pro' : 'Lifetime') . ' freigeschaltet' . ($until ? ' bis ' . date('d.m.Y', strtotime($until)) : '') . '. Gilt in der App, sobald sie den Tarif neu lädt (Coach öffnen oder App neu starten).' : 'Freischaltung entfernt. Es zählt wieder nur ein Store-Kauf.');
         go('p=appusers' . (isset($_POST['q']) && $_POST['q'] !== '' ? '&q=' . rawurlencode((string) $_POST['q']) : ''));
+    }
+
+    if ($p === 'mail') {
+        $id = (int) ($_POST['id'] ?? 0);
+        $one = function (string $t) use ($id) { $st = mail_db()->prepare("SELECT * FROM $t WHERE id=?"); $st->execute([$id]); return $st->fetch() ?: go('p=mail'); };
+        if ($action === 'box_save') {
+            $old = $id ? $one('a_postfach') : null;
+            $b = ['email' => $old['email'] ?? strtolower(trim((string) ($_POST['email'] ?? ''))), 'name' => mb_substr(trim((string) preg_replace('/[\x00-\x1F<>"]+/', ' ', (string) ($_POST['name'] ?? ''))), 0, 40), 'signatur' => mb_substr(str_replace("\r\n", "\n", trim((string) ($_POST['signatur'] ?? ''))), 0, 1000),
+                'host' => strtolower(trim((string) ($_POST['host'] ?? ''))) ?: MAIL_HOST, 'login' => trim((string) ($_POST['login'] ?? ''))];
+            $b['login'] = $b['login'] ?: $b['email'];
+            $pw = (string) ($_POST['pw'] ?? '');
+            $err = !filter_var($b['email'], FILTER_VALIDATE_EMAIL) ? 'Bitte eine gültige E-Mail-Adresse eintragen.' : (!preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $b['host']) ? 'Der Servername ist ungültig.' : ($pw === '' && !$old ? 'Bitte das Passwort des Postfachs eintragen.' : ''));
+            if (!$err && !$old) { $st = mail_db()->prepare('SELECT 1 FROM a_postfach WHERE email=?'); $st->execute([$b['email']]); if ($st->fetchColumn()) $err = 'Dieses Postfach gibt es hier schon.'; }
+            // Das gespeicherte Passwort nur an den Server schicken, für den es eingegeben wurde
+            if (!$err && $old && $pw === '' && ($b['host'] !== $old['host'] || $b['login'] !== $old['login'])) $err = 'Bei geändertem Server oder Benutzernamen bitte auch das Passwort neu eintragen.';
+            if (!$err) try { $b['pw'] = $pw === '' ? $old['pw'] : mail_enc($pw); mail_test_box($b); } catch (MailFehler $e) { $err = 'Nicht gespeichert. ' . $e->getMessage(); }
+            if ($err) { flash($err); unset($b['pw']); $_SESSION['mbox'] = $b; go('p=mail&box=' . ($id ?: 'new')); }
+            if ($old) mail_db()->prepare('UPDATE a_postfach SET ' . implode(',', array_map(fn($c) => "$c=?", array_keys($b))) . ', fehler=NULL, pause=0 WHERE id=?')->execute([...array_values($b), $id]);
+            else mail_db()->prepare('INSERT INTO a_postfach (' . implode(',', array_keys($b)) . ') VALUES (?,?,?,?,?,?)')->execute(array_values($b));
+            ig_set('mail_last_run', '');
+            flash('Postfach ' . $b['email'] . ' verbunden, Lesen und Senden sind geprüft. Die Mails der letzten ' . MAIL_ERST_TAGE . ' Tage werden jetzt geholt. Lade die Seite in einer Minute neu.');
+        } elseif ($action === 'box_del') {
+            $b = $one('a_postfach');
+            mail_db()->prepare('DELETE FROM a_mails WHERE box=?')->execute([$id]);
+            mail_db()->prepare('DELETE FROM a_postfach WHERE id=?')->execute([$id]);
+            flash('Postfach ' . $b['email'] . ' hier entfernt. Beim Anbieter ist nichts gelöscht.');
+        } elseif ($action === 'fetch') {
+            mail_db()->exec('UPDATE a_postfach SET pause=0');
+            $res = mail_run();
+            $bad = mail_db()->query('SELECT email, fehler FROM a_postfach WHERE fehler IS NOT NULL')->fetchAll();
+            flash($bad ? implode(' ', array_map(fn($b) => $b['email'] . ': ' . $b['fehler'], $bad)) : (str_contains($res, 'läuft') ? 'Ein Abruf läuft gerade. Bitte gleich noch einmal schauen.' : 'Abgerufen. ' . substr($res, 6) . '.'));
+        } elseif ($action === 'send') {
+            $art = (string) ($_POST['k_art'] ?? ''); $kid = (int) ($_POST['k_id'] ?? 0);
+            $f = ['an' => strtolower(trim((string) ($_POST['an'] ?? ''))), 'betreff' => mb_substr(trim((string) ($_POST['betreff'] ?? '')), 0, 200), 'text' => mb_substr(str_replace("\r\n", "\n", trim((string) ($_POST['text'] ?? ''))), 0, 20000), 'wann' => (string) ($_POST['wann'] ?? '')];
+            $bezug = '';
+            $kontakt = null;
+            if (in_array($art, ['influencer', 'shops'], true)) { $st = $db->prepare("SELECT * FROM a_$art WHERE id=?"); $st->execute([$kid]); $kontakt = $st->fetch(); }
+            if ($id) { $m = $one('a_mails'); $bezug = trim($m['bezug'] . ' ' . $m['msgid']); [$art, $kid] = [$m['k_art'], $m['k_id']]; }
+            elseif ($kontakt) $f['an'] = strtolower(trim((string) $kontakt['email']));
+            else [$art, $kid] = mail_contact($f['an']);
+            $back = $id ? "p=mail&id=$id" : ($kontakt ? "p=$art&contact=$kid" : 'p=mail&neu=1');
+            $st = mail_db()->prepare('SELECT * FROM a_postfach WHERE id=?'); $st->execute([(int) ($_POST['box'] ?? 0)]); $b = $st->fetch();
+            $t = $f['wann'] === '' ? false : DateTime::createFromFormat('!Y-m-d\TH:i', substr($f['wann'], 0, 16));
+            $plan = false;
+            if ($art) { $st = mail_db()->prepare("SELECT 1 FROM a_mails WHERE status IN ('geplant','sendet') AND k_art=? AND k_id=? AND COALESCE(nonce,'')!=?"); $st->execute([$art, $kid, (string) ($_POST['nonce'] ?? '')]); $plan = (bool) $st->fetchColumn(); }
+            $err = !$b ? 'Bitte erst ein Postfach auswählen.' : (!filter_var($f['an'], FILTER_VALIDATE_EMAIL) ? 'Die E-Mail-Adresse des Empfängers fehlt oder ist ungültig.' : ($f['betreff'] === '' || $f['text'] === '' ? 'Bitte Betreff und Text ausfüllen.' : (preg_match('/\{\w+\}/', $f['betreff'] . $f['text'], $x) ? "Der Platzhalter $x[0] ist noch nicht ausgefüllt." : ($f['wann'] !== '' && (!$t || $t->getTimestamp() < time() - 60 || $t->getTimestamp() > time() + 366 * 86400) ? 'Der Zeitpunkt liegt in der Vergangenheit oder ist ungültig.' : ($plan ? 'Für diesen Kontakt ist schon eine Mail geplant. Stoppe sie zuerst unter E-Mails, Geplant.' : ((string) ($_POST['nonce'] ?? '') === '' ? 'Bitte die Seite neu laden.' : ''))))));
+            if ($err) { $_SESSION['mdraft'] = $f + ['back' => $back]; flash('Nicht gesendet. ' . $err); go($back); }
+            $new = mail_queue($b, $f['an'], $f['betreff'], $f['text'] . (trim((string) $b['signatur']) !== '' ? "\n\n-- \n" . $b['signatur'] : ''), $bezug, $art ?: null, $kid ?: null, $t ? $t->format('Y-m-d H:i:00') : '', (string) $_POST['nonce']);
+            if (!$new) flash('Diese Mail wurde schon abgeschickt, sie geht nicht doppelt raus.');
+            elseif ($t && $t->getTimestamp() > time()) flash('Eingeplant: geht am ' . $t->format('d.m.Y') . ' um ' . $t->format('H:i') . ' Uhr an ' . $f['an'] . '. Bis dahin kannst du sie unter „Geplant“ stoppen.');
+            else flash(mail_send($new) ?: 'Gesendet an ' . $f['an'] . '.');
+            go($t && $t->getTimestamp() > time() ? 'p=mail&t=plan' : ($new ? "p=mail&id=$new" : 'p=mail&t=aus'));
+        } elseif ($action === 'stop') {
+            $st = mail_db()->prepare("UPDATE a_mails SET status='gestoppt', fehler=NULL WHERE id=? AND status='geplant'");
+            $st->execute([$id]);
+            flash($st->rowCount() ? 'Gestoppt. Diese Mail wird nicht gesendet.' : 'Zu spät: Die Mail ist nicht mehr geplant.');
+        } elseif ($action === 'again') {
+            $st = mail_db()->prepare("UPDATE a_mails SET status='geplant', zeit=?, k_status=NULL WHERE id=? AND status IN ('fehler','unklar','gestoppt')");
+            $st->execute([date('Y-m-d H:i:s'), $id]);
+            flash($st->rowCount() ? (mail_send($id) ?: 'Gesendet.') : 'Diese Mail ist schon gesendet.');
+        } elseif ($action === 'mail_del') {
+            $st = mail_db()->prepare("DELETE FROM a_mails WHERE id=? AND status!='sendet'"); $st->execute([$id]);
+            flash('Hier gelöscht. Im Postfach selbst liegt die Mail noch, dort bitte im Webmail löschen.');
+        }
+        go('p=mail');
     }
 
     if ($p === 'testers' && in_array($action, ['invited', 'play_ok'], true)) {
@@ -343,16 +414,40 @@ if (isset($_GET['csv'])) {
 }
 
 // ---------- Ansicht ----------
+if ($p === 'mail' && isset($_GET['id'])) { $st = mail_db()->prepare('SELECT 1 FROM a_mails WHERE id=?'); $st->execute([(int) $_GET['id']]); if (!$st->fetchColumn()) go('p=mail'); }
 $NAV = [
     'Start' => ['overview' => 'Übersicht', 'portale' => 'Zugänge', 'keys' => 'Schlüssel'],
     'Community' => ['subscribers' => 'Anmeldungen', 'testers' => 'Tester', 'feedback' => 'Wünsche', 'reviews' => 'Bewertungen'],
-    'Marketing' => ['content' => 'Redaktionsplan', 'influencer' => 'Influencer', 'shops' => 'Shops', 'instagram' => 'Instagram', 'templates' => 'Mail-Vorlagen', 'ai' => 'KI-Assistent'],
+    'Marketing' => ['content' => 'Redaktionsplan', 'influencer' => 'Influencer', 'shops' => 'Shops', 'mail' => 'E-Mails', 'instagram' => 'Instagram', 'templates' => 'Mail-Vorlagen', 'ai' => 'KI-Assistent'],
     'App & Umsatz' => ['appusers' => 'App-Konten', 'kosten' => 'KI-Kosten', 'downloads' => 'Downloads', 'plans' => 'Abo-Pläne', 'payments' => 'Zahlungen'],
 ];
 $flash = $_SESSION['flash'] ?? '';
 unset($_SESSION['flash']);
 $titles = array_merge(...array_values($NAV));
 $today = date('Y-m-d');
+
+/** Felder zum Absenden einer Mail (Postfach, Zeitpunkt, Knopf). Betreff und Text kommen aus dem Formular $form drumherum. */
+function mail_sender(array $boxen, string $wann = ''): string
+{
+    $o = '';
+    foreach ($boxen as $b) $o .= '<option value="' . (int) $b['id'] . '">' . h(($b['name'] ? $b['name'] . ' · ' : '') . $b['email']) . '</option>';
+    return '<div class="grid2"><label>Von<select name="box">' . $o . '</select></label><label>Wann (leer = sofort)<input type="datetime-local" name="wann" value="' . h($wann) . '" min="' . date('Y-m-d\TH:i') . '"></label></div>'
+        . '<p class="muted small">Die Mail geht mit Vialnote-Logo raus. Unter den Text setzt der Server die Signatur des Postfachs' . (trim((string) $boxen[0]['signatur']) !== '' ? ': <span class="sig">' . nl2br(h($boxen[0]['signatur'])) . '</span>' : '.') . '</p>';
+}
+function mail_wann(string $z): string { return date('d.m.Y H:i', strtotime($z)); }
+/** @param list<array> $rows Zeilen aus a_mails */
+function mail_rows(array $rows, string $leer): string
+{
+    if (!$rows) return '<p class="muted">' . h($leer) . '</p>';
+    $o = '<ul class="maillist">';
+    foreach ($rows as $m) {
+        $ein = $m['richtung'] === 'ein';
+        $o .= '<li' . ($m['neu'] ? ' class="neu"' : '') . '><a href="?p=mail&amp;id=' . (int) $m['id'] . '"><span class="mwer">' . ($ein ? '← ' : '→ ') . h($ein ? ($m['von_name'] ?: $m['von']) : $m['an']) . ($m['neu'] ? '<span class="sr"> (ungelesen)</span>' : '') . '</span><span class="mbet">' . h($m['betreff'] ?: '(ohne Betreff)') . '</span></a>'
+            . ($m['spam'] ? '<span class="tag s-offen">lag im Spam</span>' : '') . (in_array($m['status'], ['eingang', 'gesendet'], true) ? '' : '<span class="tag ' . (in_array($m['status'], ['fehler', 'unklar', 'unzustellbar'], true) ? 's-absage' : 's-geplant') . '">' . h(MAIL_STATUS[$m['status']] ?? $m['status']) . '</span>')
+            . '<time class="mono small muted">' . h(mail_wann($m['zeit'])) . '</time></li>';
+    }
+    return $o . '</ul>';
+}
 
 function del_form(string $p, int $id, string $csrf): string
 {
@@ -361,7 +456,7 @@ function del_form(string $p, int $id, string $csrf): string
         . '<button name="action" value="delete" class="link danger">Löschen</button></form>';
 }
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261223b"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261223b" defer></script></head>
+<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261224a"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261224a" defer></script></head>
 <body data-csrf="<?= h($csrf) ?>"><div class="bg" aria-hidden="true"></div><div class="shell">
 <nav class="side">
   <div class="brand"><span class="logo"><img src="/favicon.svg" alt=""></span><span class="bt">Vialnote <small>Admin</small></span><button type="button" class="iconbtn sm" data-rail title="Leiste ein-/ausklappen" aria-label="Leiste ein- oder ausklappen"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 4v16"/></svg></button></div>
@@ -371,7 +466,7 @@ function del_form(string $p, int $id, string $csrf): string
   <div class="navlist"><i class="glide" aria-hidden="true"></i>
   <?php $NC = nav_counts($db); $GC = ['Start' => 'blue', 'Community' => 'green', 'Marketing' => 'violet', 'App & Umsatz' => 'amber'];
   foreach ($NAV as $group => $items): ?><div class="group"><?= h($group) ?></div>
-    <?php foreach ($items as $k => $label): ?><a href="?p=<?= $k ?>" class="t-<?= $GC[$group] ?><?= $k === $p ? ' on' : '' ?>"<?= $k === $p ? ' aria-current="page"' : '' ?>><span class="tile"><?= icon($k) ?></span><span class="lbl" data-tip="<?= h($label) ?>"><?= h($label) ?></span><?php if (!empty($NC[$k])): ?><em class="<?= $k === 'reviews' ? 'hot' : '' ?>"><?= $NC[$k] ?></em><?php endif; ?></a><?php endforeach; ?>
+    <?php foreach ($items as $k => $label): ?><a href="?p=<?= $k ?>" class="t-<?= $GC[$group] ?><?= $k === $p ? ' on' : '' ?>"<?= $k === $p ? ' aria-current="page"' : '' ?>><span class="tile"><?= icon($k) ?></span><span class="lbl" data-tip="<?= h($label) ?>"><?= h($label) ?></span><?php if (!empty($NC[$k])): ?><em class="<?= in_array($k, ['reviews', 'mail'], true) ? 'hot' : '' ?>"><?= $NC[$k] ?></em><?php endif; ?></a><?php endforeach; ?>
   <?php endforeach; ?></div>
   <a class="aicard" href="?p=ai"><i class="orb" aria-hidden="true"></i><b>KI-Assistent</b><small>Mails, Posts und Antworten entwerfen lassen</small><span>Öffnen →</span></a>
   <div class="sidefoot"><span class="avatar">C<i class="online"></i></span><span class="who">Cetin<small>LuminexSolutions GbR</small></span>
@@ -559,6 +654,7 @@ elseif ($p === 'keys'):
         ],
         'Kanäle' => [
             'instagram' => ['name' => 'Instagram', 'zweck' => 'Postet freigegebene Beiträge automatisch.', 'teile' => ['Zugangsschlüssel' => $end(ig_get('ig_token')), 'Konto' => ig_get('ig_username') !== '' ? '@' . ig_get('ig_username') : ''], 'link' => '?p=instagram'],
+            'mail' => ['name' => 'E-Mail-Postfächer', 'zweck' => 'Mails lesen, beantworten und Kontakte anschreiben.', 'teile' => ['Postfach' => implode(', ', mail_db()->query('SELECT email FROM a_postfach ORDER BY id')->fetchAll(PDO::FETCH_COLUMN))], 'link' => '?p=mail'],
             'telegram' => ['name' => 'Telegram', 'zweck' => 'Nachrichten an Tester und Rückmeldungen über den Bot.', 'teile' => ['Bot-Token' => $end(ig_get('tg_token')), 'Bot' => ig_get('tg_bot') !== '' ? '@' . ig_get('tg_bot') : '', 'Kanal' => ig_get('tg_chat') !== '' ? (ig_get('tg_title') ?: 'verbunden') : ''], 'link' => '?p=testers&msg=1'],
         ],
     ];
@@ -749,6 +845,19 @@ elseif ($def && isset($def['outreach']) && isset($_GET['contact'])):
     foreach ($def['fields'] as $f => $fd) if ($fd[1] === 'select' && $row[$f] !== null) $vars[$f] = opt_label($fd, $row[$f]);
     $subject = $sel ? fill((string) $sel['betreff'], $vars) : '';
     $body = $sel ? fill((string) $sel['text'], $vars) : '';
+    if (!isset($_GET['tpl'])) { // eigener Text dieses Kontakts geht vor
+        if (trim((string) ($row['mail_betreff'] ?? '')) !== '') $subject = $row['mail_betreff'];
+        if (trim((string) ($row['mail_text'] ?? '')) !== '') $body = $row['mail_text'];
+    }
+    $draft = $_SESSION['mdraft'] ?? null;
+    unset($_SESSION['mdraft']);
+    if ($draft && $draft['back'] === "p=$p&contact=" . (int) $row['id']) ['betreff' => $subject, 'text' => $body] = $draft; else $draft = null;
+    $boxen = mail_db()->query('SELECT * FROM a_postfach ORDER BY id')->fetchAll();
+    $st = mail_db()->prepare("SELECT * FROM a_mails WHERE (k_art=? AND k_id=?) OR (?!='' AND ? IN (von, an)) ORDER BY zeit DESC LIMIT 100");
+    $em = strtolower(trim((string) $row['email']));
+    $st->execute([$p, $row['id'], $em, $em]);
+    $verlauf = $st->fetchAll();
+    $schon = array_filter($verlauf, fn($m) => $m['richtung'] === 'aus' && $m['status'] === 'gesendet');
 ?>
   <div class="head"><h2 class="pagetitle">Kontakt: <?= h($row['name']) ?></h2><a class="btn ghost" href="?p=<?= $p ?>&amp;edit=<?= (int) $row['id'] ?>">Daten bearbeiten</a></div>
   <p class="intro">Status: <span class="tag"><?= h(OUTREACH_STATUS[$row['status']] ?? 'ohne') ?></span>
@@ -765,18 +874,113 @@ elseif ($def && isset($def['outreach']) && isset($_GET['contact'])):
     <noscript><button class="btn ghost">Laden</button></noscript></form>
   <?php endif; ?>
   <div class="card form">
-    <label>Betreff<input id="m-subject" value="<?= h($subject) ?>"></label>
-    <label>Text<textarea id="m-body" rows="14"><?= h($body) ?></textarea></label>
+    <label>Betreff<input id="m-subject" name="betreff" form="m-send" value="<?= h($subject) ?>"></label>
+    <label>Text<textarea id="m-body" name="text" form="m-send" rows="14"><?= h($body) ?></textarea></label>
     <?php if (preg_match('/\{\w+\}/', $subject . $body)): ?><p class="late">Einige Platzhalter sind noch nicht befüllt. Bitte vor dem Senden ergänzen.</p><?php endif; ?>
     <?php if (!$row['email'] && in_array($row['plattform'] ?? '', ['tiktok', 'instagram'], true)): ?><p role="note"><b class="late">Nicht als Direktnachricht schicken.</b> <?= h($vars['plattform']) ?> kann solche Nachrichten blockieren und unser Konto sperren, und Werbung ohne Einladung kann abgemahnt werden. Nutze den Text nur per E-Mail oder Kontaktformular, wenn das Profil zu Kooperationen einlädt.</p><?php endif; ?>
+    <?php if ($row['email'] && $boxen): ?>
+    <form method="post" id="m-send" data-once data-confirm="Mail an <?= h($row['email']) ?> absenden? <?= $schon ? 'ACHTUNG: Du hast ' . h($row['name']) . ' am ' . mail_wann(reset($schon)['zeit']) . ' schon geschrieben.' : 'Ohne Zeitpunkt geht sie sofort raus.' ?>"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="mail"><input type="hidden" name="k_art" value="<?= h($p) ?>"><input type="hidden" name="k_id" value="<?= (int) $row['id'] ?>"><input type="hidden" name="nonce" value="<?= bin2hex(random_bytes(12)) ?>">
+      <?= mail_sender($boxen, $draft['wann'] ?? '') ?><div class="actions"><button name="action" value="send" class="btn"><?= !empty($draft['wann']) ? 'Einplanen' : 'Jetzt senden' ?></button></div></form>
+    <?php elseif ($row['email']): ?><p>Zum Senden von hier aus erst ein <a href="?p=mail&amp;box=new">Postfach verbinden</a>.</p><?php endif; ?>
     <div class="actions">
       <button type="button" class="btn ghost" data-copy="m-body">Text kopieren</button>
       <?php if ($row['email']): ?><a class="btn ghost" id="m-mailto" data-to="<?= h($row['email']) ?>" href="mailto:<?= h(rawurlencode($row['email'])) ?>?subject=<?= h(rawurlencode($subject)) ?>&amp;body=<?= h(rawurlencode($body)) ?>">In Mail-Programm öffnen</a><?php endif; ?>
       <form method="post" class="inline"><input type="hidden" name="csrf" value="<?= h($csrf) ?>"><input type="hidden" name="p" value="<?= $p ?>"><input type="hidden" name="id" value="<?= (int) $row['id'] ?>">
-        <button name="action" value="contacted" class="btn">Als angeschrieben markieren</button></form>
+        <button name="action" value="contacted" class="btn ghost">Als angeschrieben markieren</button></form>
     </div>
-    <p class="muted">Nichts wird automatisch verschickt. Du sendest selbst aus deinem Postfach und markierst den Kontakt danach.</p>
+    <p class="muted">„Als angeschrieben markieren“ brauchst du nur bei Kontaktformularen und anderen Wegen. Mails von hier und aus dem Webmail werden von selbst erkannt.</p>
   </div>
+  <div class="card"><div class="cardhead"><h2>Mailverlauf</h2></div><?= mail_rows($verlauf, 'Noch keine Mails mit diesem Kontakt.') ?></div>
+
+<?php
+// ===== E-Mails =====
+elseif ($p === 'mail'):
+    $mdb = mail_db();
+    $hidden = '<input type="hidden" name="csrf" value="' . h($csrf) . '"><input type="hidden" name="p" value="mail">';
+    $boxen = $mdb->query('SELECT * FROM a_postfach ORDER BY id')->fetchAll();
+    $draft = $_SESSION['mdraft'] ?? null;
+    unset($_SESSION['mdraft']);
+    if (isset($_GET['box'])):
+        $b = $_SESSION['mbox'] ?? [];
+        unset($_SESSION['mbox']);
+        $bid = (int) $_GET['box'];
+        foreach ($boxen as $x) if ((int) $x['id'] === $bid) $b += $x;
+        $b += ['email' => $boxen ? '' : 'hallo@vialnote.de', 'name' => 'Cetin von Vialnote', 'signatur' => MAIL_SIGNATUR, 'host' => MAIL_HOST, 'login' => '']; ?>
+  <div class="head"><h2 class="pagetitle"><?= $bid ? 'Postfach bearbeiten' : 'Postfach verbinden' ?></h2><a class="btn ghost" href="?p=mail">Zurück</a></div>
+  <p class="intro">Für ein Postfach, das es bei Timme schon gibt. Die Zugangsdaten sind dieselben wie im Webmail. Beim Speichern wird geprüft, ob Lesen und Senden klappt; dabei geht keine Mail raus.</p>
+  <form method="post" class="card form" data-once autocomplete="off"><?= $hidden ?><input type="hidden" name="id" value="<?= $bid ?>">
+    <div class="grid2"><label>E-Mail-Adresse<input type="email" name="email" value="<?= h($b['email']) ?>"<?= $bid ? ' readonly' : '' ?> required></label>
+    <label>Passwort des Postfachs<input type="password" name="pw" autocomplete="new-password"<?= $bid ? ' placeholder="unverändert"' : ' required' ?>></label></div>
+    <label>Absendername<input name="name" maxlength="40" value="<?= h($b['name']) ?>"></label>
+    <label>Signatur unter jeder Mail<textarea name="signatur" rows="5"><?= h($b['signatur']) ?></textarea></label>
+    <details><summary>Server und Benutzername (nur ändern, wenn das Postfach woanders liegt)</summary><div class="grid2"><label>Mailserver<input name="host" value="<?= h($b['host']) ?>"></label><label>Benutzername (leer = E-Mail-Adresse)<input name="login" value="<?= h($b['login'] === $b['email'] ? '' : $b['login']) ?>"></label></div></details>
+    <div class="actions"><button name="action" value="box_save" class="btn">Prüfen und speichern</button></div>
+    <p class="muted small">Das Passwort wird verschlüsselt auf dem Server gespeichert und nie wieder angezeigt.</p>
+  </form>
+  <?php if ($bid): ?><form method="post" data-confirm="Postfach hier entfernen? Zugangsdaten, geplante Mails und die Kopien der Mails im Dashboard werden gelöscht. Beim Anbieter bleibt alles bestehen."><?= $hidden ?><input type="hidden" name="id" value="<?= $bid ?>"><button name="action" value="box_del" class="link danger">Postfach entfernen</button></form><?php endif; ?>
+
+  <?php elseif (isset($_GET['id']) || isset($_GET['neu'])):
+        $m = null;
+        if (isset($_GET['id'])) {
+            $st = $mdb->prepare('SELECT * FROM a_mails WHERE id=?'); $st->execute([(int) $_GET['id']]);
+            $m = $st->fetch();
+            if ($m['neu']) $mdb->prepare('UPDATE a_mails SET neu=0 WHERE id=?')->execute([$m['id']]);
+        }
+        $ein = $m && $m['richtung'] === 'ein';
+        if ($draft && $draft['back'] !== ($m ? 'p=mail&id=' . (int) $m['id'] : 'p=mail&neu=1')) $draft = null;
+        $kname = '';
+        if ($m && isset(MAIL_KONTAKTE[$m['k_art'] ?? ''])) { $st = $db->prepare("SELECT name FROM a_{$m['k_art']} WHERE id=?"); $st->execute([$m['k_id']]); $kname = (string) $st->fetchColumn(); }
+        if ($m) usort($boxen, fn($a, $b) => ((int) $b['id'] === (int) $m['box']) <=> ((int) $a['id'] === (int) $m['box'])); ?>
+  <div class="head"><h2 class="pagetitle"><?= $m ? h($m['betreff'] ?: '(ohne Betreff)') : 'Neue Mail' ?></h2><a class="btn ghost" href="?p=mail<?= $m ? '&amp;t=' . ($ein ? 'ein' : ($m['status'] === 'geplant' ? 'plan' : 'aus')) : '' ?>">Zurück</a></div>
+  <?php if ($m): ?><div class="card"><p class="small">Von <b><?= h($m['von_name'] ?: $m['von']) ?></b><?= $m['von_name'] ? ' &lt;' . h($m['von']) . '&gt;' : '' ?> an <?= h($m['an']) ?><br><span class="muted"><?= $m['status'] === 'geplant' ? 'Geplant für ' : '' ?><?= h(mail_wann($m['zeit'])) ?> Uhr</span>
+    <?php if (!in_array($m['status'], ['eingang', 'gesendet'], true)): ?> <span class="tag <?= in_array($m['status'], ['fehler', 'unklar', 'unzustellbar'], true) ? 's-absage' : 's-geplant' ?>"><?= h(MAIL_STATUS[$m['status']] ?? '') ?></span><?php endif; ?>
+    <?php if ($kname !== ''): ?> · <a href="?p=<?= h($m['k_art']) ?>&amp;<?= $m['k_art'] === 'testers' ? 'edit' : 'contact' ?>=<?= (int) $m['k_id'] ?>">Kontakt: <?= h($kname) ?></a><?php endif; ?></p>
+    <?php if ($m['fehler']): ?><p class="late"><?= h($m['fehler']) ?></p><?php endif; ?>
+    <?php if ($m['spam']): ?><p class="late">Diese Mail lag im Spam-Ordner. Sei bei Links und Anhängen vorsichtig.</p><?php endif; ?>
+    <pre class="mailtext"><?= h($m['text']) ?></pre>
+    <?php if ($m['anhang']): ?><p class="small muted">Anhänge (im <a href="https://webmail.timmehosting.de" target="_blank" rel="noopener noreferrer">Webmail</a> öffnen): <?= h($m['anhang']) ?></p><?php endif; ?>
+    <?php if ($ein): ?><p class="small muted">Aus Sicherheit nur als reiner Text: Bilder werden nicht geladen, Links sind nicht anklickbar.</p><?php endif; ?>
+    <div class="actions"><?php if ($m['status'] === 'geplant'): ?><form method="post" class="inline"><?= $hidden ?><input type="hidden" name="id" value="<?= (int) $m['id'] ?>"><button name="action" value="stop" class="btn">Stoppen</button></form>
+      <?php elseif (in_array($m['status'], ['fehler', 'unklar', 'gestoppt'], true)): ?><form method="post" class="inline" data-once data-confirm="Jetzt an <?= h($m['an']) ?> senden? <?= $m['status'] === 'unklar' ? 'ACHTUNG: Die Mail kann schon angekommen sein. Dann bekommt der Empfänger sie doppelt.' : 'Sie geht sofort raus.' ?>"><?= $hidden ?><input type="hidden" name="id" value="<?= (int) $m['id'] ?>"><button name="action" value="again" class="btn">Jetzt senden</button></form><?php endif; ?>
+      <?php if ($m['status'] !== 'sendet'): ?><form method="post" class="inline" data-confirm="Mail hier löschen? Im Postfach selbst bleibt sie liegen."><?= $hidden ?><input type="hidden" name="id" value="<?= (int) $m['id'] ?>"><button name="action" value="mail_del" class="link danger">Löschen</button></form><?php endif; ?></div></div><?php endif; ?>
+  <?php if (!$boxen): ?><p class="card">Erst ein <a href="?p=mail&amp;box=new">Postfach verbinden</a>.</p>
+  <?php elseif (!$m || ($ein && $m['status'] === 'eingang') || $draft): ?>
+  <form method="post" class="card form" data-once data-confirm="Mail absenden? Ohne Zeitpunkt geht sie sofort raus."><?php if ($m): ?><div class="cardhead"><h2>Antworten</h2></div><?php endif; ?><?= $hidden ?><input type="hidden" name="id" value="<?= (int) ($m['id'] ?? 0) ?>"><input type="hidden" name="nonce" value="<?= bin2hex(random_bytes(12)) ?>">
+    <label>An<input type="email" name="an" value="<?= h($draft['an'] ?? $m['antwort_an'] ?? '') ?>" required></label>
+    <?php if ($m && $m['antwort_an'] !== $m['von']): ?><p class="late">Achtung: Die Antwort geht an eine andere Adresse, als die Mail gekommen ist. Das hat der Absender so eingestellt.</p><?php endif; ?>
+    <label>Betreff<input name="betreff" maxlength="200" value="<?= h($draft['betreff'] ?? ($m ? (preg_match('/^(re|aw):/i', (string) $m['betreff']) ? '' : 'Re: ') . $m['betreff'] : '')) ?>" required></label>
+    <label>Text<textarea name="text" rows="12" required><?= h($draft['text'] ?? '') ?></textarea></label>
+    <?= mail_sender($boxen, $draft['wann'] ?? '') ?><div class="actions"><button name="action" value="send" class="btn"><?= !empty($draft['wann']) ? 'Einplanen' : 'Jetzt senden' ?></button></div></form><?php endif; ?>
+
+  <?php else:
+        $tab = in_array($_GET['t'] ?? '', ['ein', 'aus', 'plan'], true) ? $_GET['t'] : 'kontakte';
+        // Angeschrieben und beantwortet je Kontakt; von Hand markierte (Kontaktformulare) zählen mit
+        $k = [];
+        foreach (['influencer' => 'Influencer', 'shops' => 'Shop'] as $art => $lbl) foreach ($db->query("SELECT k.id, k.name, k.status, k.letzter_kontakt, '$art' AS art, '$lbl' AS lbl,
+            (SELECT MIN(zeit) FROM a_mails m WHERE m.k_art='$art' AND m.k_id=k.id AND richtung='aus' AND status IN ('gesendet','unzustellbar')) AS raus,
+            (SELECT MAX(status='unzustellbar') FROM a_mails m WHERE m.k_art='$art' AND m.k_id=k.id) AS tot,
+            (SELECT MAX(zeit) FROM a_mails m WHERE m.k_art='$art' AND m.k_id=k.id AND richtung='ein' AND status='eingang') AS rein,
+            (SELECT MIN(zeit) FROM a_mails m WHERE m.k_art='$art' AND m.k_id=k.id AND status='geplant') AS plan FROM a_$art k")->fetchAll() as $r)
+            if ($r['raus'] || $r['plan'] || in_array($r['status'], ['angeschrieben', 'nachfassen', 'antwort', 'zusage', 'absage'], true)) $k[] = $r;
+        usort($k, fn($a, $b) => strcmp(max((string) $b['rein'], (string) $b['raus'], (string) $b['letzter_kontakt']), max((string) $a['rein'], (string) $a['raus'], (string) $a['letzter_kontakt'])));
+        $antw = array_filter($k, fn($r) => $r['rein'] || in_array($r['status'], ['antwort', 'zusage'], true));
+        $angeschr = array_filter($k, fn($r) => $r['raus'] || in_array($r['status'], ['angeschrieben', 'nachfassen', 'antwort', 'zusage', 'absage'], true));
+        $nPlan = (int) $mdb->query("SELECT COUNT(*) FROM a_mails WHERE status='geplant'")->fetchColumn(); ?>
+  <div class="head"><span></span><span><?php if ($boxen): ?><form method="post" class="inline" data-once><?= $hidden ?><button name="action" value="fetch" class="btn ghost">Jetzt abrufen</button></form> <a class="btn ghost" href="?p=mail&amp;neu=1">Neue Mail</a> <?php endif; ?><a class="btn<?= $boxen ? ' ghost' : '' ?>" href="?p=mail&amp;box=new">+ Postfach</a></span></div>
+  <?php if (!$boxen): ?><div class="card"><h2>Erstes Postfach verbinden</h2><p>Trag hallo@vialnote.de mit dem Passwort aus dem Webmail ein. Danach siehst du hier alle Mails, kannst antworten und Kontakte anschreiben.</p><a class="btn" href="?p=mail&amp;box=new">Postfach verbinden</a></div>
+  <?php else: ?><div class="chips mailboxes"><?php foreach ($boxen as $b): ?><a class="chip key-<?= $b['fehler'] ? 'miss' : 'ok' ?>" href="?p=mail&amp;box=<?= (int) $b['id'] ?>"><i class="keydot" aria-hidden="true"></i><?= h($b['email']) ?> <small class="muted"><?= $b['geprueft'] ? 'Stand ' . h(date('d.m. H:i', strtotime($b['geprueft']))) : 'erster Abruf läuft' ?></small></a><?php endforeach; ?></div>
+  <?php foreach ($boxen as $b) if ($b['fehler']): ?><p class="late"><?= h($b['email'] . ': ' . $b['fehler']) ?><?= $b['pause'] ? ' Der Abruf ist angehalten, bis du das Passwort neu einträgst.' : '' ?></p><?php endif; ?><?php endif; ?>
+  <div class="kpis mailkpis"><?php foreach ([['Angeschrieben', count($angeschr), 'kontakte'], ['Geantwortet', count($antw), 'kontakte'], ['Geplant', $nPlan, 'plan'], ['Ungelesen', $NC['mail'], 'ein']] as [$l, $n, $t]): ?><a class="card kpi" href="?p=mail&amp;t=<?= $t ?>"><span><?= $l ?></span><b><?= (int) $n ?></b></a><?php endforeach; ?></div>
+  <div class="seg mailtabs"><?php foreach (['kontakte' => 'Kontakte', 'ein' => 'Eingang', 'aus' => 'Gesendet', 'plan' => 'Geplant'] as $t => $l): ?><a href="?p=mail&amp;t=<?= $t ?>"<?= $tab === $t ? ' class="on" aria-current="page"' : '' ?>><?= $l ?></a><?php endforeach; ?></div>
+  <?php if ($tab === 'kontakte'): ?>
+  <div class="card tablewrap mailkontakte"><table><thead><tr><th>Kontakt</th><th>Status</th><th>Angeschrieben</th><th>Antwort</th><th>Geplant</th></tr></thead><tbody>
+    <?php foreach ($k as $r): ?><tr><td><a href="?p=<?= $r['art'] ?>&amp;contact=<?= (int) $r['id'] ?>"><?= h($r['name'] ?: '(leer)') ?></a><br><span class="muted small"><?= $r['lbl'] ?></span></td><td><span class="tag s-<?= h($r['status']) ?>"><?= h(OUTREACH_STATUS[$r['status']] ?? 'ohne') ?></span></td>
+      <td class="mono"><?= $r['raus'] ? h(date('d.m.Y', strtotime($r['raus']))) : ($r['letzter_kontakt'] && $r['status'] !== 'recherche' && $r['status'] !== 'entwurf' ? h(date('d.m.Y', strtotime($r['letzter_kontakt']))) . '<br><span class="muted small">von Hand</span>' : '–') ?><?= $r['tot'] ? '<br><span class="late small">unzustellbar</span>' : '' ?></td>
+      <td class="mono"><?= $r['rein'] ? h(date('d.m.Y', strtotime($r['rein']))) : (in_array($r['status'], ['antwort', 'zusage'], true) ? 'ja' : '–') ?></td><td class="mono"><?= $r['plan'] ? h(date('d.m. H:i', strtotime($r['plan']))) : '–' ?></td></tr><?php endforeach; ?>
+    <?php if (!$k): ?><tr><td colspan="5" class="muted">Noch niemand angeschrieben. Kontakte legst du unter <a href="?p=influencer">Influencer</a> oder <a href="?p=shops">Shops</a> an.</td></tr><?php endif; ?></tbody></table></div>
+  <?php else: $w = ['ein' => "richtung='ein'", 'aus' => "richtung='aus' AND status!='geplant'", 'plan' => "status='geplant'"][$tab]; ?>
+  <div class="card"><?= mail_rows($mdb->query("SELECT * FROM a_mails WHERE $w ORDER BY zeit " . ($tab === 'plan' ? 'ASC' : 'DESC') . ' LIMIT 200')->fetchAll(), ['ein' => 'Noch keine Mails.', 'aus' => 'Noch nichts gesendet.', 'plan' => 'Nichts geplant.'][$tab]) ?></div>
+  <?php endif; endif; ?>
 
 <?php
 // ===== Postfach: was Tester dem Bot schreiben =====

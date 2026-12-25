@@ -51,7 +51,7 @@ return [
     ],
     'influencer' => [
         'title' => 'Influencer', 'one' => 'Influencer', 'order' => "CASE status WHEN 'absage' THEN 1 ELSE 0 END, naechster_schritt IS NULL, naechster_schritt, id DESC",
-        'intro' => 'Kontakte und Status. Mails werden hier nur vorbereitet, verschickt wird aus deinem eigenen Postfach.',
+        'intro' => 'Kontakte und Status. Über „Mail“ schreibst du jemandem aus deinem Postfach, sofort oder zu einem geplanten Zeitpunkt. Wer geantwortet hat, siehst du unter E-Mails.',
         'outreach' => 'influencer',
         'fields' => [
             'name' => ['Name', 'text'],
@@ -63,6 +63,8 @@ return [
             'letzter_kontakt' => ['Letzter Kontakt', 'date'],
             'naechster_schritt' => ['Nächster Schritt am', 'date'],
             'deal' => ['Absprache (Code, Vergütung …)', 'text'],
+            'mail_betreff' => ['Eigener Betreff (statt Vorlage)', 'text'],
+            'mail_text' => ['Eigener Mail-Text (statt Vorlage)', 'textarea'],
             'notiz' => ['Notiz', 'textarea'],
         ],
         'list' => ['name', 'plattform', 'follower', 'status', 'naechster_schritt'],
