@@ -286,7 +286,7 @@ if ($method === 'POST') {
         // Steht die Gmail in der Play-Liste, geht die Einladung jetzt automatisch raus (nur einmal, nur bei erlaubter Mail).
         $auto = $action === 'play_ok' ? tester_auto_invite($id) : '';
         if (!empty($_POST['ajax'])) { http_response_code(204); exit; }
-        flash($action === 'invited' ? 'Als eingeladen markiert.' : 'Gmail als eingetragen markiert.' . (['gesendet' => ' Einladung automatisch per E-Mail gesendet.', 'fehlgeschlagen' => ' Die Einladungsmail ist fehlgeschlagen, bitte unten von Hand senden.', 'keine E-Mail' => ' Keine E-Mail erlaubt, bitte per WhatsApp einladen.'][$auto] ?? ''));
+        flash($action === 'invited' ? 'Als eingeladen markiert.' : 'Gmail als eingetragen markiert.' . (['gesendet' => ' Einladung automatisch per E-Mail gesendet.', 'fehlgeschlagen' => ' Die Einladungsmail ist fehlgeschlagen, bitte unten von Hand senden.', 'keine E-Mail' => ' Keine Mail rausgegangen: „Neuigkeiten über“ ist leer, bitte erst nachfragen oder per WhatsApp einladen.'][$auto] ?? ''));
         go("p=testers&invite=$id");
     }
 

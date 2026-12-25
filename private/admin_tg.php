@@ -121,8 +121,8 @@ const TESTER_DEFAULTS = [
     'tester_link_iphone' => 'https://testflight.apple.com/join/ZavQbuHC',
     'tester_link_android' => 'https://play.google.com/apps/internaltest/4700016886326301625',
     'tester_play_console' => 'https://play.google.com/console/u/1/developers/5245828836886194965/app/4976092659472400499/tracks/internal-testing?tab=testers',
-    'tester_text_iphone' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf dem iPhone:\n1. TestFlight aus dem App Store laden: https://apps.apple.com/app/testflight/id899247664\n2. Diesen Link öffnen: {link}\n3. „Akzeptieren“ und „Installieren“ tippen.\n\n🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo. Leg dafür in der App ein Konto an (Einstellungen, Konto) und antworte mir kurz mit der E-Mail dazu.\n\nFeedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
-    'tester_text_android' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, ein Tagebuch für Peptide, Vials und Körperwerte. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf Android:\n1. Diesen Link öffnen, angemeldet mit deinem Google-Konto {gmail}: {link}\n2. „Tester werden“ tippen.\n3. Dann „Bei Google Play herunterladen“ tippen und installieren.\n\n🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo. Leg dafür in der App ein Konto an (Einstellungen, Konto) und antworte mir kurz mit der E-Mail dazu.\n\nFalls der Link „nicht verfügbar“ sagt: kurz Bescheid geben, dann trage ich dich nach. Feedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
+    'tester_text_iphone' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, dein digitales Vial-Tagebuch für Plan, Vorrat, Körperwerte, Ernährung und Training. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf dem iPhone:\n1. TestFlight aus dem App Store laden: https://apps.apple.com/app/testflight/id899247664\n2. Diesen Link öffnen: {link}\n3. „Akzeptieren“ und „Installieren“ tippen.\n\n🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo. Leg dafür in der App ein Konto an (Einstellungen, Konto) und antworte mir kurz mit der E-Mail dazu.\n\nFeedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
+    'tester_text_android' => "Hey {vorname}! 👋\n\nIch hab eine App gebaut: Vialnote, dein digitales Vial-Tagebuch für Plan, Vorrat, Körperwerte, Ernährung und Training. Hast du Lust, sie vor dem Start zu testen?\n\nSo geht's auf Android:\n1. Diesen Link öffnen, angemeldet mit deinem Google-Konto {gmail}: {link}\n2. „Tester werden“ tippen.\n3. Dann „Bei Google Play herunterladen“ tippen und installieren.\n\n🎁 Als Dankeschön schenken wir dir ab dem Store-Start das erste Jahr Pro. Es endet von selbst, ohne Abo. Leg dafür in der App ein Konto an (Einstellungen, Konto) und antworte mir kurz mit der E-Mail dazu.\n\nFalls der Link „nicht verfügbar“ sagt: kurz Bescheid geben, dann trage ich dich nach. Feedback gern einfach als Antwort auf diese Nachricht. Danke dir! 🙏\nCetin",
 ];
 function tester_cfg(string $k): string { return ig_get($k) ?: TESTER_DEFAULTS[$k]; }
 
@@ -141,7 +141,8 @@ function tester_auto_invite(int $id): string
 {
     $db = db();
     $st = $db->prepare('SELECT * FROM a_testers WHERE id=?'); $st->execute([$id]);
-    if (!$t = $st->fetch()) return '';
+    $t = $st->fetch(); $st->closeCursor(); // sonst hält die offene Abfrage die Datenbank fest ("database is locked")
+    if (!$t) return '';
     if ((string) ($t['einladung_mail'] ?? '') !== '') return 'schon gesendet';
     if (!in_array($t['status'] ?? 'neu', ['neu', null], true)) return 'schon eingeladen'; // z. B. früher per WhatsApp
     if (($t['geraet'] ?? '') === 'android' && ($t['play_liste'] ?? '') !== 'ja') return 'wartet auf Play';

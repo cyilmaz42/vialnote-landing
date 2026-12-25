@@ -57,19 +57,22 @@ $done = ['ok' => true, 'kanal' => $kontakt === 'telegram' ? ig_get('tg_invite') 
 
 // Dieselbe Adresse nur einmal. Vorhandene Angaben bleiben, weil jeder eine fremde Adresse eintippen kann. Wurde ein Tester
 // noch nicht nach Telegram/E-Mail gefragt, kommt der Wunsch einmal in die Notiz, freischalten muss ihn Cetin.
+$db->exec('BEGIN IMMEDIATE'); // Dublettenprüfung, Zählen und Eintragen am Stück, sonst rutschen gleichzeitige Anmeldungen doppelt durch
 $st = $db->prepare("SELECT id, kontakt, notiz FROM a_testers WHERE lower(trim(konto_email)) IN (:k, :g) OR lower(trim(gmail)) IN (:k, :g) ORDER BY COALESCE(kontakt, '') = '' DESC LIMIT 1");
 $st->execute(['k' => $konto ?: $gmail, 'g' => $gmail ?: $konto]);
-if ($t = $st->fetch()) {
+$t = $st->fetch(); $st->closeCursor();
+if ($t) {
     if ((string) $t['kontakt'] === '' && !str_contains((string) $t['notiz'], 'Erneut eingetragen')) {
         $db->prepare("UPDATE a_testers SET notiz=?, updated_at=datetime('now') WHERE id=?")
             ->execute([trim($t['notiz'] . "\nErneut $note Bitte kurz nachfragen und dann „Neuigkeiten über“ setzen."), $t['id']]);
+        $db->exec('COMMIT');
         send_mail((string) cfg('mail_from'), 'Tester möchte Neuigkeiten', '<p>Ein bekannter Tester hat sich erneut eingetragen. Der Wunsch steht in seiner Notiz: <a href="' . cfg('site_url') . '/admin/?p=testers">Tester-Liste</a></p>',
             "Ein bekannter Tester hat sich erneut eingetragen. Der Wunsch steht in seiner Notiz:\n" . cfg('site_url') . '/admin/?p=testers');
     }
+    if ($db->inTransaction()) $db->exec('COMMIT');
     respond($done);
 }
 
-$db->exec('BEGIN IMMEDIATE'); // Zählen und Eintragen am Stück, sonst rutschen beim letzten Platz zwei durch
 if (tester_places()['frei'] < 1) respond(['ok' => false, 'error' => 'voll'], 409); // Bekannte Tester (oben) kommen trotzdem durch
 
 $db->prepare("INSERT INTO a_testers (name, geraet, gmail, konto_email, kontakt, play_liste, status, notiz, ip_hash) VALUES (?,?,?,?,?,?,?,?,?)")
