@@ -64,6 +64,11 @@ try:
     assert signup(kontakt='')['error'] == 'kontakt' and signup(konto_email='')['error'] == 'konto_email'
     assert signup() == {'ok': True, 'kanal': ''} and signup(name='Fremd', kontakt='telegram')['ok']
     assert sql("SELECT name, kontakt FROM a_testers WHERE konto_email='anna@example.com'") == [('Anna', 'mail')], 'Doppelte Adresse ändert nichts'
+    # Handynummer ist freiwillig, wird geprüft und nur bei neuen Testern gespeichert
+    assert signup(konto_email='tel@example.com', telefon='12')['error'] == 'telefon' and signup(konto_email='tel@example.com', telefon='ruf 0171 234567')['error'] == 'telefon'
+    assert signup(konto_email='tel@example.com', telefon='+49 171 2345678')['ok'] and signup(telefon='0171 999999')['ok']
+    assert sql("SELECT telefon FROM a_testers WHERE konto_email IN ('tel@example.com', 'anna@example.com') ORDER BY id") == [(None,), ('+49 171 2345678',)]
+    sql("DELETE FROM a_testers WHERE konto_email='tel@example.com'")
 
     assert 'nicht nach einem Bot-Token' in post('tg_connect', tg_token='quatsch')
     assert 'Unauthorized' in post('tg_connect', tg_token='1' + TOKEN) and not sql("SELECT 1 FROM a_settings WHERE k='tg_token'")

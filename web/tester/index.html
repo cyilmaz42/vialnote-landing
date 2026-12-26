@@ -113,6 +113,7 @@ a#tg{display:flex;align-items:center;justify-content:center;box-sizing:border-bo
 </fieldset>
 <label class="l" id="gm" hidden>Google-Adresse deines Play Store<span class="hint">So findest du sie: Play Store öffnen, oben rechts auf dein Profilbild tippen. Die E-Mail-Adresse steht unter deinem Namen, meistens endet sie auf @gmail.com.</span><input class="field" name="gmail" type="email" autocomplete="email" placeholder="name@gmail.com" maxlength="254"></label>
 <label class="l">E-Mail<span class="hint" id="mh">Dorthin schicken wir dir den Link. Leg dein Konto in der App mit derselben Adresse an, dann können wir dir das Jahr Pro freischalten.</span><input class="field" name="konto_email" type="email" autocomplete="email" placeholder="du@beispiel.de" maxlength="254"></label>
+<label class="l">Handynummer (freiwillig)<span class="hint">Nur falls wir dich per E-Mail nicht erreichen. Dann melden wir uns per Anruf oder WhatsApp.</span><input class="field" name="telefon" type="tel" inputmode="tel" autocomplete="tel" placeholder="0171 2345678" maxlength="24" pattern="\+?[0-9 \(\)\/\-]{6,24}"></label>
 <fieldset class="dev"><legend>Wo möchtest du Neuigkeiten zum Test lesen?</legend>
 <label><input type="radio" name="kontakt" value="telegram" required> Telegram</label>
 <label><input type="radio" name="kontakt" value="mail"> E-Mail</label>
@@ -120,7 +121,7 @@ a#tg{display:flex;align-items:center;justify-content:center;box-sizing:border-bo
 </fieldset>
 <input name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
 <label class="consent"><input type="checkbox" name="adult" required> <span>Ich bin mindestens 18 Jahre alt.</span></label>
-<label class="consent"><input type="checkbox" name="consent" required> <span>Ich bin einverstanden, dass Vialnote meine Angaben speichert und mich per E-Mail und, wenn ich das wähle, über den Telegram-Kanal zum Test kontaktiert. Bei Android wird meine Google-Adresse in die Testerliste bei Google Play eingetragen. Widerruf jederzeit per Mail an hallo@vialnote.de. Mehr in der <a href="/datenschutz.html#tester">Datenschutzerklärung</a>.</span></label>
+<label class="consent"><input type="checkbox" name="consent" required> <span>Ich bin einverstanden, dass Vialnote meine Angaben speichert und mich per E-Mail, über eine freiwillig angegebene Handynummer (Anruf oder WhatsApp) und, wenn ich das wähle, über den Telegram-Kanal zum Test kontaktiert. Bei Android wird meine Google-Adresse in die Testerliste bei Google Play eingetragen. Widerruf jederzeit per Mail an hallo@vialnote.de. Mehr in der <a href="/datenschutz.html#tester">Datenschutzerklärung</a>.</span></label>
 <button type="submit" class="btn">Als Tester eintragen</button>
 <div class="msg" role="status" aria-live="polite"></div>
 <a class="btn" id="tg" target="_blank" rel="noopener" hidden>Telegram-Kanal öffnen</a>
@@ -134,6 +135,6 @@ a#tg{display:flex;align-items:center;justify-content:center;box-sizing:border-bo
 </ul>
 <p style="font-size:13px;color:#A3A8C3;margin-top:40px"><a href="/impressum.html" style="color:inherit">Impressum</a> · <a href="/datenschutz.html" style="color:inherit">Datenschutz</a></p>
 </main>
-<script src="tester.js?v=8"></script>
+<script src="tester.js?v=9"></script>
 </body>
 </html>
