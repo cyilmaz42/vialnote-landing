@@ -7,6 +7,7 @@ declare(strict_types=1);
 const MAIL_HOST = 'k19j61.meinserver.io'; // Timme: nur dieser Name steht im Zertifikat, nicht mail.vialnote.de
 const MAIL_SIGNATUR = "LuminexSolutions GbR\nGesellschafter: Cetin Yilmaz, Selma Inal Yilmaz\nKleiststr. 31a, 53757 Sankt Augustin\nhttps://www.vialnote.de/impressum.html";
 const MAIL_MAX = 300000;      // so viele Bytes je Mail werden geladen, Anhänge bleiben im Postfach
+const MAIL_HTML_MAX = 3000000; // dasselbe beim Öffnen einer Mail, damit eingebettete Bilder dabei sind
 const MAIL_ERST_TAGE = 90;    // so weit reicht der erste Abruf zurück
 const MAIL_SPAET_STD = 24;    // geplante Mails, die später dran wären, gehen nicht mehr von selbst raus
 const MAIL_KONTAKTE = ['influencer' => ['email'], 'shops' => ['email'], 'testers' => ['konto_email', 'gmail']];
@@ -30,6 +31,8 @@ function mail_db(): PDO
     $db->exec("CREATE TABLE IF NOT EXISTS a_mails (id INTEGER PRIMARY KEY AUTOINCREMENT, box INTEGER NOT NULL, richtung TEXT NOT NULL, msgid TEXT NOT NULL, bezug TEXT, von_name TEXT, von TEXT, an TEXT, antwort_an TEXT,
         betreff TEXT, text TEXT, anhang TEXT, zeit TEXT NOT NULL, status TEXT NOT NULL, fehler TEXT, neu INTEGER NOT NULL DEFAULT 0, spam INTEGER NOT NULL DEFAULT 0,
         k_art TEXT, k_id INTEGER, k_status TEXT, nonce TEXT UNIQUE, claimed INTEGER, UNIQUE (box, richtung, msgid))");
+    // Gestaltete Fassung, erst beim Öffnen geholt; leer = die Mail ist reiner Text
+    $db->exec('CREATE TABLE IF NOT EXISTS a_mail_html (id INTEGER PRIMARY KEY, html TEXT NOT NULL)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mails_k ON a_mails(k_art, k_id)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mails_zeit ON a_mails(richtung, zeit)');
     $ok = true;
@@ -202,10 +205,10 @@ function mime_addr(string $v): array
 }
 function mime_text(string $html): string
 {
-    $t = (string) preg_replace(['#<(style|script|head|title)\b.*?</\1\s*>#is', '#\s+#', '#<br\b[^>]*>|</(p|div|tr|li|h\d|blockquote)\s*>#i'], ['', ' ', "\n"], $html);
+    $t = (string) preg_replace(['#<(style|script|title)\b(?:[^<]++|<(?!/\1))*+(?:</\1[^>]*>)?#i', '#\s+#', '#<br\b[^>]*(?:>|\z)|</(p|div|tr|li|h\d|blockquote)\s*>#i'], ['', ' ', "\n"], $html);
     return html_entity_decode(strip_tags($t), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 }
-/** Sammelt Text und Anhangsnamen. HTML wird zu reinem Text, es wird nie etwas ausgeführt oder nachgeladen. */
+/** Sammelt Text, Anhangsnamen, rohes HTML und dessen eingebettete Bilder. Das rohe HTML darf nur durch mail_rahmen() auf eine Seite. */
 function mime_walk(string $raw, array &$o, int $tiefe = 0): void
 {
     if ($tiefe > 6 || ++$o['teile'] > 60) return;
@@ -218,6 +221,8 @@ function mime_walk(string $raw, array &$o, int $tiefe = 0): void
     }
     $disp = $h['content-disposition'] ?? '';
     $file = mime_param($disp, 'filename') ?: mime_param($type, 'name');
+    if (preg_match('#^image/(png|jpe?g|gif|webp)$#', $kind) && preg_match('/<([^<>]+)>/', $h['content-id'] ?? '', $c) && stripos($h['content-transfer-encoding'] ?? '', 'base64') !== false)
+        $o['bilder']['cid:' . $c[1]] = "data:$kind;base64," . preg_replace('#[^A-Za-z0-9+/=]+#', '', $body);
     if ($file !== '' || stripos($disp, 'attachment') === 0 || !in_array($kind, ['text/plain', 'text/html'], true)) {
         if (!str_starts_with($kind, 'message/delivery') && $kind !== 'text/rfc822-headers') $o['anhang'][] = mb_substr(mime_words(preg_match("/^[\w-]*'[\w-]*'(.*)$/", $file, $m) ? rawurldecode($m[1]) : $file) ?: $kind, 0, 120);
         return;
@@ -225,18 +230,18 @@ function mime_walk(string $raw, array &$o, int $tiefe = 0): void
     $enc = strtolower(trim($h['content-transfer-encoding'] ?? ''));
     if ($enc === 'base64') $body = (string) base64_decode($body);
     elseif ($enc === 'quoted-printable') $body = quoted_printable_decode($body);
-    $cs = mime_param($type, 'charset') ?: 'UTF-8';
+    $cs = mime_param($type, 'charset') ?: ($kind === 'text/html' && preg_match('/<meta\b[^>]{0,200}?charset\s*=\s*["\']?([\w-]+)/i', $body, $c) ? $c[1] : 'UTF-8');
     if (strcasecmp($cs, 'UTF-8') !== 0) {
         try { $body = mb_convert_encoding($body, 'UTF-8', $cs); }
         catch (ValueError $e) { $body = @iconv($cs, 'UTF-8//IGNORE', $body) ?: mb_convert_encoding($body, 'UTF-8', 'Windows-1252'); }
     }
     $body = mb_scrub($body);
-    if ($kind === 'text/html') $o['html'] .= mime_text($body); else $o['text'] .= $body;
+    if ($kind === 'text/html') { $o['html'] .= mime_text($body); $o['roh'] .= $body; } else $o['text'] .= $body;
 }
 function mail_parse(string $raw): array
 {
     [$h] = mime_split($raw);
-    $o = ['text' => '', 'html' => '', 'anhang' => [], 'teile' => 0];
+    $o = ['text' => '', 'html' => '', 'roh' => '', 'bilder' => [], 'anhang' => [], 'teile' => 0];
     mime_walk($raw, $o);
     $text = trim($o['text']) !== '' ? $o['text'] : $o['html'];
     $text = trim((string) preg_replace(["/\r\n?/", '/[\x00-\x08\x0B-\x1F\x7F]/', "/[ \t]+\n/", "/\n{4,}/"], ["\n", '', "\n", "\n\n\n"], $text));
@@ -244,7 +249,7 @@ function mail_parse(string $raw): array
     preg_match_all('/<[^<>\s]{1,250}>/', ($h['in-reply-to'] ?? '') . ' ' . ($h['references'] ?? ''), $ref);
     $bounce = stripos($h['content-type'] ?? '', 'multipart/report') === 0 || preg_match('/^(mailer-daemon|postmaster)@/', $von);
     $auto = $bounce || !in_array(strtolower(trim(explode(';', $h['auto-submitted'] ?? 'no')[0])), ['no', ''], true) || isset($h['x-autoreply']) || in_array(strtolower($h['precedence'] ?? ''), ['auto_reply', 'bulk', 'junk'], true);
-    return ['msgid' => preg_match('/<[^<>\s]{1,250}>/', $h['message-id'] ?? '', $m) ? mb_scrub($m[0]) : '', 'bezug' => array_slice(array_unique(array_map('mb_scrub', $ref[0])), 0, 50),
+    return ['html' => strtr($o['roh'], $o['bilder']), 'msgid' => preg_match('/<[^<>\s]{1,250}>/', $h['message-id'] ?? '', $m) ? mb_scrub($m[0]) : '', 'bezug' => array_slice(array_unique(array_map('mb_scrub', $ref[0])), 0, 50),
         'von_name' => mb_substr($name, 0, 150), 'von' => $von, 'an' => mime_addr($h['to'] ?? '')[1], 'antwort_an' => mime_addr($h['reply-to'] ?? '')[1] ?: $von,
         'betreff' => mb_substr(mime_words($h['subject'] ?? ''), 0, 300), 'text' => mb_substr($text, 0, 50000), 'anhang' => implode(', ', array_slice($o['anhang'], 0, 20)), 'auto' => $auto, 'bounce' => (bool) $bounce];
 }
@@ -345,16 +350,50 @@ function mail_fetch_box(array $box): array
     return [$n, $alles];
 }
 
+/** Gestaltete Fassung einer eingegangenen Mail, beim ersten Öffnen aus dem Postfach geholt. '' = reiner Text, null = im Postfach nicht (mehr) zu finden. */
+function mail_html(array $m, array $box): ?string
+{
+    $st = mail_db()->prepare('SELECT html FROM a_mail_html WHERE id=?');
+    $st->execute([$m['id']]);
+    if (($html = $st->fetchColumn()) !== false) return $html;
+    if ($box['pause'] || !preg_match('/^<[\x21-\x7E]+>$/', $m['msgid'])) return null; // nur druckbares ASCII darf in den IMAP-Befehl
+    try {
+        $s = imap_open_box($box);
+        $ordner = $m['spam'] ? imap_folders($s)['spam'] : 'INBOX';
+        if ($ordner === null) return null;
+        imap_do($s, 'EXAMINE "' . $ordner . '"');
+        if (!preg_match('/^\* SEARCH (\d+)/mi', imap_do($s, 'UID SEARCH HEADER Message-ID "' . addcslashes($m['msgid'], '"\\') . '"')[0], $u)) return null;
+        $neu = mail_parse(imap_do($s, "UID FETCH $u[1] (BODY.PEEK[]<0." . MAIL_HTML_MAX . '>)')[1][0] ?? '');
+        if ($neu['von'] !== $m['von']) return null; // fremde Mail mit derselben Kennung
+        mail_db()->prepare('INSERT OR REPLACE INTO a_mail_html (id, html) VALUES (?,?)')->execute([$m['id'], $neu['html']]);
+        return $neu['html'];
+    } catch (MailFehler $e) { error_log("Mail {$m['id']}: " . $e->getMessage()); return null; }
+}
+/** Lädt die Mail Bilder aus dem Netz? Dann sähe der Absender, dass sie geöffnet wurde. */
+function mail_netzbilder(string $html): bool { return (bool) preg_match('~\b(?:src|srcset|background)\s*=\s*["\']?\s*(?:https?:)?//|url\(\s*(?:["\']|&quot;|&#39;)?\s*(?:https?:)?//~i', html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8')); }
+/** Fremdes HTML für <iframe sandbox srcdoc>. Schutz: Der Rahmen hat keine Skripte und keine Herkunft (kein Zugriff auf Admin und Sitzung), die CSP hier sperrt alles außer Stilen und Bildern. */
+function mail_rahmen(string $html, bool $bilder): string
+{
+    // link/meta/base der Mail könnten Verbindungen aufbauen oder Regeln ändern, target würde Links im Rahmen öffnen
+    $html = (string) preg_replace(['#<(?:link|meta|base)\b[^>]*(?:>|\z)#i', '#(<a(?:rea)?\b[^<>]*?)\starget\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)#i'], ['', '$1'], $html);
+    return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:' . ($bilder ? ' https:; upgrade-insecure-requests' : '')
+        . '"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank"><style>body{margin:16px;background:#fff;color:#1C2238;font:16px/1.5 -apple-system,\'Segoe UI\',Roboto,Arial,sans-serif;overflow-wrap:break-word}img,table{max-width:100%!important}input,button,select,textarea,video,audio,iframe,object,embed{display:none!important}</style></head>' . $html;
+}
+/** Text maskieren und Internetadressen anklickbar machen. Links im Rohtext suchen und erst danach maskieren, sonst zerschneidet das Satzzeichen-Ende ein &amp; */
+function mail_links(string $t, string $attr): string
+{
+    return implode('', array_map(function (string $x, int $i) use ($attr): string {
+        $x = htmlspecialchars($x, ENT_QUOTES, 'UTF-8');
+        return $i % 2 ? "<a href=\"$x\" $attr>$x</a>" : $x;
+    }, $p = preg_split('#(https?://[^\s<>"]*[^\s<>".,;:!?)])#', $t, -1, PREG_SPLIT_DELIM_CAPTURE), array_keys($p)));
+}
+
 // ---------- Versand ----------
 /** HTML-Fassung: gleicher Wortlaut wie die Textfassung, dazu Logo und abgesetzte Signatur. Bewusst schlicht, damit es ein persönlicher Brief bleibt. */
 function mail_brief(string $text): string
 {
     $font = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif";
-    // Links im Rohtext suchen und erst danach maskieren, sonst zerschneidet das Satzzeichen-Ende ein &amp;
-    $w = fn(string $t) => nl2br(implode('', array_map(function (string $x, int $i): string {
-        $x = htmlspecialchars($x, ENT_QUOTES, 'UTF-8');
-        return $i % 2 ? "<a href=\"$x\" style=\"color:#2F66F0\">$x</a>" : $x;
-    }, $p = preg_split('#(https?://[^\s<>"]*[^\s<>".,;:!?)])#', trim($t), -1, PREG_SPLIT_DELIM_CAPTURE), array_keys($p))));
+    $w = fn(string $t) => nl2br(mail_links(trim($t), 'style="color:#2F66F0"'));
     $t = explode("\n-- \n", mb_scrub($text, 'UTF-8'));
     $sig = count($t) > 1 ? $w((string) array_pop($t)) : '';
     $body = $w(implode("\n-- \n", $t));
