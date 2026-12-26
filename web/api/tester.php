@@ -82,6 +82,7 @@ $db->prepare("INSERT INTO a_testers (name, telefon, geraet, gmail, konto_email, 
 $db->exec('COMMIT');
 // iPhone bekommt den TestFlight-Link sofort; Android auch, wenn die Google-Gruppe eingerichtet ist, sonst erst nach „Ist eingetragen“ (Play-Liste).
 $invite = tester_auto_invite((int) $db->lastInsertId());
+try { tester_pro_auto(); } catch (Throwable $e) { error_log('tester_pro_auto: ' . $e->getMessage()); } // hat schon ein bestätigtes App-Konto: Pro gleich freischalten
 
 // Kurze Info an uns, ohne Name/Adresse in der Mail.
 $devName = $dev === 'android' ? 'Android' : 'iPhone';

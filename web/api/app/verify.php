@@ -8,6 +8,8 @@ if ($t !== '') {
     $st = app_db()->prepare('UPDATE app_users SET verified=1 WHERE verify_token=?');
     $st->execute([$t]);
     $ok = $st->rowCount() > 0;
+    // Tester bekommen jetzt gleich Pro geschenkt; ein Fehler dabei darf die Bestätigung nicht stören, der Cron holt es nach.
+    if ($ok) try { require __DIR__ . '/../../../private/admin_ig.php'; require __DIR__ . '/../../../private/admin_tg.php'; tester_pro_auto(); } catch (Throwable $e) { error_log('tester_pro_auto: ' . $e->getMessage()); }
 }
 // Diese Schemata kennen die schon installierten Versionen: iOS die Bundle-ID, Android „vialnote“ (app.json).
 $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
