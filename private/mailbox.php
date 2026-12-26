@@ -403,8 +403,9 @@ function mail_brief(string $text, bool $knoepfe = false): string
         $name = ['apps.apple.com' => 'TestFlight laden', 'testflight.apple.com' => 'Vialnote in TestFlight öffnen', 'groups.google.com' => 'Testgruppe öffnen', 'play.google.com' => 'Bei Google Play öffnen'][parse_url($m[2], PHP_URL_HOST)] ?? 'Link öffnen';
         return htmlspecialchars($m[1], ENT_QUOTES, 'UTF-8') . "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:10px 0 6px\"><tr><td bgcolor=\"#2F66F0\" style=\"border-radius:999px;background:#2F66F0\">"
             . "<a href=\"$u\" style=\"display:inline-block;padding:12px 24px;$font;font-size:16px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:999px\">$name</a></td></tr></table>"
-            . "<span style=\"font-size:13px;line-height:1.5;color:#636A88\">Knopf geht nicht? <a href=\"$u\" style=\"color:#636A88;word-break:break-all\">$u</a></span>";
+            . "<span style=\"display:block;padding-bottom:10px;font-size:13px;line-height:1.5;color:#636A88\">Knopf geht nicht? <a href=\"$u\" style=\"color:#636A88;word-break:break-all\">$u</a></span>";
     }, explode("\n", trim(implode("\n-- \n", $t)))));
+    $body = str_replace("</span><br />\n", "</span>\n", $body); // der Knopf-Block bringt seinen Abstand selbst mit
     $sig = $sig === '' ? '' : "<tr><td style=\"padding:0 28px\"><div style=\"border-top:1px solid #E3E7F2;font-size:0;line-height:0\">&nbsp;</div></td></tr><tr><td style=\"padding:16px 28px 26px;$font;font-size:13px;line-height:1.6;color:#636A88;word-break:break-word\">$sig</td></tr>";
     return <<<HTML
 <!doctype html>
