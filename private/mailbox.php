@@ -395,12 +395,15 @@ function mail_brief(string $text, bool $knoepfe = false): string
 {
     $font = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif";
     $w = fn(string $t) => nl2br(mail_links(trim($t), 'style="color:#2F66F0"'));
-    $t = explode("\n-- \n", mb_scrub($text, 'UTF-8'));
+    $text = mb_scrub($text, 'UTF-8');
+    // Eingerückter Hinweis in Klammern unter einem Schritt gehört zum Schritt, also vor dessen Knopf
+    if ($knoepfe) $text = (string) preg_replace('#^(\d+\.\s.*?):?[ \t]*(https?://\S+)\n[ \t]+(\(.*\))[ \t]*$#mu', '$1 $3: $2', $text);
+    $t = explode("\n-- \n", $text);
     $sig = count($t) > 1 ? $w((string) array_pop($t)) : '';
     $body = implode("<br />\n", array_map(function (string $z) use ($w, $knoepfe, $font): string {
-        if (!$knoepfe || !preg_match('#^(\d+\.\s.*?):?\s*(https?://[^\s<>"]+)$#u', trim($z), $m)) return $w($z);
+        if (!$knoepfe || !preg_match('#^(\d+\.\s.*?[^\s(:]):?\s+(https?://[^\s<>"]*[^\s<>".,;:!?)])[.,;:!?)]*$#u', trim($z), $m)) return $w($z);
         $u = htmlspecialchars($m[2], ENT_QUOTES, 'UTF-8');
-        $name = ['apps.apple.com' => 'TestFlight laden', 'testflight.apple.com' => 'Vialnote in TestFlight öffnen', 'groups.google.com' => 'Testgruppe öffnen', 'play.google.com' => 'Bei Google Play öffnen'][parse_url($m[2], PHP_URL_HOST)] ?? 'Link öffnen';
+        $name = ['apps.apple.com' => 'TestFlight laden', 'testflight.apple.com' => 'Vialnote in TestFlight öffnen', 'groups.google.com' => 'Testgruppe beitreten', 'play.google.com' => 'Bei Google Play öffnen'][parse_url($m[2], PHP_URL_HOST)] ?? 'Link öffnen';
         return htmlspecialchars($m[1], ENT_QUOTES, 'UTF-8') . "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:10px 0 6px\"><tr><td bgcolor=\"#2F66F0\" style=\"border-radius:999px;background:#2F66F0\">"
             . "<a href=\"$u\" style=\"display:inline-block;padding:12px 24px;$font;font-size:16px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:999px\">$name</a></td></tr></table>"
             . "<span style=\"display:block;padding-bottom:10px;font-size:13px;line-height:1.5;color:#636A88\">Knopf geht nicht? <a href=\"$u\" style=\"color:#636A88;word-break:break-all\">$u</a></span>";

@@ -198,6 +198,8 @@ try:
     assert '>TestFlight laden</a>' in html and '>Vialnote in TestFlight öffnen</a>' in html and html.count('Knopf geht nicht?') == 2 and '1. TestFlight aus dem App Store laden<table' in html, 'Schritte mit Knopf, Link bleibt sichtbar'
     assert 'Knopf geht nicht' not in email.message_from_bytes(smtp_in[n + 1][1], policy=email.policy.default).get_body(('html',)).get_content() and 'https://testflight.apple.com/join/' in t.get_body(('plain',)).get_content()
     assert sql("SELECT status FROM a_testers WHERE konto_email='tina@example.com'") == [('eingeladen',)] and 'Neuer Tester: iPhone' in str(email.message_from_bytes(smtp_in[n + 1][1], policy=email.policy.default)['subject'])
+    b = subprocess.run(['php', '-r', 'function cfg($k){return null;} function db(){} require $argv[1]; echo mail_brief("1. Laden: https://ex.de/a?b=1&c=2.\n2. Los (https://ex.de/x)\nPS: https://ex.de/ps", true);', str(ROOT / 'private/mailbox.php')], capture_output=True, text=True).stdout
+    assert b.count('Knopf geht nicht?') == 1 and 'href="https://ex.de/a?b=1&amp;c=2"' in b and 'c=2."' not in b and '<a href="https://ex.de/ps"' in b, 'Satzzeichen nach dem Link gehören nicht zum Knopf'
     # Lehnt der Mailserver ab und PHP mail() geht hier auch nicht, bleibt der Tester auf „neu“ (Einladung von Hand)
     mode['rcpt'] = '550 nein'; signup('tom@example.com'); mode['rcpt'] = '250 ok'
     assert sql("SELECT status, einladung_mail FROM a_testers WHERE konto_email='tom@example.com'") == [('neu', None)]

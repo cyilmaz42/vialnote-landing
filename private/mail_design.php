@@ -35,7 +35,8 @@ HTML;
  *  Klappt es nicht (kein Postfach, Anmeldung, Server weg), geht die Mail wie bisher über send_mail(): lieber doppelt als gar nicht. */
 function site_mail(string $to, string $subject, string $html, string $text): bool
 {
-    if (!cfg('mail_log') && filter_var($to, FILTER_VALIDATE_EMAIL)) try { // geprüfte Adresse: nichts davon kann einen SMTP-Befehl einschleusen
+    // mail_tpl.php geladen, mailbox.php noch nicht: Nachladen gäbe einen Abbruch (beide haben mail_html), dann gleich der alte Weg
+    if (!cfg('mail_log') && filter_var($to, FILTER_VALIDATE_EMAIL) && (function_exists('mail_db') || !function_exists('mail_html'))) try { // geprüfte Adresse: nichts davon kann einen SMTP-Befehl einschleusen
         require_once __DIR__ . '/mailbox.php';
         $st = mail_db()->prepare('SELECT * FROM a_postfach WHERE lower(email)=? AND pause=0');
         $st->execute([strtolower((string) cfg('mail_from'))]);
