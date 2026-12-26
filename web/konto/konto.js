@@ -1268,7 +1268,7 @@
       if (!(lv >= 0) || lv > m) return k ? `In der offenen Packung können 0 bis ${k.say(m)} sein.` : `Im offenen Vial können 0 bis ${de(m)} mg sein.`;
       const rows = [];
       for (const g of stock) { const c = Math.round(num(g.count)), gm = num(g.mg); if (!c) continue; if (!(c > 0) || !(gm > 0)) return 'Bitte im Lager Anzahl und Inhalt prüfen.'; rows.push({ mg: gm, count: c }); }
-      const macSet = k ? VNF.MACROS.map((x) => x[0]).filter((x) => macIn[x].value.trim()) : [], macPer = nutNum(macIn.per.value), macV = (x) => (/^[\d.,\s]+$/.test(macIn[x].value.trim()) ? nutNum(macIn[x].value) : NaN);
+      const macSet = k && !macSec.hidden ? VNF.MACROS.map((x) => x[0]).filter((x) => macIn[x].value.trim()) : [], macPer = nutNum(macIn.per.value), macV = (x) => (/^[\d.,\s]+$/.test(macIn[x].value.trim()) ? nutNum(macIn[x].value) : NaN);
       if (macSet.some((x) => !(macV(x) >= 0 && macV(x) <= 10000))) return 'Bitte bei Kalorien, Eiweiß, Kohlenhydraten und Fett nur Zahlen eintragen.';
       if (macSet.length && !(macPer > 0)) return `Bitte eintragen, für welche Menge die Nährwerte gelten (${k.unit}).`;
       if (macSet.length && (real() === 'powder' || real() === 'gel') && macSet.filter((x) => x !== 'kcal').reduce((n, x) => n + macV(x), 0) > macPer * 1.01) return 'Eiweiß, Kohlenhydrate und Fett sind zusammen mehr als die Menge, für die sie gelten. Bitte vergleiche beides mit der Packung.';
