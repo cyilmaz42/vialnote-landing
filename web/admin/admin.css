@@ -413,6 +413,8 @@ tr.grp th{padding-top:22px;font-size:13px;color:var(--text)}a.ext{white-space:no
 .maillist{list-style:none;margin:0;padding:0}.maillist li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.maillist li:last-child{border:0}
 .maillist a{flex:1;min-width:0;display:flex;gap:12px;color:var(--text)}.maillist a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mwer{flex:0 0 34%}.mbet{flex:1;color:var(--muted)}
 .maillist .neu .mwer,.maillist .neu .mbet{font-weight:700;color:var(--text)}.maillist time{white-space:nowrap}
+.mailrahmen{display:block;width:100%;height:75vh;min-height:320px;border:0;border-radius:14px;background:#fff;margin:14px 0}
+.mailhinweis{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin:14px 0 0}
 .mailtext{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.55;margin:14px 0}
 @media(max-width:560px){.maillist li{flex-wrap:wrap;gap:4px 10px}.maillist a{flex:1 0 100%;flex-direction:column;gap:2px}.mwer{flex:none}.mailtabs a{padding:6px 9px}}
 .mailkontakte .muted{white-space:nowrap}#m-send{margin-bottom:12px}

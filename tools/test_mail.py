@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Testet den E-Mail-Bereich gegen einen nachgebauten IMAP- und SMTP-Server. Es geht keine echte Mail raus.
 Usage: python3 tools/test_mail.py [--serve]"""
-import base64, email, email.policy, http.cookiejar, os, re, socketserver, sqlite3, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
+import base64, email, html as html_mod, email.policy, http.cookiejar, os, re, socketserver, sqlite3, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -25,6 +25,7 @@ class Imap(socketserver.StreamRequestHandler):
             elif cmd.startswith('EXAMINE'): cur = boxes[cmd.split('"')[1]]; w(f'* {len(cur)} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n')
             elif cmd.startswith('UID SEARCH UID'): a = int(re.search(r'UID (\d+):', cmd)[1]); w('* SEARCH ' + ' '.join(str(i) for i in range(1, len(cur) + 1) if i >= a or i == len(cur)) + '\r\n')
             elif cmd.startswith('UID SEARCH SINCE'): w('* SEARCH' + ''.join(f' {i + 1}' for i in range(len(cur))) + '\r\n')
+            elif cmd.startswith('UID SEARCH HEADER'): q = cmd.split('"')[1]; w('* SEARCH' + ''.join(f' {i + 1}' for i, x in enumerate(cur) if f'Message-ID: {q}'.encode() in x[0]) + '\r\n')
             elif cmd.startswith('UID FETCH') and b'VERWEIGERT' in cur[int(cmd.split()[2]) - 1][0]: w(f'{tag} NO geht nicht\r\n'); continue
             elif cmd.startswith('UID FETCH'):
                 i = int(cmd.split()[2]); raw, seen = cur[i - 1]; raw = raw[:300000]
@@ -93,7 +94,22 @@ try:
     assert sql("SELECT betreff, neu FROM a_mails WHERE von='alt@example.com'") == [('Grüße', 0)]
     eid = sql("SELECT id FROM a_mails WHERE von='evil@example.com'")[0][0]
     page = get(f'p=mail&id={eid}') + get('p=mail&t=ein')
-    assert '<script>alert' not in page and '<img src=x' not in page and 'evil/x.png' not in page and 'alert(3)' not in page and 'Text &lt;b&gt; da' in page
+    assert '<script>alert' not in page and '<img src=x' not in page
+    # HTML-Mail: nur maskiert im abgeschotteten Rahmen, Netzbilder erst nach Klick
+    rahmen = lambda q: re.search(r'<iframe class="mailrahmen" title="[^"]+" sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="([^"]*)"></iframe>', get(q))
+    doc = html_mod.unescape(rahmen(f'p=mail&id={eid}')[1])
+    assert "default-src 'none'; style-src 'unsafe-inline'; img-src data:\"" in doc and 'Text &lt;b&gt; da' in doc and 'Bilder laden' in page
+    kopf = lambda q: web.open(f'http://localhost:{PORT}/admin/?{q}').headers['Content-Security-Policy']
+    assert 'https:' not in kopf(f'p=mail&id={eid}') and 'https:' not in kopf('p=mail&bilder=1') and "img-src 'self' data: https:;" in kopf(f'p=mail&id={eid}&bilder=1')
+    assert 'img-src data: https:;' in html_mod.unescape(rahmen(f'p=mail&id={eid}&bilder=1')[1]) and 'Bilder laden' not in get(f'p=mail&id={eid}&bilder=1')
+    mail('INBOX', 'Bild <bild@example.com>', 'Bild', '--Q\r\nContent-Type: text/plain\r\n\r\nnur Text\r\n--Q\r\nContent-Type: text/html\r\n\r\n<meta http-equiv=refresh content="0;url=/admin/"><a href="https://ex.de" target="_top">Los</a><img src="cid:b1">\r\n--Q\r\nContent-Type: image/png\r\nContent-ID: <b1>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBO\r\nRw0K\r\n--Q--', ctype='multipart/related; boundary=Q')
+    cron(); bild_id = sql("SELECT id FROM a_mails WHERE von='bild@example.com'")[0][0]; mode['imap'] = False
+    assert 'nicht zu holen' in get(f'p=mail&id={bild_id}') and 'nur Text' in get(f'p=mail&id={bild_id}'); mode['imap'] = True
+    doc = html_mod.unescape(rahmen(f'p=mail&id={bild_id}')[1]); assert '<img src="data:image/png;base64,iVBORw0K">' in doc and '<a href="https://ex.de">Los' in doc and 'refresh' not in doc and 'Bilder laden' not in get(f'p=mail&id={bild_id}')
+    # Bösartig aufgeblähte Mails dürfen weder bremsen noch leer werden, Zeichensatz auch aus dem meta-Tag
+    (tmp / 't.php').write_text("<?php require $argv[1] . '/private/lib.php'; require $argv[1] . '/private/mailbox.php'; foreach (['<a x=1 ', '<style ', '<br ', '<link ', '<a target ', '<meta ', 'src='] as $x) { $h = 'Anfang' . str_repeat($x, 200000); echo str_contains(mail_rahmen($h, false), 'Anfang') && str_contains(mime_text($h), 'Anfang') ? 'ok ' : \"leer:$x \"; mail_netzbilder($h); mail_parse(\"Content-Type: text/html\\r\\n\\r\\n$h\"); } echo mail_parse(\"Content-Type: text/html\\r\\n\\r\\n<meta charset=iso-8859-1>M\\xFCller\")['text'];")
+    t = time.time(); out = subprocess.run(['php', str(tmp / 't.php'), str(ROOT)], env=env, capture_output=True, text=True).stdout; assert out == 'ok ' * 7 + 'Müller' and time.time() - t < 10, (out, time.time() - t)
+    post('mail_del', id=bild_id); assert not sql('SELECT 1 FROM a_mail_html WHERE id=?', bild_id)
     assert sql('SELECT neu FROM a_mails WHERE id=?', eid) == [(0,)]
     assert not any(re.match(r'SELECT|STORE|UID STORE|EXPUNGE', c) for c in imap_cmds) and all('PEEK' in c for c in imap_cmds if 'FETCH' in c)
     assert 'schon' in post('box_save', pw=GOOD, **box)
