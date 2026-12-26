@@ -73,3 +73,36 @@ select.field option{background:#0B0D1C}
   nav a:not(:last-child){display:none}
   form.signup .btn{flex:1 1 100%}
 }
+
+/* Einblick: Video + Funktionen im Detail */
+.tour-video{display:flex;flex-wrap:wrap;gap:40px;align-items:center}
+.tour-poster{position:relative;display:block;margin:0 auto}
+.tour-video video{width:360px;max-width:100%;height:auto;aspect-ratio:720/1280;border-radius:28px;display:block;margin:0 auto;background:#05060F;box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.tour-poster img{display:block;width:300px;max-width:100%;height:auto;aspect-ratio:540/1170;border-radius:36px;border:6px solid #1C1E33;background:#070818;box-shadow:0 30px 80px rgba(0,0,0,.35);margin:0 auto}
+.tour-row{display:flex;flex-wrap:wrap;gap:40px;align-items:center;padding:28px 0;border-top:1px solid rgba(255,255,255,.08)}
+.tour-row.flip{flex-direction:row-reverse}
+.tour-pics{flex:1 1 360px;display:flex;gap:14px;justify-content:center;align-items:flex-start}
+.tour-pics img{display:block;height:auto;max-height:520px;max-width:100%;border-radius:24px;border:1px solid rgba(255,255,255,.12);background:#070818;object-fit:contain}
+.tour-pics.n2 img{max-width:calc(50% - 7px)}
+.tour-text{flex:1 1 360px;display:flex;flex-direction:column;gap:14px}
+.tour-h{margin:0;font-family:var(--head);font-size:clamp(24px,3vw,32px);font-weight:600;line-height:1.15}
+.tour-p{margin:0;font-size:17px;line-height:1.6;color:#A3A8C3}
+.tour-list{display:flex;flex-direction:column;gap:10px}
+.tour-list div{display:flex;gap:10px;font-size:15px;line-height:1.5}
+.tour-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:72px;height:72px;border-radius:50%;background:rgba(5,6,15,.7);border:1px solid rgba(255,255,255,.3);color:#fff;font-size:26px;display:flex;align-items:center;justify-content:center;padding-left:4px;box-sizing:border-box}
+@media (max-width:720px){
+  [style*="padding-bottom:110px"]{padding-bottom:56px!important}
+  [style*="gap:56px"]{gap:28px!important}
+  [style*="gap:32px"]{gap:20px!important}
+  [style*="flex:1 1 300px"]{padding:16px 18px!important;gap:8px!important}
+  [style*="flex:1 1 300px"]>div:first-child{width:36px!important;height:36px!important}
+  .tour-video{gap:20px}
+  .tour-video video{width:min(320px,100%)}
+  .tour-row,.tour-row.flip{flex-direction:column;gap:18px;padding:22px 0}
+  .tour-pics,.tour-text{flex:0 0 auto;width:100%}
+  .tour-pics img{max-height:440px}
+  .tour-pics.n2{justify-content:flex-start;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding-bottom:6px;scrollbar-width:none}
+  .tour-pics.n2::-webkit-scrollbar{display:none}
+  .tour-pics.n2 img{flex:0 0 auto;width:62vw;max-width:none;max-height:none;scroll-snap-align:center}
+}
+@media (max-width:720px){.hero-phones{gap:10px!important;padding-bottom:20px!important}.hero-phones>div{width:calc(50% - 5px)!important;height:auto!important;aspect-ratio:250/540;transform:none!important;border-radius:28px!important;border-width:4px!important}}

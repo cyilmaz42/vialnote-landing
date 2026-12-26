@@ -45,4 +45,13 @@ if ($r === 'upload') {
     if (!empty($res['url']) && (int) ($_SERVER['HTTP_X_ROW'] ?? 0) > 0 && !ig_attach((int) $_SERVER['HTTP_X_ROW'], $res['url'])) $res = ['ok' => false, 'error' => 'Datei ist hochgeladen, aber der Beitrag ist freigegeben oder gepostet. Erst Status ändern, dann anhängen.'];
     respond($res, $res['ok'] ? 200 : 400);
 }
+if ($r === 'tgfile') {
+    if ($viaToken) respond(['ok' => false, 'error' => 'forbidden'], 403);
+    session_write_close();
+    try { $img = tg_photo((int) ($_GET['id'] ?? 0)); } catch (RuntimeException $e) { respond(['ok' => false, 'error' => $e->getMessage()], 404); }
+    header('Content-Type: image/jpeg'); // Telegram speichert Fotos immer als JPEG
+    header('X-Content-Type-Options: nosniff');
+    echo $img;
+    exit;
+}
 respond(['ok' => false, 'error' => 'not_found'], 404);

@@ -10,7 +10,7 @@ form.addEventListener('submit', async (e) => {
   try {
     const r = await fetch('/api/app/reset.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, password }) });
     const j = await r.json();
-    msg.textContent = j.ok ? 'Gespeichert. Du kannst dich jetzt in der App mit dem neuen Passwort anmelden.' : (j.error || 'Das hat nicht geklappt.');
+    msg.textContent = j.ok ? 'Gespeichert. Du kannst dich jetzt in der App mit dem neuen Passwort anmelden. Einen Passkey richtest du danach neu ein.' : (j.error || 'Das hat nicht geklappt.');
     if (j.ok) form.querySelector('button').disabled = true;
   } catch { msg.textContent = 'Keine Verbindung. Bitte später erneut versuchen.'; }
 });

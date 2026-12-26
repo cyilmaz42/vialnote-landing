@@ -6,19 +6,29 @@ const OUTREACH_STATUS = ['recherche' => 'Recherche', 'entwurf' => 'Entwurf ferti
 
 const TESTER_STATUS = ['neu' => 'Neu', 'eingeladen' => 'Eingeladen', 'installiert' => 'Installiert', 'feedback' => 'Feedback gegeben', 'inaktiv' => 'Inaktiv'];
 
+const PORTAL_BEREICH = ['store' => 'App-Stores & Käufe', 'google' => 'Google', 'technik' => 'Entwicklung & KI', 'server' => 'Server & Domains', 'social' => 'Social Media', 'andere' => 'Weitere'];
+
+$ERSTKONTAKT = [
+    'betreff' => 'Testest du unsere Tagebuch-App vor dem Start?',
+    'text' => "Hi {name},\n\nich bin Cetin von Vialnote. Wir bauen gerade eine App, mit der man Injektionen, Vorrat und Körperwerte übersichtlich an einem Ort dokumentiert, ohne Werbe-Tracking.\n\nDeine Inhalte auf {plattform} passen gut zu dem, was wir vorhaben. Vor dem Start in den Stores suchen wir eine kleine Gruppe Tester ab 18 für iPhone und Android. Hättest du Lust, die App auszuprobieren und uns ehrliches Feedback zu geben?\n\nWer bis zum Store-Start mittestet, bekommt ab dann das erste Jahr Pro geschenkt. Es endet von selbst, ohne Abo; dafür brauchst du nur ein Konto in der App. Einen Beitrag erwarten wir dafür nicht.\n\nWichtig für uns: Vialnote ist ein Tagebuch, kein Medizinprodukt, und gibt keine Dosierempfehlungen. Werbung für bestimmte Substanzen machen wir nicht.\n\nAlles zum Test: https://www.vialnote.de/tester/\n\nViele Grüße\nCetin\nVialnote · LuminexSolutions GbR",
+];
+
 return [
     'testers' => [
         'title' => 'Tester', 'one' => 'Tester', 'order' => "CASE status WHEN 'neu' THEN 0 WHEN 'eingeladen' THEN 1 WHEN 'inaktiv' THEN 3 ELSE 2 END, id DESC",
-        'intro' => 'Leute zum Testen per WhatsApp einladen. iPhone bekommt den TestFlight-Link, Android den Play-Testlink. Bei Android muss die Gmail-Adresse vorher in der Play-Testerliste stehen.',
+        'intro' => 'Leute zum Testen einladen, per E-Mail oder WhatsApp. Neuigkeiten an alle gehen über „Nachricht an Tester“. iPhone bekommt den TestFlight-Link, Android den Play-Testlink. Bei Android muss die Gmail-Adresse vorher in der Play-Testerliste stehen.',
         'whatsapp' => true,
         'fields' => [
             'name' => ['Name', 'text'],
-            'telefon' => ['WhatsApp-Nummer', 'text'],
+            'telefon' => ['WhatsApp-Nummer (optional)', 'text'],
             'geraet' => ['Gerät', 'select', ['iphone' => 'iPhone', 'android' => 'Android']],
             'gmail' => ['Google-Konto (Gmail, nur Android)', 'email'],
+            'konto_email' => ['E-Mail des App-Kontos (leer = Gmail)', 'email'],
+            'kontakt' => ['Neuigkeiten über (leer = nicht gefragt, keine Mails)', 'select', ['telegram' => 'Telegram', 'mail' => 'E-Mail']],
             'play_liste' => ['In Play-Testerliste', 'select', ['nein' => 'Noch nicht', 'ja' => 'Eingetragen']],
             'status' => ['Status', 'select', TESTER_STATUS],
             'eingeladen_am' => ['Eingeladen am', 'date'],
+            'einladung_mail' => ['Einladung gemailt (UTC, leer = noch nicht)', 'text'],
             'notiz' => ['Notiz / Feedback', 'textarea'],
         ],
         'list' => ['name', 'geraet', 'status'],
@@ -42,7 +52,7 @@ return [
     ],
     'influencer' => [
         'title' => 'Influencer', 'one' => 'Influencer', 'order' => "CASE status WHEN 'absage' THEN 1 ELSE 0 END, naechster_schritt IS NULL, naechster_schritt, id DESC",
-        'intro' => 'Kontakte und Status. Mails werden hier nur vorbereitet, verschickt wird aus deinem eigenen Postfach.',
+        'intro' => 'Kontakte und Status. Über „Mail“ schreibst du jemandem aus deinem Postfach, sofort oder zu einem geplanten Zeitpunkt. Wer geantwortet hat, siehst du unter E-Mails.',
         'outreach' => 'influencer',
         'fields' => [
             'name' => ['Name', 'text'],
@@ -54,6 +64,8 @@ return [
             'letzter_kontakt' => ['Letzter Kontakt', 'date'],
             'naechster_schritt' => ['Nächster Schritt am', 'date'],
             'deal' => ['Absprache (Code, Vergütung …)', 'text'],
+            'mail_betreff' => ['Eigener Betreff (statt Vorlage)', 'text'],
+            'mail_text' => ['Eigener Mail-Text (statt Vorlage)', 'textarea'],
             'notiz' => ['Notiz', 'textarea'],
         ],
         'list' => ['name', 'plattform', 'follower', 'status', 'naechster_schritt'],
@@ -86,9 +98,13 @@ return [
             'text' => ['Text', 'textarea'],
         ],
         'list' => ['name', 'zielgruppe', 'betreff'],
+        // Gespeicherte Startwerte mit falschen Zusagen (Stand bis 24.12.2026). Nur unveränderte Texte werden ersetzt.
+        'ersetzt' => [
+            ['betreff', 'Vialnote x {name}: früher Zugang für deine Community', $ERSTKONTAKT['betreff']],
+            ['text', "Hi {name},\n\nich bin Cetin von Vialnote. Wir bauen gerade eine App, mit der man Injektionen, Vorrat und Körperwerte privat dokumentiert: übersichtlich, ohne Tracking, Daten bleiben beim Nutzer.\n\nDeine Inhalte auf {plattform} passen gut zu dem, was wir vorhaben. Hättest du Lust, die App vor dem Start zu testen und uns ehrliches Feedback zu geben? Für dich und deine Community gäbe es frühen Zugang und Pro gratis zum Start.\n\nWichtig für uns: Vialnote ist ein Tagebuch, kein Medizinprodukt, und gibt keine Dosierempfehlungen. Werbung für bestimmte Substanzen machen wir nicht.\n\nMehr Infos: https://www.vialnote.de\n\nViele Grüße\nCetin\nVialnote · LuminexSolutions GbR", $ERSTKONTAKT['text']],
+        ],
         'seed' => [
-            ['name' => 'Erstkontakt Influencer', 'zielgruppe' => 'influencer', 'betreff' => 'Vialnote x {name}: früher Zugang für deine Community',
-             'text' => "Hi {name},\n\nich bin Cetin von Vialnote. Wir bauen gerade eine App, mit der man Injektionen, Vorrat und Körperwerte privat dokumentiert: übersichtlich, ohne Tracking, Daten bleiben beim Nutzer.\n\nDeine Inhalte auf {plattform} passen gut zu dem, was wir vorhaben. Hättest du Lust, die App vor dem Start zu testen und uns ehrliches Feedback zu geben? Für dich und deine Community gäbe es frühen Zugang und Pro gratis zum Start.\n\nWichtig für uns: Vialnote ist ein Tagebuch, kein Medizinprodukt, und gibt keine Dosierempfehlungen. Werbung für bestimmte Substanzen machen wir nicht.\n\nMehr Infos: https://www.vialnote.de\n\nViele Grüße\nCetin\nVialnote · LuminexSolutions GbR"],
+            ['name' => 'Erstkontakt Influencer', 'zielgruppe' => 'influencer', 'betreff' => $ERSTKONTAKT['betreff'], 'text' => $ERSTKONTAKT['text']],
             ['name' => 'Erstkontakt Shop', 'zielgruppe' => 'shop', 'betreff' => 'Kooperation: Vialnote für eure Kunden',
              'text' => "Hallo {ansprechpartner},\n\nich bin Cetin von Vialnote. Wir bringen eine App heraus, in der Nutzer ihre Einnahmen, ihren Vorrat und Körperwerte privat dokumentieren, inklusive Erinnerung, wenn der Vorrat zur Neige geht.\n\nWir suchen Partner, die Vialnote ihren Kunden empfehlen, z. B. im Newsletter, auf Social Media oder als Hinweis beim Versand. Im Gegenzug bekommen eure Kunden einen exklusiven Vorteil beim Pro-Abo. In der App selbst verlinken wir keine Shops.\n\nHättet ihr Interesse an einem kurzen Austausch?\n\nMehr Infos: https://www.vialnote.de\n\nViele Grüße\nCetin\nVialnote · LuminexSolutions GbR"],
         ],
@@ -109,17 +125,59 @@ return [
     ],
     'plans' => [
         'title' => 'Abo-Pläne', 'one' => 'Plan', 'order' => 'sortierung, id',
-        'intro' => 'Planung der Pakete. Die echten Preise werden später in App Store Connect und Google Play Console angelegt; die Produkt-IDs hier müssen dort gleich lauten.',
+        'intro' => 'Übersicht der Pakete zum Nachschlagen. Abgerechnet wird nach den Preisen in App Store Connect und Google Play Console: Wer dort einen Preis ändert, muss ihn hier und auf der Website von Hand nachziehen. Produkt-IDs stehen hier wie bei Google (Abo:Laufzeit); bei Apple heißen sie mit Unterstrich, z. B. vialnote_pro_monthly.',
         'fields' => [
             'name' => ['Name', 'text'],
             'produkt_id' => ['Produkt-ID (Store)', 'text'],
             'art' => ['Art', 'select', ['free' => 'Kostenlos', 'monat' => 'Abo monatlich', 'jahr' => 'Abo jährlich', 'lifetime' => 'Einmalkauf (Lifetime)']],
-            'preis' => ['Preis in € (geplant)', 'text'],
+            'preis' => ['Preis in €', 'text'],
             'testphase' => ['Testphase (Tage)', 'number'],
             'leistungen' => ['Leistungen', 'textarea'],
             'status' => ['Status', 'select', ['entwurf' => 'Entwurf', 'aktiv' => 'Aktiv', 'archiv' => 'Archiv']],
             'sortierung' => ['Reihenfolge', 'number'],
         ],
         'list' => ['name', 'art', 'preis', 'produkt_id', 'status'],
+    ],
+    'portale' => [
+        'title' => 'Zugänge', 'one' => 'Portal',
+        'order' => "CASE kategorie WHEN 'store' THEN 1 WHEN 'google' THEN 2 WHEN 'technik' THEN 3 WHEN 'server' THEN 4 WHEN 'social' THEN 5 ELSE 6 END, CASE status WHEN 'gesperrt' THEN 1 ELSE 0 END, id",
+        'intro' => 'Alle Portale, bei denen Vialnote registriert ist oder es noch werden soll. Bitte keine Passwörter oder Schlüssel eintragen, nur den Ort, wo sie liegen (z. B. Passwort-Manager). „Offen“ heißt: Die Anmeldung ist hier noch nicht eingetragen.',
+        'fields' => [
+            'name' => ['Portal', 'text'],
+            'kategorie' => ['Bereich', 'select', PORTAL_BEREICH],
+            'zweck' => ['Wofür', 'text'],
+            'link' => ['Link', 'url'],
+            'login' => ['Anmeldung mit', 'text'],
+            'inhaber' => ['Läuft auf (Firma / Konto)', 'text'],
+            'status' => ['Status', 'select', ['aktiv' => 'Aktiv', 'geplant' => 'Geplant', 'gesperrt' => 'Gesperrt']],
+            'passwort_ort' => ['Wo liegt das Passwort? (nicht das Passwort selbst)', 'text'],
+            'notiz' => ['Notiz', 'textarea'],
+        ],
+        'list' => ['name', 'link', 'login', 'status', 'zweck', 'inhaber'],
+        'seed' => [
+            ['name' => 'Apple Developer', 'kategorie' => 'store', 'zweck' => 'Entwicklerkonto, Zertifikate, App-IDs', 'link' => 'https://developer.apple.com/account', 'login' => null, 'inhaber' => 'LuminexSolutions GbR', 'status' => 'aktiv', 'notiz' => 'Team-ID 33P9A49Y9P. Gleiche Apple-ID wie App Store Connect.'],
+            ['name' => 'App Store Connect', 'kategorie' => 'store', 'zweck' => 'App-Eintrag, Käufe, Preise, Auszahlung (Apple)', 'link' => 'https://appstoreconnect.apple.com/apps/6849304282', 'login' => null, 'inhaber' => 'LuminexSolutions GbR', 'status' => 'aktiv', 'notiz' => 'App-ID 6849304282.'],
+            ['name' => 'TestFlight', 'kategorie' => 'store', 'zweck' => 'iPhone-Testversionen und Tester', 'link' => 'https://appstoreconnect.apple.com/apps/6849304282/testflight', 'login' => null, 'inhaber' => 'LuminexSolutions GbR', 'status' => 'aktiv', 'notiz' => 'Teil von App Store Connect, gleiche Anmeldung.'],
+            ['name' => 'Google Play Console', 'kategorie' => 'store', 'zweck' => 'Android-App, Testversionen, Käufe', 'link' => 'https://play.google.com/console/u/1/developers/5245828836886194965', 'login' => null, 'inhaber' => 'Entwicklerkonto „Nexlyst“, LuminexSolutions GbR', 'status' => 'aktiv', 'notiz' => 'Falls der Link das falsche Google-Konto öffnet, oben rechts wechseln.'],
+            ['name' => 'RevenueCat', 'kategorie' => 'store', 'zweck' => 'Abos und Käufe aus beiden Stores', 'link' => 'https://app.revenuecat.com', 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Projekt „Vialnote“. Der geheime Schlüssel ist hier unter KI-Assistent hinterlegt.'],
+            ['name' => 'Google-Zahlungsprofil', 'kategorie' => 'google', 'zweck' => 'Auszahlung und Steuerdaten für Google Play', 'link' => 'https://payments.google.com', 'login' => null, 'inhaber' => 'LuminexSolutions GbR', 'status' => 'aktiv', 'notiz' => 'Das alte private Zahlungsprofil besteht noch. D-U-N-S-Nummer der GbR: 344983423.'],
+            ['name' => 'Google Cloud', 'kategorie' => 'google', 'zweck' => 'Verbindung zwischen Google Play und RevenueCat', 'link' => 'https://console.cloud.google.com/?project=vialnote', 'login' => null, 'inhaber' => 'Projekt „vialnote“', 'status' => 'aktiv', 'notiz' => null],
+            ['name' => 'Google Search Console', 'kategorie' => 'google', 'zweck' => 'Nachweis, dass vialnote.de uns gehört', 'link' => 'https://search.google.com/search-console', 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Die Datei google7be0e7776604eebf.html muss auf dem Server bleiben.'],
+            ['name' => 'YouTube', 'kategorie' => 'google', 'zweck' => 'Vorschau-Video für Google Play', 'link' => 'https://studio.youtube.com', 'login' => null, 'inhaber' => 'Persönlicher Kanal von Cetin', 'status' => 'aktiv', 'notiz' => 'Video ist nicht gelistet: https://youtu.be/-Yj0HPujmas'],
+            ['name' => 'Expo / EAS', 'kategorie' => 'technik', 'zweck' => 'App-Builds für iOS und Android', 'link' => 'https://expo.dev/accounts/ceto75', 'login' => 'ceto75', 'inhaber' => null, 'status' => 'aktiv', 'notiz' => null],
+            ['name' => 'GitHub', 'kategorie' => 'technik', 'zweck' => 'Code von App und Website (privat)', 'link' => 'https://github.com/cyilmaz42', 'login' => 'cyilmaz42', 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Projekte vialnote-app und vialnote-landing.'],
+            ['name' => 'Anthropic (Claude API)', 'kategorie' => 'technik', 'zweck' => 'KI in App und Dashboard, Abrechnung der KI', 'link' => 'https://platform.claude.com', 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Der API-Schlüssel ist hier unter KI-Assistent hinterlegt.'],
+            ['name' => 'Claude', 'kategorie' => 'technik', 'zweck' => 'Projekt „Vialnote App“, Entwicklung', 'link' => 'https://claude.ai', 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Eigenes Konto, unabhängig von der Claude API.'],
+            ['name' => 'Amazon AWS (Bedrock)', 'kategorie' => 'technik', 'zweck' => 'KI in der EU, später', 'link' => 'https://aws.amazon.com/console/', 'login' => null, 'inhaber' => null, 'status' => 'geplant', 'notiz' => 'Während der Beta nicht nötig.'],
+            ['name' => 'Timme Hosting Kundencenter', 'kategorie' => 'server', 'zweck' => 'Domain vialnote.de, Webspace, E-Mail', 'link' => 'https://cp.timmehosting.de', 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => null],
+            ['name' => 'Timme Server-Verwaltung (ISPConfig)', 'kategorie' => 'server', 'zweck' => 'Cronjobs und Server-Einstellungen', 'link' => 'https://k19j61.meinserver.io:8080', 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Hier laufen auch die Cronjobs von SatKing, bitte nicht ändern.'],
+            ['name' => 'Domain vialnote.app', 'kategorie' => 'server', 'zweck' => 'Zweite Domain', 'link' => null, 'login' => null, 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Registriert am 13.12.2026 bei INWX, läuft bis 13.12.2027. Offen: direkt bei INWX oder über einen anderen Anbieter gekauft?'],
+            ['name' => 'Instagram @vialnote.app', 'kategorie' => 'social', 'zweck' => 'Unser Instagram-Profil', 'link' => 'https://www.instagram.com/vialnote.app/', 'login' => 'hallo@vialnote.de', 'inhaber' => null, 'status' => 'aktiv', 'notiz' => 'Geplante Beiträge postet das Dashboard selbst (Seite Instagram).'],
+            ['name' => 'Meta Business Suite', 'kategorie' => 'social', 'zweck' => 'Firmenbereich für Instagram', 'link' => 'https://business.facebook.com', 'login' => 'Facebook-Konto von Cetin', 'inhaber' => 'Portfolio „Vialnote“', 'status' => 'aktiv', 'notiz' => 'Portfolio-ID 1861833338033965.'],
+            ['name' => 'Meta for Developers', 'kategorie' => 'social', 'zweck' => 'App „Vialnote Poster“ für automatische Beiträge', 'link' => 'https://developers.facebook.com/apps/2380619159390844', 'login' => 'Facebook-Konto von Cetin', 'inhaber' => 'Portfolio „Vialnote“', 'status' => 'aktiv', 'notiz' => null],
+            ['name' => 'Telegram', 'kategorie' => 'social', 'zweck' => 'Kanal und Bot für Tester-Nachrichten', 'link' => 'https://web.telegram.org', 'login' => null, 'inhaber' => null, 'status' => 'geplant', 'notiz' => 'Kanal „Vialnote Beta“ und Bot anlegen, dann unter Tester > Nachricht an Tester verbinden.'],
+            ['name' => 'TikTok', 'kategorie' => 'social', 'zweck' => 'Profil für Vialnote', 'link' => 'https://www.tiktok.com', 'login' => null, 'inhaber' => null, 'status' => 'geplant', 'notiz' => 'Anmeldung hing am 14.12. an der Telefonprüfung. Falls es inzwischen klappt: Status auf Aktiv setzen.'],
+            ['name' => 'Instagram @vialnote (alt)', 'kategorie' => 'social', 'zweck' => 'Altes Profil', 'link' => 'https://www.instagram.com/vialnote/', 'login' => null, 'inhaber' => null, 'status' => 'gesperrt', 'notiz' => 'Von Meta am 20.12.2026 gesperrt, Einspruch war möglich.'],
+        ],
     ],
 ];

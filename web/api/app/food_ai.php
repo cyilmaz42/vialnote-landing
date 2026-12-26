@@ -52,7 +52,7 @@ $text = trim(mb_substr((string) ($b['text'] ?? ''), 0, 1000));
 if ($mode === 'text' && $text === '') respond(['ok' => false, 'error' => 'Bitte beschreibe kurz, was du gegessen hast.'], 400);
 $content[] = ['type' => 'text', 'text' => "Modus: $mode\nLANG: $lang" . ($text !== '' ? "\nNutzer schreibt: $text" : '')];
 
-$res = claude(FOOD_SYSTEM, [['role' => 'user', 'content' => $content]], 1000, [
+$res = claude('food', FOOD_SYSTEM, [['role' => 'user', 'content' => $content]], 1000, [
     'model' => cfg('food_model') ?: 'claude-sonnet-5-5',
     'thinking' => ['type' => 'between_tools'], // ohne Denk-Tokens reichen 1.000 Tokens für ca. 12 Lebensmittel; mehr bricht ab und der Versuch wird zurückgegeben
     'output_config' => ['effort' => 'low', 'format' => ['type' => 'json_schema', 'schema' => $schema]],

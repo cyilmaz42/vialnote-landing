@@ -32,7 +32,7 @@ $files = is_array($body['files'] ?? null) ? $body['files'] : null;
 if (!$files || count($files) > 200) respond(['ok' => false, 'error' => 'bad_request'], 400);
 $dry = !empty($body['dry']);
 
-$allowedExt = ['html', 'css', 'js', 'php', 'svg', 'xml', 'txt', 'woff2', 'png', 'jpg', 'webp', 'ico', 'json', 'webmanifest'];
+$allowedExt = ['html', 'css', 'js', 'php', 'svg', 'xml', 'txt', 'woff2', 'png', 'jpg', 'webp', 'ico', 'json', 'webmanifest', 'mp4'];
 $plan = [];
 foreach ($files as $f) {
     $path = (string) ($f['path'] ?? '');
@@ -40,7 +40,8 @@ foreach ($files as $f) {
         && !str_contains($path, '..') && !str_contains($path, '//')
         && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), $allowedExt, true)
         && !preg_match('#^private/(config|deploy_key)|^private/(data|deploy-backups)/#', $path)
-        && !preg_match('#(^|/)\.#', $path);
+        && !preg_match('#(^|/)\.#', $path)
+        || in_array($path, ['web/.well-known/apple-app-site-association', 'web/.well-known/assetlinks.json'], true); // App-Verknüpfung für Passwörter und Passkeys
     $bytes = base64_decode((string) ($f['b64'] ?? ''), true);
     if (!$ok || $bytes === false) respond(['ok' => false, 'error' => 'not allowed: ' . $path], 400);
     $dest = (str_starts_with($path, 'web/') ? $web . substr($path, 3) : $priv . substr($path, 7));

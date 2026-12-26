@@ -1,5 +1,46 @@
 const csrf = document.body.dataset.csrf;
-document.querySelectorAll('form[data-confirm]').forEach(f => f.addEventListener('submit', e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
+// Rückfrage im Seitendesign statt Browser-Popup. Rote Knöpfe (class danger) löschen etwas: erst der ganz durchgezogene Regler gibt sie frei.
+function ask(text, label, danger) {
+  const make = (tag, cls, txt = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = txt; return e; };
+  const [, title, rest] = text.match(/^(.*?\?)(?:\s+([\s\S]*))?$/) || [, text];
+  const d = make('dialog', 'ask'), head = make('h2', '', title), row = make('div', 'askrow');
+  const no = make('button', 'btn ghost', 'Abbrechen'), yes = make('button', danger ? 'btn askdel' : 'btn', label);
+  head.id = 'ask-h'; d.setAttribute('aria-labelledby', 'ask-h');
+  d.append(head, ...(rest || '').split('\n\n').filter(Boolean).map(t => make('p', t.startsWith('ACHTUNG') ? 'askwarn' : '', t)));
+  if (danger) {
+    const r = make('input', 'askslide'), wrap = make('label', 'askwrap'), hint = make('span', '', 'Ganz nach rechts ziehen');
+    Object.assign(r, { type: 'range', min: 0, max: 100, value: 0 });
+    r.setAttribute('aria-label', 'Zum Freigeben ganz nach rechts schieben, mit der Tastatur Pfeil rechts');
+    yes.disabled = true;
+    const show = () => { const v = +r.value; wrap.style.setProperty('--v', v / 100); yes.disabled = v < 100; hint.textContent = v < 100 ? 'Ganz nach rechts ziehen' : 'Freigegeben'; };
+    const back = () => { r.value = r.value < 95 ? 0 : 100; show(); };
+    // Ein Klick auf die Leiste darf nicht ans Ende springen: nur der Griff (52 px) lässt sich ziehen
+    const grip = e => { const b = r.getBoundingClientRect(), x = (e.touches ? e.touches[0] : e).clientX - b.left - r.value / 100 * (b.width - 52); if (x < 0 || x > 52) e.preventDefault(); };
+    r.addEventListener('mousedown', grip); r.addEventListener('touchstart', grip, { passive: false });
+    ['pointerup', 'pointercancel', 'touchend', 'blur'].forEach(n => r.addEventListener(n, () => setTimeout(back)));
+    r.addEventListener('input', show);
+    r.addEventListener('keydown', e => { const k = { ArrowRight: 10, ArrowUp: 10, ArrowLeft: -10, ArrowDown: -10 }[e.key]; if (k) { e.preventDefault(); r.value = +r.value + k; show(); } });
+    wrap.append(r, hint); d.append(wrap);
+  }
+  row.append(no, yes); d.append(row); document.body.append(d);
+  return new Promise(done => {
+    no.onclick = () => d.close(); yes.onclick = () => d.close('ja');
+    d.addEventListener('click', e => { if (e.target === d) { const b = d.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) d.close(); } });
+    d.addEventListener('close', () => { d.remove(); done(d.returnValue === 'ja'); });
+    d.showModal(); no.focus();
+  });
+}
+document.querySelectorAll('form[data-confirm]').forEach(f => f.addEventListener('submit', async e => {
+  if (f.dataset.ok) return;
+  e.preventDefault();
+  const b = e.submitter;
+  if (await ask(f.dataset.confirm, b?.textContent.trim() || 'Weiter', b?.classList.contains('danger'))) {
+    f.dataset.ok = '1';
+    try { f.requestSubmit(b); } finally { delete f.dataset.ok; } // Freigabe gilt nur für dieses eine Absenden
+  }
+}));
+// Nach dem Absenden sperren (erst danach, sonst fehlt der Button-Wert im Formular)
+document.querySelectorAll('form[data-once]').forEach(f => f.addEventListener('submit', e => { if (!e.defaultPrevented) setTimeout(() => f.querySelectorAll('button').forEach(b => { b.disabled = true; })); }));
 document.querySelectorAll('[data-autosubmit]').forEach(s => s.addEventListener('change', () => s.form.submit()));
 document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
   await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).value);
@@ -119,3 +160,14 @@ document.querySelectorAll('[data-upload]').forEach(b => b.addEventListener('clic
     }
   } catch (e) { st.textContent = 'Nicht hochgeladen: ' + e.message; b.disabled = false; }
 }));
+
+// Mail senden: Knopf und Rückfrage sagen, ob sie sofort rausgeht oder geplant wird
+document.querySelectorAll('input[name=wann]').forEach(w => {
+  const f = w.form, b = f.querySelector('button[value=send]'), warn = (f.dataset.confirm.match(/ACHTUNG.*/) || [''])[0], an = f.dataset.confirm.split('?')[0].replace(/ absenden$/, '');
+  const upd = () => {
+    const t = w.value && new Date(w.value).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+    b.textContent = t ? 'Einplanen' : 'Jetzt senden';
+    f.dataset.confirm = an + (t ? ' einplanen? Sie geht am ' + t + ' Uhr von selbst raus.' : ' jetzt senden? Sie geht sofort raus.') + (warn && '\n\n' + warn);
+  };
+  w.addEventListener('input', upd); upd();
+});
