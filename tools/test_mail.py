@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Testet den E-Mail-Bereich gegen einen nachgebauten IMAP- und SMTP-Server. Es geht keine echte Mail raus.
 Usage: python3 tools/test_mail.py [--serve]"""
-import base64, email, email.policy, http.cookiejar, os, re, socketserver, sqlite3, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
+import base64, email, html as html_mod, email.policy, http.cookiejar, os, re, socketserver, sqlite3, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -25,6 +25,7 @@ class Imap(socketserver.StreamRequestHandler):
             elif cmd.startswith('EXAMINE'): cur = boxes[cmd.split('"')[1]]; w(f'* {len(cur)} EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n')
             elif cmd.startswith('UID SEARCH UID'): a = int(re.search(r'UID (\d+):', cmd)[1]); w('* SEARCH ' + ' '.join(str(i) for i in range(1, len(cur) + 1) if i >= a or i == len(cur)) + '\r\n')
             elif cmd.startswith('UID SEARCH SINCE'): w('* SEARCH' + ''.join(f' {i + 1}' for i in range(len(cur))) + '\r\n')
+            elif cmd.startswith('UID SEARCH HEADER'): q = cmd.split('"')[1]; w('* SEARCH' + ''.join(f' {i + 1}' for i, x in enumerate(cur) if f'Message-ID: {q}'.encode() in x[0]) + '\r\n')
             elif cmd.startswith('UID FETCH') and b'VERWEIGERT' in cur[int(cmd.split()[2]) - 1][0]: w(f'{tag} NO geht nicht\r\n'); continue
             elif cmd.startswith('UID FETCH'):
                 i = int(cmd.split()[2]); raw, seen = cur[i - 1]; raw = raw[:300000]
@@ -54,7 +55,7 @@ class Srv(socketserver.ThreadingTCPServer): allow_reuse_address = daemon_threads
 for port, h in ((IMAP, Imap), (SMTP, Smtp)): threading.Thread(target=Srv(('127.0.0.1', port), h).serve_forever, daemon=True).start()
 
 tmp = Path(tempfile.mkdtemp())
-(tmp / 'config.php').write_text(f"<?php return ['site_url'=>'http://localhost:{PORT}','mail_from'=>'hallo@vialnote.de','admin_token'=>'{PW}','ip_salt'=>'x','db_path'=>'{tmp}/d/db.sqlite','mail_test'=>[993=>{IMAP},465=>{SMTP}]];")
+(tmp / 'config.php').write_text(f"<?php return ['site_url'=>'http://localhost:{PORT}','mail_from'=>'hallo@vialnote.de','mail_name'=>'Vialnote','admin_token'=>'{PW}','ip_salt'=>'x','db_path'=>'{tmp}/d/db.sqlite','mail_test'=>[993=>{IMAP},465=>{SMTP}]];")
 env = {**os.environ, 'VIALNOTE_CONFIG': str(tmp / 'config.php'), 'PHP_CLI_SERVER_WORKERS': '4'}
 php = subprocess.Popen(['php', '-S', f'localhost:{PORT}', '-t', str(ROOT / 'web')], env=env, stderr=open(tmp / 'php.log', 'w'), start_new_session=True)
 time.sleep(1)
@@ -93,7 +94,22 @@ try:
     assert sql("SELECT betreff, neu FROM a_mails WHERE von='alt@example.com'") == [('Grüße', 0)]
     eid = sql("SELECT id FROM a_mails WHERE von='evil@example.com'")[0][0]
     page = get(f'p=mail&id={eid}') + get('p=mail&t=ein')
-    assert '<script>alert' not in page and '<img src=x' not in page and 'evil/x.png' not in page and 'alert(3)' not in page and 'Text &lt;b&gt; da' in page
+    assert '<script>alert' not in page and '<img src=x' not in page
+    # HTML-Mail: nur maskiert im abgeschotteten Rahmen, Netzbilder erst nach Klick
+    rahmen = lambda q: re.search(r'<iframe class="mailrahmen" title="[^"]+" sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="([^"]*)"></iframe>', get(q))
+    doc = html_mod.unescape(rahmen(f'p=mail&id={eid}')[1])
+    assert "default-src 'none'; style-src 'unsafe-inline'; img-src data:\"" in doc and 'Text &lt;b&gt; da' in doc and 'Bilder laden' in page
+    kopf = lambda q: web.open(f'http://localhost:{PORT}/admin/?{q}').headers['Content-Security-Policy']
+    assert 'https:' not in kopf(f'p=mail&id={eid}') and 'https:' not in kopf('p=mail&bilder=1') and "img-src 'self' data: https:;" in kopf(f'p=mail&id={eid}&bilder=1')
+    assert 'img-src data: https:;' in html_mod.unescape(rahmen(f'p=mail&id={eid}&bilder=1')[1]) and 'Bilder laden' not in get(f'p=mail&id={eid}&bilder=1')
+    mail('INBOX', 'Bild <bild@example.com>', 'Bild', '--Q\r\nContent-Type: text/plain\r\n\r\nnur Text\r\n--Q\r\nContent-Type: text/html\r\n\r\n<meta http-equiv=refresh content="0;url=/admin/"><a href="https://ex.de" target="_top">Los</a><img src="cid:b1">\r\n--Q\r\nContent-Type: image/png\r\nContent-ID: <b1>\r\nContent-Transfer-Encoding: base64\r\n\r\niVBO\r\nRw0K\r\n--Q--', ctype='multipart/related; boundary=Q')
+    cron(); bild_id = sql("SELECT id FROM a_mails WHERE von='bild@example.com'")[0][0]; mode['imap'] = False
+    assert 'nicht zu holen' in get(f'p=mail&id={bild_id}') and 'nur Text' in get(f'p=mail&id={bild_id}'); mode['imap'] = True
+    doc = html_mod.unescape(rahmen(f'p=mail&id={bild_id}')[1]); assert '<img src="data:image/png;base64,iVBORw0K">' in doc and '<a href="https://ex.de">Los' in doc and 'refresh' not in doc and 'Bilder laden' not in get(f'p=mail&id={bild_id}')
+    # Bösartig aufgeblähte Mails dürfen weder bremsen noch leer werden, Zeichensatz auch aus dem meta-Tag
+    (tmp / 't.php').write_text("<?php require $argv[1] . '/private/lib.php'; require $argv[1] . '/private/mailbox.php'; foreach (['<a x=1 ', '<style ', '<br ', '<link ', '<a target ', '<meta ', 'src='] as $x) { $h = 'Anfang' . str_repeat($x, 200000); echo str_contains(mail_rahmen($h, false), 'Anfang') && str_contains(mime_text($h), 'Anfang') ? 'ok ' : \"leer:$x \"; mail_netzbilder($h); mail_parse(\"Content-Type: text/html\\r\\n\\r\\n$h\"); } echo mail_parse(\"Content-Type: text/html\\r\\n\\r\\n<meta charset=iso-8859-1>M\\xFCller\")['text'];")
+    t = time.time(); out = subprocess.run(['php', str(tmp / 't.php'), str(ROOT)], env=env, capture_output=True, text=True).stdout; assert out == 'ok ' * 7 + 'Müller' and time.time() - t < 10, (out, time.time() - t)
+    post('mail_del', id=bild_id); assert not sql('SELECT 1 FROM a_mail_html WHERE id=?', bild_id)
     assert sql('SELECT neu FROM a_mails WHERE id=?', eid) == [(0,)]
     assert not any(re.match(r'SELECT|STORE|UID STORE|EXPUNGE', c) for c in imap_cmds) and all('PEEK' in c for c in imap_cmds if 'FETCH' in c)
     assert 'schon' in post('box_save', pw=GOOD, **box)
@@ -170,6 +186,37 @@ try:
     old, GOOD = GOOD, 'neu'; cron(); n = len(logins); cron(); assert len(logins) == n and 'angehalten' in get('p=mail') and 'Postfach hallo@vialnote.de' in get('')
     assert 'geprüft' in post('box_save', id=bid, pw='neu', **box); cron(); assert not sql('SELECT 1 FROM a_postfach WHERE fehler IS NOT NULL')
     for q in ('p=mail', 'p=mail&t=ein', 'p=mail&t=aus', 'p=mail&t=plan', 'p=mail&neu=1', 'p=mail&box=new', f'p=mail&box={bid}', 'p=influencer', 'p=influencer&edit=1', 'p=influencer&contact=1', 'p=shops', 'p=ai', ''): assert not re.search(r'<b>(Warning|Notice|Deprecated|Fatal)', get(q)), q
+    # Tester-Einladung und Hinweis an uns gehen über das verbundene Postfach, gestaltet, nicht über PHP mail()
+    def signup(mail_):
+        req = urllib.request.Request(f'http://localhost:{PORT}/api/tester.php', __import__('json').dumps({'name': 'Tina Test', 'geraet': 'iphone', 'konto_email': mail_, 'kontakt': 'mail', 'adult': True, 'consent': True}).encode(), {'content-type': 'application/json'})
+        return web.open(req).read()
+    n = len(smtp_in); signup('tina@example.com')
+    assert [r for r, _ in smtp_in[n:]] == ['RCPT TO:<tina@example.com>', 'RCPT TO:<hallo@vialnote.de>'], smtp_in[n:]
+    t = email.message_from_bytes(smtp_in[n][1], policy=email.policy.default); html = t.get_body(('html',)).get_content()
+    assert t['subject'] == 'Dein Zugang zum Vialnote-Test' and 'Hey Tina!' in html and 'cid:logo@vialnote' in html and 'testflight.apple.com/join' in html
+    assert 'color:#636A88;word-break:break-word">Du bekommst diese Mail' in html, 'Fußzeile grau abgesetzt'
+    assert '>TestFlight laden</a>' in html and '>Vialnote in TestFlight öffnen</a>' in html and html.count('Knopf geht nicht?') == 2 and '1. TestFlight aus dem App Store laden<table' in html, 'Schritte mit Knopf, Link bleibt sichtbar'
+    assert 'Knopf geht nicht' not in email.message_from_bytes(smtp_in[n + 1][1], policy=email.policy.default).get_body(('html',)).get_content() and 'https://testflight.apple.com/join/' in t.get_body(('plain',)).get_content()
+    assert sql("SELECT status FROM a_testers WHERE konto_email='tina@example.com'") == [('eingeladen',)] and 'Neuer Tester: iPhone' in str(email.message_from_bytes(smtp_in[n + 1][1], policy=email.policy.default)['subject'])
+    b = subprocess.run(['php', '-r', 'function cfg($k){return null;} function db(){} require $argv[1]; echo mail_brief("1. Laden: https://ex.de/a?b=1&c=2.\n2. Los (https://ex.de/x)\nPS: https://ex.de/ps", true);', str(ROOT / 'private/mailbox.php')], capture_output=True, text=True).stdout
+    assert b.count('Knopf geht nicht?') == 1 and 'href="https://ex.de/a?b=1&amp;c=2"' in b and 'c=2."' not in b and '<a href="https://ex.de/ps"' in b, 'Satzzeichen nach dem Link gehören nicht zum Knopf'
+    # Lehnt der Mailserver ab und PHP mail() geht hier auch nicht, bleibt der Tester auf „neu“ (Einladung von Hand)
+    mode['rcpt'] = '550 nein'; signup('tom@example.com'); mode['rcpt'] = '250 ok'
+    assert sql("SELECT status, einladung_mail FROM a_testers WHERE konto_email='tom@example.com'") == [('neu', None)]
+    assert sql("SELECT status FROM a_mails WHERE an='tom@example.com'") == [('gestoppt',)], 'kommt nicht später noch einmal'
+    mode['down'] = True; signup('uwe@example.com'); mode['down'] = False; k = len(smtp_in); cron()
+    assert sql("SELECT status FROM a_mails WHERE an='uwe@example.com'") == [('gestoppt',)] and len(smtp_in) == k, 'Server kurz weg: Ersatzweg, kein Nachsenden'
+    # Früh-Zugang (wie Konto-Bestätigung und Passwort): angemeldet über das Postfach, aber ohne Spur in Mail-Liste und „Gesendet“
+    def sub(mail_):
+        req = urllib.request.Request(f'http://localhost:{PORT}/api/subscribe.php', __import__('json').dumps({'email': mail_, 'consent': True}).encode(), {'content-type': 'application/json'})
+        try: return web.open(req).status
+        except urllib.error.HTTPError as e: return e.code
+    n, g, c = len(smtp_in), len(boxes['Sent']), sql('SELECT COUNT(*) FROM a_mails')
+    assert sub('vera@example.com') == 200 and smtp_in[n][0] == 'RCPT TO:<vera@example.com>', smtp_in[n:]
+    v = email.message_from_bytes(smtp_in[n][1], policy=email.policy.default)
+    assert str(v['from']) == 'Vialnote <hallo@vialnote.de>' and 'bestätige' in v['subject'] and 'mail-kopf.jpg' in v.get_body(('html',)).get_content() and '/bestaetigen.html?t=' in v.get_body(('plain',)).get_content()
+    assert len(boxes['Sent']) == g and sql('SELECT COUNT(*) FROM a_mails') == c
+    mode['down'] = True; k = len(smtp_in); assert sub('walt@example.com') == 502 and len(smtp_in) == k, 'Postfach weg: alter Weg wird versucht (hier ohne sendmail = Fehler)'; mode['down'] = False
     if '--serve' in sys.argv: print(f'http://localhost:{PORT}/admin/  Passwort: {PW}', flush=True); php.wait()
     assert 'hier entfernt' in post('box_del', id=bid) and not sql('SELECT 1 FROM a_mails')
     log = (tmp / 'php.log').read_text(); assert not re.search(r'PHP (Warning|Notice|Deprecated|Fatal)|mail \d+:', log), re.findall(r'.*(?:PHP |mail \d+:).*', log)

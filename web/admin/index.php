@@ -25,7 +25,7 @@ if (!logged_in()) {
     }
     $db->exec("DELETE FROM admin_logins WHERE created_at < datetime('now','-30 days')");
     ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261224a"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
+<title>Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261226a"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script></head>
 <body class="login"><div class="bg" aria-hidden="true"></div><form method="post" class="card loginbox">
 <div class="brand"><span class="dot"></span>Vialnote <small>Admin</small></div>
 <?php if ($error): ?><p class="err"><?= h($error) ?></p><?php endif; ?>
@@ -236,6 +236,7 @@ if ($method === 'POST') {
         } elseif ($action === 'box_del') {
             $b = $one('a_postfach');
             mail_db()->prepare('DELETE FROM a_mails WHERE box=?')->execute([$id]);
+            mail_db()->exec('DELETE FROM a_mail_html WHERE id NOT IN (SELECT id FROM a_mails)');
             mail_db()->prepare('DELETE FROM a_postfach WHERE id=?')->execute([$id]);
             flash('Postfach ' . $b['email'] . ' hier entfernt. Beim Anbieter ist nichts gelöscht.');
         } elseif ($action === 'fetch') {
@@ -274,6 +275,7 @@ if ($method === 'POST') {
             flash($st->rowCount() ? (mail_send($id) ?: 'Gesendet.') : 'Diese Mail ist schon gesendet.');
         } elseif ($action === 'mail_del') {
             $st = mail_db()->prepare("DELETE FROM a_mails WHERE id=? AND status!='sendet'"); $st->execute([$id]);
+            mail_db()->exec('DELETE FROM a_mail_html WHERE id NOT IN (SELECT id FROM a_mails)');
             flash('Hier gelöscht. Im Postfach selbst liegt die Mail noch, dort bitte im Webmail löschen.');
         }
         go('p=mail');
@@ -417,6 +419,8 @@ if (isset($_GET['csv'])) {
 
 // ---------- Ansicht ----------
 if ($p === 'mail' && isset($_GET['id'])) { $st = mail_db()->prepare('SELECT 1 FROM a_mails WHERE id=?'); $st->execute([(int) $_GET['id']]); if (!$st->fetchColumn()) go('p=mail'); }
+// Der Rahmen mit der Mail erbt die Regeln dieser Seite: Netzbilder nur hier und nur nach Klick auf „Bilder laden“
+if ($p === 'mail' && isset($_GET['id'], $_GET['bilder'])) header("Content-Security-Policy: default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 $NAV = [
     'Start' => ['overview' => 'Übersicht', 'portale' => 'Zugänge', 'keys' => 'Schlüssel'],
     'Community' => ['subscribers' => 'Anmeldungen', 'testers' => 'Tester', 'feedback' => 'Wünsche', 'reviews' => 'Bewertungen'],
@@ -458,7 +462,7 @@ function del_form(string $p, int $id, string $csrf): string
         . '<button name="action" value="delete" class="link danger">Löschen</button></form>';
 }
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261224a"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261224a" defer></script></head>
+<title><?= h($titles[$p] ?? 'Admin') ?> · Vialnote Admin</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="admin.css?v=20261226a"><meta name="theme-color" content="#0B1020"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><script src="theme.js"></script><script src="admin.js?v=20261224a" defer></script></head>
 <body data-csrf="<?= h($csrf) ?>"><div class="bg" aria-hidden="true"></div><div class="shell">
 <nav class="side">
   <div class="brand"><span class="logo"><img src="/favicon.svg" alt=""></span><span class="bt">Vialnote <small>Admin</small></span><button type="button" class="iconbtn sm" data-rail title="Leiste ein-/ausklappen" aria-label="Leiste ein- oder ausklappen"><svg class="ico" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9 4v16"/></svg></button></div>
@@ -932,16 +936,21 @@ elseif ($p === 'mail'):
         if ($draft && $draft['back'] !== ($m ? 'p=mail&id=' . (int) $m['id'] : 'p=mail&neu=1')) $draft = null;
         $kname = '';
         if ($m && isset(MAIL_KONTAKTE[$m['k_art'] ?? ''])) { $st = $db->prepare("SELECT name FROM a_{$m['k_art']} WHERE id=?"); $st->execute([$m['k_id']]); $kname = (string) $st->fetchColumn(); }
-        if ($m) usort($boxen, fn($a, $b) => ((int) $b['id'] === (int) $m['box']) <=> ((int) $a['id'] === (int) $m['box'])); ?>
+        if ($m) usort($boxen, fn($a, $b) => ((int) $b['id'] === (int) $m['box']) <=> ((int) $a['id'] === (int) $m['box']));
+        $html = $ein && $boxen ? mail_html($m, $boxen[0]) : '';
+        $bilder = isset($_GET['bilder']); ?>
   <div class="head"><h2 class="pagetitle"><?= $m ? h($m['betreff'] ?: '(ohne Betreff)') : 'Neue Mail' ?></h2><a class="btn ghost" href="?p=mail<?= $m ? '&amp;t=' . ($ein ? 'ein' : ($m['status'] === 'geplant' ? 'plan' : 'aus')) : '' ?>">Zurück</a></div>
   <?php if ($m): ?><div class="card"><p class="small">Von <b><?= h($m['von_name'] ?: $m['von']) ?></b><?= $m['von_name'] ? ' &lt;' . h($m['von']) . '&gt;' : '' ?> an <?= h($m['an']) ?><br><span class="muted"><?= $m['status'] === 'geplant' ? 'Geplant für ' : '' ?><?= h(mail_wann($m['zeit'])) ?> Uhr</span>
     <?php if (!in_array($m['status'], ['eingang', 'gesendet'], true)): ?> <span class="tag <?= in_array($m['status'], ['fehler', 'unklar', 'unzustellbar'], true) ? 's-absage' : 's-geplant' ?>"><?= h(MAIL_STATUS[$m['status']] ?? '') ?></span><?php endif; ?>
     <?php if ($kname !== ''): ?> · <a href="?p=<?= h($m['k_art']) ?>&amp;<?= $m['k_art'] === 'testers' ? 'edit' : 'contact' ?>=<?= (int) $m['k_id'] ?>">Kontakt: <?= h($kname) ?></a><?php endif; ?></p>
     <?php if ($m['fehler']): ?><p class="late"><?= h($m['fehler']) ?></p><?php endif; ?>
     <?php if ($m['spam']): ?><p class="late">Diese Mail lag im Spam-Ordner. Sei bei Links und Anhängen vorsichtig.</p><?php endif; ?>
-    <pre class="mailtext"><?= h($m['text']) ?></pre>
+    <?php if ($html): ?>
+    <?php if (!$bilder && mail_netzbilder($html)): ?><p class="mailhinweis small"><span>Bilder sind ausgeblendet, weil der Absender sonst sieht, dass du die Mail geöffnet hast.</span> <a class="btn ghost" href="?p=mail&amp;id=<?= (int) $m['id'] ?>&amp;bilder=1">Bilder laden</a></p><?php endif; ?>
+    <iframe class="mailrahmen" title="Inhalt der Mail" sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc="<?= h(mail_rahmen($html, $bilder)) ?>"></iframe>
+    <?php else: ?><pre class="mailtext"><?= mail_links((string) $m['text'], 'target="_blank" rel="noopener noreferrer"') ?></pre><?php endif; ?>
     <?php if ($m['anhang']): ?><p class="small muted">Anhänge (im <a href="https://webmail.timmehosting.de" target="_blank" rel="noopener noreferrer">Webmail</a> öffnen): <?= h($m['anhang']) ?></p><?php endif; ?>
-    <?php if ($ein): ?><p class="small muted">Aus Sicherheit nur als reiner Text: Bilder werden nicht geladen, Links sind nicht anklickbar.</p><?php endif; ?>
+    <?php if ($html === null): ?><p class="small muted">Nur als Text: Die gestaltete Fassung war im Postfach gerade nicht zu holen.</p><?php endif; ?>
     <div class="actions"><?php if ($m['status'] === 'geplant'): ?><form method="post" class="inline"><?= $hidden ?><input type="hidden" name="id" value="<?= (int) $m['id'] ?>"><button name="action" value="stop" class="btn">Stoppen</button></form>
       <?php elseif (in_array($m['status'], ['fehler', 'unklar', 'gestoppt'], true)): ?><form method="post" class="inline" data-once data-confirm="Jetzt an <?= h($m['an']) ?> senden? <?= $m['status'] === 'unklar' ? 'ACHTUNG: Die Mail kann schon angekommen sein. Dann bekommt der Empfänger sie doppelt.' : 'Sie geht sofort raus.' ?>"><?= $hidden ?><input type="hidden" name="id" value="<?= (int) $m['id'] ?>"><button name="action" value="again" class="btn">Jetzt senden</button></form><?php endif; ?>
       <?php if ($m['status'] !== 'sendet'): ?><form method="post" class="inline" data-confirm="Mail hier löschen? Im Postfach selbst bleibt sie liegen."><?= $hidden ?><input type="hidden" name="id" value="<?= (int) $m['id'] ?>"><button name="action" value="mail_del" class="link danger">Löschen</button></form><?php endif; ?></div></div><?php endif; ?>

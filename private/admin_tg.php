@@ -75,12 +75,34 @@ function tester_mail_list(): array
     return $out;
 }
 
+/** Versand über das im Dashboard verbundene Postfach: angemeldet am Mailserver, gestaltet (mail_brief), danach unter „Gesendet“ zu sehen.
+ *  PHP mail() wird vom Spamfilter schlechter bewertet und bleibt nur der Ersatz, wenn kein Postfach verbunden ist oder der Server ablehnt. */
+function tester_post(string $to, string $subject, string $text): bool
+{
+    $id = 0;
+    try {
+        require_once __DIR__ . '/mailbox.php';
+        $st = mail_db()->prepare('SELECT * FROM a_postfach WHERE lower(email)=? AND pause=0');
+        $st->execute([strtolower((string) cfg('mail_from'))]);
+        $box = $st->fetch(); $st->closeCursor();
+        if ($box && ($id = mail_queue($box, $to, $subject, $text, '', ...[...mail_contact(strtolower($to)), '', bin2hex(random_bytes(8))]))) mail_send($id);
+    } catch (Throwable $e) { error_log('tester_post: ' . $e->getMessage()); }
+    if ($id) try {
+        // sendet/unklar = kann angekommen sein, also nicht doppelt schicken
+        if (in_array(mail_db()->query("SELECT status FROM a_mails WHERE id=$id")->fetchColumn(), ['gesendet', 'sendet', 'unklar'], true)) return true;
+        // Nicht rausgegangen: vorgemerkte Mail anhalten, damit sie nicht später zusätzlich zum Ersatzweg kommt
+        mail_db()->exec("UPDATE a_mails SET status='gestoppt', fehler='Über das Postfach nicht gesendet, stattdessen direkt vom Webserver verschickt. ' || COALESCE(fehler, '') WHERE id=$id AND status IN ('geplant', 'fehler')");
+    } catch (Throwable $e) { error_log('tester_post: ' . $e->getMessage()); return true; } // Datenbank klemmt: lieber keine zweite Mail
+    $html = preg_replace('#https?://[^\s<]*[^\s<.,;:!?)]#', '<a href="$0">$0</a>', htmlspecialchars($text, ENT_QUOTES, 'UTF-8'));
+    return send_mail($to, $subject, '<div style="font-family:sans-serif;font-size:15px;line-height:1.5">' . nl2br($html) . '</div>', $text);
+}
+
 /** Eine Mail an genau einen Empfänger, damit niemand fremde Adressen sieht. */
 function tester_send_mail(string $to, string $subject, string $text): bool
 {
-    $text .= "\n\n--\nDu bekommst diese Mail, weil du Vialnote testest. Keine Mails mehr? Antworte einfach mit „Stopp“.\nLuminexSolutions GbR, Kleiststr. 31a, 53757 Sankt Augustin · " . cfg('site_url') . '/datenschutz.html#tester';
-    $html = preg_replace('#https?://[^\s<]*[^\s<.,;:!?)]#', '<a href="$0">$0</a>', htmlspecialchars($text, ENT_QUOTES, 'UTF-8'));
-    return send_mail($to, trim(preg_replace('/\s+/u', ' ', $subject)), '<div style="font-family:sans-serif;font-size:15px;line-height:1.5">' . nl2br($html) . '</div>', $text);
+    // "-- " mit Leerzeichen: mail_brief setzt alles danach grau als Fußzeile ab
+    $text .= "\n\n-- \nDu bekommst diese Mail, weil du Vialnote testest. Keine Mails mehr? Antworte einfach mit „Stopp“.\nLuminexSolutions GbR, Kleiststr. 31a, 53757 Sankt Augustin · " . cfg('site_url') . '/datenschutz.html#tester';
+    return tester_post($to, trim(preg_replace('/\s+/u', ' ', $subject)), $text);
 }
 
 function tester_msgs(): PDO

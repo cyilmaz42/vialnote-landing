@@ -1,6 +1,6 @@
 <?php
 require __DIR__ . '/../../private/lib.php';
-require __DIR__ . '/../../private/mail_tpl.php';
+require __DIR__ . '/../../private/mail_design.php';
 
 $body = require_post();
 if (!empty($body['website'])) respond(['ok' => true]); // honeypot
@@ -35,6 +35,6 @@ if ($existing) {
 $link = cfg('site_url') . '/bestaetigen.html?t=' . $confirm;
 $note = 'Du hast dich nicht eingetragen? Dann ignoriere diese E-Mail einfach. Ohne Bestätigung löschen wir deine Adresse nach 7 Tagen.';
 $text = "Hallo,\n\nbitte bestätige deine Anmeldung für den Früh-Zugang zu Vialnote:\n$link\n\n$note\n\nVialnote";
-$html = mail_html('Bestätige deine Anmeldung', 'Ein Klick noch, dann stehst du auf der Liste für den Früh-Zugang zu Vialnote. Wir melden uns zum Start bei dir.', 'Anmeldung bestätigen', $link, $note);
-if (!send_mail($email, 'Bitte bestätige deine Anmeldung bei Vialnote', $html, $text)) respond(['ok' => false, 'error' => 'mail'], 502);
+$html = vn_mail_html('Bestätige deine Anmeldung', 'Ein Klick noch, dann stehst du auf der Liste für den Früh-Zugang zu Vialnote. Wir melden uns zum Start bei dir.', 'Anmeldung bestätigen', $link, $note);
+if (!site_mail($email, 'Bitte bestätige deine Anmeldung bei Vialnote', $html, $text)) respond(['ok' => false, 'error' => 'mail'], 502);
 respond(['ok' => true]);
