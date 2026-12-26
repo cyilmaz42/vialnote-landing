@@ -9,6 +9,7 @@ const ERR = {
   geraet: 'Bitte wähl aus, ob du ein iPhone oder Android hast.',
   gmail: 'Bitte gib die Google-Adresse deines Play Store ein (meistens …@gmail.com).',
   konto_email: 'Bitte gib eine gültige E-Mail-Adresse ein.',
+  telefon: 'Die Handynummer sieht nicht richtig aus. Bitte prüf sie oder lass das Feld leer.',
   kontakt: 'Bitte wähl aus, ob du Neuigkeiten per Telegram oder E-Mail möchtest.',
   adult: 'Der Test ist erst ab 18 Jahren.',
   consent: 'Bitte bestätige die Einwilligung, damit wir dir den Link schicken dürfen.',
@@ -29,13 +30,13 @@ form.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const d = {
     name: form.name.value.trim(), kontakt: form.kontakt.value, geraet: form.geraet.value,
-    gmail: form.geraet.value === 'android' ? form.gmail.value.trim() : '', konto_email: form.konto_email.value.trim(), adult: form.adult.checked, consent: form.consent.checked, website: form.website.value,
+    gmail: form.geraet.value === 'android' ? form.gmail.value.trim() : '', konto_email: form.konto_email.value.trim(), telefon: form.telefon.value.trim(), adult: form.adult.checked, consent: form.consent.checked, website: form.website.value,
   };
   const android = d.geraet === 'android';
   const bad = [
     ['name', !d.name], ['geraet', !d.geraet],
     ['gmail', android && (!d.gmail || !form.gmail.checkValidity())],
-    ['konto_email', !form.konto_email.checkValidity()], ['kontakt', !d.kontakt],
+    ['konto_email', !form.konto_email.checkValidity()], ['telefon', !form.telefon.checkValidity()], ['kontakt', !d.kontakt],
     ['adult', !d.adult], ['consent', !d.consent],
   ].find(([, x]) => x)?.[0];
   if (bad) return say(ERR[bad]);

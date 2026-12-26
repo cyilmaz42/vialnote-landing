@@ -5,7 +5,7 @@ require __DIR__ . '/../../private/admin_ig.php';
 require __DIR__ . '/../../private/admin_tg.php';
 $SCHEMA = require __DIR__ . '/../../private/admin_schema.php';
 
-const TESTER_CONSENT = 'Ich bin einverstanden, dass Vialnote meine Angaben speichert und mich per E-Mail und, wenn ich das wähle, über den Telegram-Kanal zum Test kontaktiert. '
+const TESTER_CONSENT = 'Ich bin einverstanden, dass Vialnote meine Angaben speichert und mich per E-Mail, über eine freiwillig angegebene Handynummer (Anruf oder WhatsApp) und, wenn ich das wähle, über den Telegram-Kanal zum Test kontaktiert. '
     . 'Bei Android wird meine Google-Adresse in die Testerliste bei Google Play eingetragen. Widerruf jederzeit per Mail an hallo@vialnote.de.';
 
 // Plätze: Höchstzahl im Dashboard (Tester → Links und Einladungstexte), inaktive Tester zählen nicht.
@@ -13,7 +13,7 @@ function tester_places(): array
 {
     $db = db();
     $max = ig_get('tester_max');
-    $max = ctype_digit($max) && (int) $max > 0 ? (int) $max : 20;
+    $max = ctype_digit($max) && (int) $max > 0 ? (int) $max : 30;
     $used = $db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='a_testers'")->fetchColumn()
         ? (int) $db->query("SELECT COUNT(*) FROM a_testers WHERE COALESCE(status, '') != 'inaktiv'")->fetchColumn() : 0;
     return ['max' => $max, 'frei' => max(0, $max - $used)];
@@ -21,7 +21,7 @@ function tester_places(): array
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') respond(['ok' => true] + tester_places());
 
 $body = require_post();
-foreach (['name', 'kontakt', 'geraet', 'gmail', 'konto_email'] as $k) if (isset($body[$k]) && !is_string($body[$k])) respond(['ok' => false, 'error' => 'bad_request'], 400);
+foreach (['name', 'kontakt', 'geraet', 'gmail', 'konto_email', 'telefon'] as $k) if (isset($body[$k]) && !is_string($body[$k])) respond(['ok' => false, 'error' => 'bad_request'], 400);
 if (!empty($body['website'])) respond(['ok' => true]); // honeypot
 
 $name = trim(preg_replace('/\s+/u', ' ', (string) ($body['name'] ?? '')));
@@ -36,6 +36,9 @@ if ($dev !== 'android') $gmail = '';
 $konto = strtolower(trim((string) ($body['konto_email'] ?? '')));
 if ($konto === '' && $dev === 'iphone') respond(['ok' => false, 'error' => 'konto_email'], 400);
 if ($konto !== '' && (strlen($konto) > 254 || !filter_var($konto, FILTER_VALIDATE_EMAIL))) respond(['ok' => false, 'error' => 'konto_email'], 400);
+// Handynummer ist freiwillig; landet im Dashboard-Feld „WhatsApp-Nummer“.
+$tel = trim((string) ($body['telefon'] ?? ''));
+if ($tel !== '' && (!preg_match('~^\+?[0-9 ()/-]{6,24}$~', $tel) || strlen(preg_replace('/\D/', '', $tel)) < 6)) respond(['ok' => false, 'error' => 'telefon'], 400);
 if (!in_array($kontakt, ['telegram', 'mail'], true)) respond(['ok' => false, 'error' => 'kontakt'], 400);
 if (($body['adult'] ?? null) !== true) respond(['ok' => false, 'error' => 'adult'], 400);
 if (($body['consent'] ?? null) !== true) respond(['ok' => false, 'error' => 'consent'], 400);
@@ -75,8 +78,8 @@ if ($t) {
 
 if (tester_places()['frei'] < 1) respond(['ok' => false, 'error' => 'voll'], 409); // Bekannte Tester (oben) kommen trotzdem durch
 
-$db->prepare("INSERT INTO a_testers (name, geraet, gmail, konto_email, kontakt, play_liste, status, notiz, ip_hash) VALUES (?,?,?,?,?,?,?,?,?)")
-    ->execute([$name, $dev, $gmail ?: null, $konto ?: null, $kontakt, $dev === 'android' ? 'nein' : null, 'neu', 'Selbst ' . $note, $hash]);
+$db->prepare("INSERT INTO a_testers (name, telefon, geraet, gmail, konto_email, kontakt, play_liste, status, notiz, ip_hash) VALUES (?,?,?,?,?,?,?,?,?,?)")
+    ->execute([$name, $tel ?: null, $dev, $gmail ?: null, $konto ?: null, $kontakt, $dev === 'android' ? 'nein' : null, 'neu', 'Selbst ' . $note, $hash]);
 $db->exec('COMMIT');
 // iPhone bekommt den TestFlight-Link sofort; Android auch, wenn die Google-Gruppe eingerichtet ist, sonst erst nach „Ist eingetragen“ (Play-Liste).
 $invite = tester_auto_invite((int) $db->lastInsertId());
