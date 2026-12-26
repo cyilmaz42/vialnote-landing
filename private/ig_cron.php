@@ -8,3 +8,5 @@ date_default_timezone_set('Europe/Berlin');
 require __DIR__ . '/mailbox.php';
 try { echo ig_run(), "\n"; } catch (Throwable $e) { echo $e->getMessage(), "\n"; } // ein Fehler hier darf die Mails nicht aufhalten
 echo mail_run(), "\n";
+require __DIR__ . '/report_mail.php';
+try { echo report_run(), "\n"; } catch (Throwable $e) { echo $e->getMessage(), "\n"; }

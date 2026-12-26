@@ -80,6 +80,7 @@
     switch (m.kind) {
       case 'health': return VNZ.healthValue(m);
       case 'weight': return `${de(m.kg, 1)} kg`;
+      case 'lab': return `${m.text || ''} ${de(m.val, 2)}${m.note ? ` ${m.note}` : ''}`.trim(); // Blutwert wie eingetippt, ohne Bewertung
       case 'bp': return `${m.sys}/${m.dia}${m.pulse ? ` · Puls ${m.pulse}` : ''}`;
       case 'mood': return `${moods[(m.mood || 3) - 1]} ${m.mood}/5${m.text ? ` · ${m.text}` : ''}`;
       case 'symptom': return `${(m.tags || []).join(', ')}${m.level ? ` (${levels[m.level]})` : ''}${m.text ? ` · ${m.text}` : ''}`;
@@ -90,8 +91,8 @@
       default: return m.text || '';
     }
   }
-  const kindName = { dose: 'Injektion', intakeDose: 'Einnahme', weight: 'Gewicht', bp: 'Blutdruck', mood: 'Befinden', note: 'Tagebuch', symptom: 'Nebenwirkung', measure: 'Körpermaße', photo: 'Foto', intake: 'Zufuhr', workout: 'Training', health: 'Health' };
-  const kindColor = { dose: '#22D3EE', intakeDose: '#22D3EE', weight: '#10E0A0', bp: '#4C82FF', mood: '#22D3EE', note: '#B08CFF', photo: '#B08CFF', symptom: '#FFB547', measure: '#10E0A0', intake: '#4C82FF', workout: '#FFB547', health: '#FF7A9A' };
+  const kindName = { dose: 'Injektion', intakeDose: 'Einnahme', weight: 'Gewicht', bp: 'Blutdruck', mood: 'Befinden', note: 'Tagebuch', symptom: 'Nebenwirkung', measure: 'Körpermaße', photo: 'Foto', intake: 'Zufuhr', workout: 'Training', health: 'Health', lab: 'Blutwert' };
+  const kindColor = { dose: '#22D3EE', intakeDose: '#22D3EE', weight: '#10E0A0', bp: '#4C82FF', mood: '#22D3EE', note: '#B08CFF', photo: '#B08CFF', symptom: '#FFB547', measure: '#10E0A0', intake: '#4C82FF', workout: '#FFB547', health: '#FF7A9A', lab: '#10E0A0' };
   // same measuring points as the app (src/logic.ts MEASURES)
   const MEASURES = [['hals', 'Hals'], ['schultern', 'Schultern'], ['brust', 'Brust'], ['unterbrust', 'Unterbrust'], ['taille', 'Taille'], ['bauch', 'Bauch'], ['huefte', 'Hüfte'], ['gesaess', 'Gesäß'], ['oberarm_l', 'Linker Oberarm'], ['oberarm_r', 'Rechter Oberarm'], ['unterarm_l', 'Linker Unterarm'], ['unterarm_r', 'Rechter Unterarm'], ['handgelenk', 'Handgelenk'], ['oberschenkel_l', 'Linker Oberschenkel'], ['oberschenkel_r', 'Rechter Oberschenkel'], ['wade_l', 'Linke Wade'], ['wade_r', 'Rechte Wade'], ['knoechel', 'Knöchel']];
   const measureOf = (m, spot) => (m.kind !== 'measure' ? null : m.spot ? (m.spot === spot ? m.cm : null) : spot === 'taille' ? m.waist || null : null);
