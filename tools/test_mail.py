@@ -183,6 +183,9 @@ try:
     # Lehnt der Mailserver ab und PHP mail() geht hier auch nicht, bleibt der Tester auf „neu“ (Einladung von Hand)
     mode['rcpt'] = '550 nein'; signup('tom@example.com'); mode['rcpt'] = '250 ok'
     assert sql("SELECT status, einladung_mail FROM a_testers WHERE konto_email='tom@example.com'") == [('neu', None)]
+    assert sql("SELECT status FROM a_mails WHERE an='tom@example.com'") == [('gestoppt',)], 'kommt nicht später noch einmal'
+    mode['down'] = True; signup('uwe@example.com'); mode['down'] = False; k = len(smtp_in); cron()
+    assert sql("SELECT status FROM a_mails WHERE an='uwe@example.com'") == [('gestoppt',)] and len(smtp_in) == k, 'Server kurz weg: Ersatzweg, kein Nachsenden'
     if '--serve' in sys.argv: print(f'http://localhost:{PORT}/admin/  Passwort: {PW}', flush=True); php.wait()
     assert 'hier entfernt' in post('box_del', id=bid) and not sql('SELECT 1 FROM a_mails')
     log = (tmp / 'php.log').read_text(); assert not re.search(r'PHP (Warning|Notice|Deprecated|Fatal)|mail \d+:', log), re.findall(r'.*(?:PHP |mail \d+:).*', log)
