@@ -25,6 +25,9 @@ function app_db(): PDO
     comp_column($db);
     if (!in_array('plan_info', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true))
         $db->exec('ALTER TABLE app_users ADD COLUMN plan_info TEXT'); // Ablauf, Testphase usw. des Store-Kaufs, siehe store_info()
+    // Monatsmail: report_mail_at = Einwilligung (eigenes Häkchen in der App), report_sent = letzter Monat JJJJ-MM, report_token = Abmeldelink
+    foreach (['report_mail_at', 'report_sent', 'report_token'] as $c) if (!in_array($c, array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true))
+        $db->exec("ALTER TABLE app_users ADD COLUMN $c TEXT");
     if (!in_array('food', array_column($db->query('PRAGMA table_info(app_users)')->fetchAll(), 'name'), true))
         $db->exec('ALTER TABLE app_users ADD COLUMN food INTEGER NOT NULL DEFAULT 0');
     $db->exec("CREATE TABLE IF NOT EXISTS app_food_usage (
