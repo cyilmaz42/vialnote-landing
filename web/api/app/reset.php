@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/../../../private/app_lib.php';
-require __DIR__ . '/../../../private/mail_tpl.php';
+require __DIR__ . '/../../../private/mail_design.php';
 // {email}: Mail mit Link zu /passwort.html. {token, password}: neues Passwort setzen, alle Sitzungen beenden.
 $b = read_json();
 $db = app_db();
@@ -30,8 +30,8 @@ if ($id = $st->fetchColumn()) {
     $db->prepare("UPDATE app_users SET reset_hash=?, reset_until=datetime('now','+1 hour') WHERE id=?")->execute([hash('sha256', $t), $id]);
     $link = rtrim((string) cfg('site_url'), '/') . '/passwort.html?t=' . rawurlencode($t);
     $note = 'Du hast kein neues Passwort angefordert? Dann ignoriere diese E-Mail einfach. Dein altes Passwort gilt weiter.';
-    send_mail($email, 'Neues Passwort für Vialnote',
-        mail_html('Neues Passwort festlegen', 'Du möchtest dein Passwort für Vialnote ändern. Tippe auf den Knopf und leg ein neues fest. Der Link gilt 1 Stunde.', 'Neues Passwort festlegen', $link, $note),
+    site_mail($email, 'Neues Passwort für Vialnote',
+        vn_mail_html('Neues Passwort festlegen', 'Du möchtest dein Passwort für Vialnote ändern. Tippe auf den Knopf und leg ein neues fest. Der Link gilt 1 Stunde.', 'Neues Passwort festlegen', $link, $note),
         "Hier kannst du ein neues Passwort für Vialnote festlegen (1 Stunde gültig):\n$link\n\n$note\n\nVialnote");
 }
 respond(['ok' => true]); // gleiche Antwort, ob es die Adresse gibt oder nicht

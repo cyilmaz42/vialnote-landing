@@ -195,6 +195,8 @@ try:
     t = email.message_from_bytes(smtp_in[n][1], policy=email.policy.default); html = t.get_body(('html',)).get_content()
     assert t['subject'] == 'Dein Zugang zum Vialnote-Test' and 'Hey Tina!' in html and 'cid:logo@vialnote' in html and 'testflight.apple.com/join' in html
     assert 'color:#636A88;word-break:break-word">Du bekommst diese Mail' in html, 'Fußzeile grau abgesetzt'
+    assert '>TestFlight laden</a>' in html and '>Vialnote in TestFlight öffnen</a>' in html and html.count('Knopf geht nicht?') == 2 and '1. TestFlight aus dem App Store laden<table' in html, 'Schritte mit Knopf, Link bleibt sichtbar'
+    assert 'Knopf geht nicht' not in email.message_from_bytes(smtp_in[n + 1][1], policy=email.policy.default).get_body(('html',)).get_content() and 'https://testflight.apple.com/join/' in t.get_body(('plain',)).get_content()
     assert sql("SELECT status FROM a_testers WHERE konto_email='tina@example.com'") == [('eingeladen',)] and 'Neuer Tester: iPhone' in str(email.message_from_bytes(smtp_in[n + 1][1], policy=email.policy.default)['subject'])
     # Lehnt der Mailserver ab und PHP mail() geht hier auch nicht, bleibt der Tester auf „neu“ (Einladung von Hand)
     mode['rcpt'] = '550 nein'; signup('tom@example.com'); mode['rcpt'] = '250 ok'
@@ -202,6 +204,17 @@ try:
     assert sql("SELECT status FROM a_mails WHERE an='tom@example.com'") == [('gestoppt',)], 'kommt nicht später noch einmal'
     mode['down'] = True; signup('uwe@example.com'); mode['down'] = False; k = len(smtp_in); cron()
     assert sql("SELECT status FROM a_mails WHERE an='uwe@example.com'") == [('gestoppt',)] and len(smtp_in) == k, 'Server kurz weg: Ersatzweg, kein Nachsenden'
+    # Früh-Zugang (wie Konto-Bestätigung und Passwort): angemeldet über das Postfach, aber ohne Spur in Mail-Liste und „Gesendet“
+    def sub(mail_):
+        req = urllib.request.Request(f'http://localhost:{PORT}/api/subscribe.php', __import__('json').dumps({'email': mail_, 'consent': True}).encode(), {'content-type': 'application/json'})
+        try: return web.open(req).status
+        except urllib.error.HTTPError as e: return e.code
+    n, g, c = len(smtp_in), len(boxes['Sent']), sql('SELECT COUNT(*) FROM a_mails')
+    assert sub('vera@example.com') == 200 and smtp_in[n][0] == 'RCPT TO:<vera@example.com>', smtp_in[n:]
+    v = email.message_from_bytes(smtp_in[n][1], policy=email.policy.default)
+    assert str(v['from']) == 'Vialnote <hallo@vialnote.de>' and 'bestätige' in v['subject'] and 'mail-kopf.jpg' in v.get_body(('html',)).get_content() and '/bestaetigen.html?t=' in v.get_body(('plain',)).get_content()
+    assert len(boxes['Sent']) == g and sql('SELECT COUNT(*) FROM a_mails') == c
+    mode['down'] = True; k = len(smtp_in); assert sub('walt@example.com') == 502 and len(smtp_in) == k, 'Postfach weg: alter Weg wird versucht (hier ohne sendmail = Fehler)'; mode['down'] = False
     if '--serve' in sys.argv: print(f'http://localhost:{PORT}/admin/  Passwort: {PW}', flush=True); php.wait()
     assert 'hier entfernt' in post('box_del', id=bid) and not sql('SELECT 1 FROM a_mails')
     log = (tmp / 'php.log').read_text(); assert not re.search(r'PHP (Warning|Notice|Deprecated|Fatal)|mail \d+:', log), re.findall(r'.*(?:PHP |mail \d+:).*', log)

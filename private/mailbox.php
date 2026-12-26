@@ -389,14 +389,22 @@ function mail_links(string $t, string $attr): string
 }
 
 // ---------- Versand ----------
-/** HTML-Fassung: gleicher Wortlaut wie die Textfassung, dazu Logo und abgesetzte Signatur. Bewusst schlicht, damit es ein persönlicher Brief bleibt. */
-function mail_brief(string $text): string
+/** HTML-Fassung: gleicher Wortlaut wie die Textfassung, dazu Logo und abgesetzte Signatur. Bewusst schlicht, damit es ein persönlicher Brief bleibt.
+ *  $knoepfe (Tester-Mails): Endet ein nummerierter Schritt mit einem Link, wird daraus ein Knopf, der Link steht klein darunter. */
+function mail_brief(string $text, bool $knoepfe = false): string
 {
     $font = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif";
     $w = fn(string $t) => nl2br(mail_links(trim($t), 'style="color:#2F66F0"'));
     $t = explode("\n-- \n", mb_scrub($text, 'UTF-8'));
     $sig = count($t) > 1 ? $w((string) array_pop($t)) : '';
-    $body = $w(implode("\n-- \n", $t));
+    $body = implode("<br />\n", array_map(function (string $z) use ($w, $knoepfe, $font): string {
+        if (!$knoepfe || !preg_match('#^(\d+\.\s.*?):?\s*(https?://[^\s<>"]+)$#u', trim($z), $m)) return $w($z);
+        $u = htmlspecialchars($m[2], ENT_QUOTES, 'UTF-8');
+        $name = ['apps.apple.com' => 'TestFlight laden', 'testflight.apple.com' => 'Vialnote in TestFlight öffnen', 'groups.google.com' => 'Testgruppe öffnen', 'play.google.com' => 'Bei Google Play öffnen'][parse_url($m[2], PHP_URL_HOST)] ?? 'Link öffnen';
+        return htmlspecialchars($m[1], ENT_QUOTES, 'UTF-8') . "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:10px 0 6px\"><tr><td bgcolor=\"#2F66F0\" style=\"border-radius:999px;background:#2F66F0\">"
+            . "<a href=\"$u\" style=\"display:inline-block;padding:12px 24px;$font;font-size:16px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:999px\">$name</a></td></tr></table>"
+            . "<span style=\"font-size:13px;line-height:1.5;color:#636A88\">Knopf geht nicht? <a href=\"$u\" style=\"color:#636A88;word-break:break-all\">$u</a></span>";
+    }, explode("\n", trim(implode("\n-- \n", $t)))));
     $sig = $sig === '' ? '' : "<tr><td style=\"padding:0 28px\"><div style=\"border-top:1px solid #E3E7F2;font-size:0;line-height:0\">&nbsp;</div></td></tr><tr><td style=\"padding:16px 28px 26px;$font;font-size:13px;line-height:1.6;color:#636A88;word-break:break-word\">$sig</td></tr>";
     return <<<HTML
 <!doctype html>
@@ -430,7 +438,7 @@ function mail_build(array $box, array $m): string
         $bezug !== '' ? 'In-Reply-To: ' . substr($bezug, (int) strrpos(' ' . $bezug, ' ')) : '', $bezug !== '' ? 'References: ' . str_replace(' ', "\r\n ", $bezug) : '',
         'MIME-Version: 1.0', "Content-Type: multipart/alternative; boundary=\"$a\"",
     ])) . "\r\n\r\n--$a\r\n" . $teil('Content-Type: text/plain; charset=UTF-8', str_replace("\n", "\r\n", $text))
-        . "--$a\r\nContent-Type: multipart/related; type=\"text/html\"; boundary=\"$r\"\r\n\r\n--$r\r\n" . $teil('Content-Type: text/html; charset=UTF-8', mail_brief($text))
+        . "--$a\r\nContent-Type: multipart/related; type=\"text/html\"; boundary=\"$r\"\r\n\r\n--$r\r\n" . $teil('Content-Type: text/html; charset=UTF-8', mail_brief($text, ($m['k_art'] ?? '') === 'testers'))
         . "--$r\r\n" . $teil("Content-Type: image/png\r\nContent-ID: <logo@vialnote>\r\nContent-Disposition: inline; filename=\"vialnote.png\"", $logo) . "--$r--\r\n--$a--\r\n";
 }
 
