@@ -42,7 +42,7 @@ function ig_cols(): void
     $db = db();
     $db->exec("CREATE TABLE IF NOT EXISTS a_content (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT)");
     $have = array_column($db->query('PRAGMA table_info(a_content)')->fetchAll(), 'name');
-    foreach (['datum', 'uhrzeit', 'kanal', 'format', 'titel', 'text', 'status', 'link', 'medien', 'ig_container', 'ig_container_at', 'ig_media_id', 'ig_published_at', 'ig_error', 'ig_tries', 'ig_lock'] as $c) {
+    foreach (['datum', 'uhrzeit', 'kanal', 'format', 'titel', 'text', 'status', 'link', 'medien', 'ki', 'ig_container', 'ig_container_at', 'ig_media_id', 'ig_published_at', 'ig_error', 'ig_tries', 'ig_lock'] as $c) {
         if (!in_array($c, $have, true)) $db->exec("ALTER TABLE a_content ADD COLUMN $c " . (in_array($c, ['ig_tries', 'ig_lock'], true) ? 'INTEGER' : 'TEXT'));
     }
     $done = true;
@@ -183,6 +183,7 @@ function ig_step(array $r, string $uid): string
     $container = (string) $r['ig_container'];
     if ($container === '') {
         $caption = (string) $r['text'];
+        $ai = ($r['ki'] ?? '') === '1' ? ['is_ai_generated' => 'true'] : []; // KI-Etikett; auf Karussell-Teilen lehnt Instagram es ab
         if (count($urls) > 1) {
             $kids = [];
             foreach ($urls as $u) {
@@ -191,11 +192,11 @@ function ig_step(array $r, string $uid): string
                 if (empty($c['id'])) return ig_retry($r, 'Instagram hat keine ID geliefert.');
                 $kids[] = $c['id'];
             }
-            $c = ig_call('POST', "$uid/media", ['media_type' => 'CAROUSEL', 'children' => implode(',', $kids), 'caption' => $caption]);
+            $c = ig_call('POST', "$uid/media", ['media_type' => 'CAROUSEL', 'children' => implode(',', $kids), 'caption' => $caption] + $ai);
         } elseif (ig_is_video($urls[0])) {
-            $c = ig_call('POST', "$uid/media", ['media_type' => 'REELS', 'video_url' => $urls[0], 'caption' => $caption, 'share_to_feed' => 'true']);
+            $c = ig_call('POST', "$uid/media", ['media_type' => 'REELS', 'video_url' => $urls[0], 'caption' => $caption, 'share_to_feed' => 'true'] + $ai);
         } else {
-            $c = ig_call('POST', "$uid/media", ['image_url' => $urls[0], 'caption' => $caption]);
+            $c = ig_call('POST', "$uid/media", ['image_url' => $urls[0], 'caption' => $caption] + $ai);
         }
         if (isset($c['error']) || empty($c['id'])) return ig_retry($r, $c['error'] ?? 'Instagram hat keine ID geliefert.');
         $container = (string) $c['id'];

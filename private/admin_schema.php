@@ -45,6 +45,7 @@ return [
             'text' => ['Caption / Skript', 'textarea'],
             'status' => ['Status', 'select', ['idee' => 'Idee', 'entwurf' => 'Entwurf', 'fertig' => 'Fertig', 'geplant' => 'Geplant', 'freigegeben' => 'Freigegeben (postet automatisch)', 'veroeffentlicht' => 'Veröffentlicht', 'fehler' => 'Fehler beim Posten']],
             'medien' => ['Medien (Bild- oder Video-Links, einer pro Zeile)', 'textarea'],
+            'ki' => ['Mit KI erstellt (setzt bei Instagram das KI-Etikett)', 'select', ['1' => 'Ja']],
             'link' => ['Link zum Beitrag', 'url'],
             'notiz' => ['Notiz', 'textarea'],
         ],
