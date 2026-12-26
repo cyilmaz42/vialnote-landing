@@ -143,8 +143,7 @@ function tg_handle(array $u): void
     }
     $first = !(int) $db->query("SELECT COUNT(*) FROM a_tg_inbox WHERE status='offen'")->fetchColumn();
     $db->prepare('INSERT INTO a_tg_inbox (chat_id, name, art, text, file_id) VALUES (?,?,?,?,?)')->execute([$chat, $name, $art, mb_substr($text, 0, 4000), $file]);
-    if ($first) send_mail((string) cfg('mail_from'), 'Neue Nachricht von einem Tester', '<p>Im Tester-Postfach liegt eine neue Nachricht: <a href="' . cfg('site_url') . '/admin/?p=testers&amp;inbox=1">öffnen</a></p>',
-        'Im Tester-Postfach liegt eine neue Nachricht: ' . cfg('site_url') . '/admin/?p=testers&inbox=1'); // nur eine Mail, solange noch etwas offen ist
+    if ($first) tester_post((string) cfg('mail_from'), 'Neue Nachricht von einem Tester', 'Im Tester-Postfach liegt eine neue Nachricht: ' . cfg('site_url') . '/admin/?p=testers&inbox=1'); // nur eine Mail, solange noch etwas offen ist
     if ($art === 'pro') { tg_say($chat, 'Danke, ist notiert! 🎁 Zum Store-Start schalten wir dir das erste Jahr Pro frei. Sollte etwas nicht passen, melden wir uns hier.', TG_MENU); return; }
     tg_say($chat, preg_match('/\d\s*(mg|mcg|µg|ug|iu|ie|i\.e\.|einheiten|units)\b|dosi/iu', $text)
         ? 'Danke, ist angekommen. Wichtig: Zu Mengen und Dosierungen geben wir keine Auskunft, frag dazu bitte deinen Arzt oder deine Ärztin. Deine Nachrichten löschst du bei uns mit /loeschen.'

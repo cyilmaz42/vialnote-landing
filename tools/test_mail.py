@@ -54,7 +54,7 @@ class Srv(socketserver.ThreadingTCPServer): allow_reuse_address = daemon_threads
 for port, h in ((IMAP, Imap), (SMTP, Smtp)): threading.Thread(target=Srv(('127.0.0.1', port), h).serve_forever, daemon=True).start()
 
 tmp = Path(tempfile.mkdtemp())
-(tmp / 'config.php').write_text(f"<?php return ['site_url'=>'http://localhost:{PORT}','mail_from'=>'hallo@vialnote.de','admin_token'=>'{PW}','ip_salt'=>'x','db_path'=>'{tmp}/d/db.sqlite','mail_test'=>[993=>{IMAP},465=>{SMTP}]];")
+(tmp / 'config.php').write_text(f"<?php return ['site_url'=>'http://localhost:{PORT}','mail_from'=>'hallo@vialnote.de','mail_name'=>'Vialnote','admin_token'=>'{PW}','ip_salt'=>'x','db_path'=>'{tmp}/d/db.sqlite','mail_test'=>[993=>{IMAP},465=>{SMTP}]];")
 env = {**os.environ, 'VIALNOTE_CONFIG': str(tmp / 'config.php'), 'PHP_CLI_SERVER_WORKERS': '4'}
 php = subprocess.Popen(['php', '-S', f'localhost:{PORT}', '-t', str(ROOT / 'web')], env=env, stderr=open(tmp / 'php.log', 'w'), start_new_session=True)
 time.sleep(1)
@@ -170,6 +170,19 @@ try:
     old, GOOD = GOOD, 'neu'; cron(); n = len(logins); cron(); assert len(logins) == n and 'angehalten' in get('p=mail') and 'Postfach hallo@vialnote.de' in get('')
     assert 'geprüft' in post('box_save', id=bid, pw='neu', **box); cron(); assert not sql('SELECT 1 FROM a_postfach WHERE fehler IS NOT NULL')
     for q in ('p=mail', 'p=mail&t=ein', 'p=mail&t=aus', 'p=mail&t=plan', 'p=mail&neu=1', 'p=mail&box=new', f'p=mail&box={bid}', 'p=influencer', 'p=influencer&edit=1', 'p=influencer&contact=1', 'p=shops', 'p=ai', ''): assert not re.search(r'<b>(Warning|Notice|Deprecated|Fatal)', get(q)), q
+    # Tester-Einladung und Hinweis an uns gehen über das verbundene Postfach, gestaltet, nicht über PHP mail()
+    def signup(mail_):
+        req = urllib.request.Request(f'http://localhost:{PORT}/api/tester.php', __import__('json').dumps({'name': 'Tina Test', 'geraet': 'iphone', 'konto_email': mail_, 'kontakt': 'mail', 'adult': True, 'consent': True}).encode(), {'content-type': 'application/json'})
+        return web.open(req).read()
+    n = len(smtp_in); signup('tina@example.com')
+    assert [r for r, _ in smtp_in[n:]] == ['RCPT TO:<tina@example.com>', 'RCPT TO:<hallo@vialnote.de>'], smtp_in[n:]
+    t = email.message_from_bytes(smtp_in[n][1], policy=email.policy.default); html = t.get_body(('html',)).get_content()
+    assert t['subject'] == 'Dein Zugang zum Vialnote-Test' and 'Hey Tina!' in html and 'cid:logo@vialnote' in html and 'testflight.apple.com/join' in html
+    assert 'color:#636A88;word-break:break-word">Du bekommst diese Mail' in html, 'Fußzeile grau abgesetzt'
+    assert sql("SELECT status FROM a_testers WHERE konto_email='tina@example.com'") == [('eingeladen',)] and 'Neuer Tester: iPhone' in str(email.message_from_bytes(smtp_in[n + 1][1], policy=email.policy.default)['subject'])
+    # Lehnt der Mailserver ab und PHP mail() geht hier auch nicht, bleibt der Tester auf „neu“ (Einladung von Hand)
+    mode['rcpt'] = '550 nein'; signup('tom@example.com'); mode['rcpt'] = '250 ok'
+    assert sql("SELECT status, einladung_mail FROM a_testers WHERE konto_email='tom@example.com'") == [('neu', None)]
     if '--serve' in sys.argv: print(f'http://localhost:{PORT}/admin/  Passwort: {PW}', flush=True); php.wait()
     assert 'hier entfernt' in post('box_del', id=bid) and not sql('SELECT 1 FROM a_mails')
     log = (tmp / 'php.log').read_text(); assert not re.search(r'PHP (Warning|Notice|Deprecated|Fatal)|mail \d+:', log), re.findall(r'.*(?:PHP |mail \d+:).*', log)

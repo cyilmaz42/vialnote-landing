@@ -69,8 +69,7 @@ if ($t) {
         $db->prepare("UPDATE a_testers SET notiz=?, updated_at=datetime('now') WHERE id=?")
             ->execute([trim($t['notiz'] . "\nErneut $note Bitte kurz nachfragen und dann „Neuigkeiten über“ setzen."), $t['id']]);
         $db->exec('COMMIT');
-        send_mail((string) cfg('mail_from'), 'Tester möchte Neuigkeiten', '<p>Ein bekannter Tester hat sich erneut eingetragen. Der Wunsch steht in seiner Notiz: <a href="' . cfg('site_url') . '/admin/?p=testers">Tester-Liste</a></p>',
-            "Ein bekannter Tester hat sich erneut eingetragen. Der Wunsch steht in seiner Notiz:\n" . cfg('site_url') . '/admin/?p=testers');
+        tester_post((string) cfg('mail_from'), 'Tester möchte Neuigkeiten', "Ein bekannter Tester hat sich erneut eingetragen. Der Wunsch steht in seiner Notiz:\n" . cfg('site_url') . '/admin/?p=testers');
     }
     if ($db->inTransaction()) $db->exec('COMMIT');
     respond($done);
@@ -89,7 +88,5 @@ $devName = $dev === 'android' ? 'Android' : 'iPhone';
 $info = $invite === 'gesendet' ? 'Die Einladung mit dem Link ist automatisch rausgegangen.'
     : ($invite === 'wartet auf Play' ? 'Bitte die Gmail in die Play-Testerliste eintragen und im Dashboard „Ist eingetragen“ klicken, dann geht die Einladung automatisch raus.'
     : 'Die Einladung ist NICHT rausgegangen (' . $invite . '), bitte im Dashboard einladen.');
-send_mail((string) cfg('mail_from'), "Neuer Tester: $devName",
-    '<p>Neue Tester-Anmeldung (' . $devName . ').</p><p>' . htmlspecialchars($info) . '</p><p><a href="' . cfg('site_url') . '/admin/?p=testers">Tester-Liste</a></p>',
-    "Neue Tester-Anmeldung ($devName).\n$info\nTester-Liste: " . cfg('site_url') . '/admin/?p=testers');
+tester_post((string) cfg('mail_from'), "Neuer Tester: $devName", "Neue Tester-Anmeldung ($devName).\n$info\nTester-Liste: " . cfg('site_url') . '/admin/?p=testers');
 respond($done);
