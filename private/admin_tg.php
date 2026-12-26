@@ -153,7 +153,7 @@ const TESTER_DEFAULTS = [
  *  bekommt Pro geschenkt und einmal eine Mail dazu. Läuft nach der Kontobestätigung, nach der Tester-Anmeldung und im Cron (Apple-/Google-Anmeldung).
  *  Nur bestätigte Adressen, sonst könnte man sich mit einer fremden Adresse Pro holen. Kürzt nie eine längere Freischaltung. */
 const TESTER_PRO_BIS = '2027-03-31';
-const TESTER_PRO_AB = '2026-12-26 23:00:00'; // UTC. Ältere Tester bekommen nichts automatisch: Nachrichten an sie gibt nur Cetin frei.
+const TESTER_PRO_AB = '2026-12-26 23:00:00'; // UTC. Ältere Tester bekommen keine Mail (Nachrichten an sie gibt nur Cetin frei). Ältere Android-Tester werden still freigeschaltet, weil ein Kauf dort echtes Geld kostet.
 function tester_pro_auto(): int
 {
     $db = db();
@@ -162,14 +162,17 @@ function tester_pro_auto(): int
         if (!$have) return 0; // Tabelle gibt es noch nicht
         foreach ($cols as $c) if (!in_array($c, $have, true)) $db->exec("ALTER TABLE $tab ADD COLUMN $c TEXT");
     }
-    $st = $db->prepare("SELECT t.id, t.name, u.id AS uid, u.email, u.comp_plan, u.comp_until FROM a_testers t
+    $st = $db->prepare("SELECT t.id, t.name, t.geraet, t.created_at, u.id AS uid, u.email, u.comp_plan, u.comp_until FROM a_testers t
         JOIN app_users u ON u.verified=1 AND u.email IN (lower(trim(t.konto_email)), lower(trim(t.gmail)))
-        WHERE COALESCE(t.pro_mail, '')='' AND COALESCE(t.status, 'neu') != 'inaktiv' AND t.created_at >= ?");
-    $st->execute([TESTER_PRO_AB]);
+        WHERE COALESCE(t.pro_mail, '')='' AND COALESCE(t.status, 'neu') != 'inaktiv'");
+    $st->execute();
     $n = 0;
     foreach ($st->fetchAll() as $r) {
+        $alt = $r['created_at'] < TESTER_PRO_AB;
+        if ($alt && $r['geraet'] !== 'android') continue;
         if (!$r['comp_plan'] || ($r['comp_until'] && $r['comp_until'] < TESTER_PRO_BIS))
             $db->prepare("UPDATE app_users SET comp_plan='pro', comp_until=? WHERE id=?")->execute([TESTER_PRO_BIS, $r['uid']]);
+        if ($alt) { $db->prepare("UPDATE a_testers SET pro_mail='still' WHERE id=?")->execute([$r['id']]); continue; }
         // Erst vormerken, damit ein gleichzeitiger Aufruf nicht doppelt schickt.
         $mark = $db->prepare("UPDATE a_testers SET pro_mail=datetime('now') WHERE id=? AND COALESCE(pro_mail,'')=''");
         $mark->execute([$r['id']]);
