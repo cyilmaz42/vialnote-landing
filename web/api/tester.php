@@ -13,7 +13,7 @@ function tester_places(): array
 {
     $db = db();
     $max = ig_get('tester_max');
-    $max = ctype_digit($max) && (int) $max > 0 ? (int) $max : 20;
+    $max = ctype_digit($max) && (int) $max > 0 ? (int) $max : 30;
     $used = $db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='a_testers'")->fetchColumn()
         ? (int) $db->query("SELECT COUNT(*) FROM a_testers WHERE COALESCE(status, '') != 'inaktiv'")->fetchColumn() : 0;
     return ['max' => $max, 'frei' => max(0, $max - $used)];

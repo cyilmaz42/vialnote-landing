@@ -1203,7 +1203,7 @@ elseif ($def):
   <p class="intro"><?= h($def['intro']) ?></p>
   <?php if ($p === 'testers'):
     $aktiv = array_filter($rows, fn($r) => ($r['status'] ?? '') !== 'inaktiv');
-    $tmax = (int) tester_cfg('tester_max') ?: 20;
+    $tmax = (int) tester_cfg('tester_max') ?: 30;
     $byDay = [];
     foreach ($rows as $r) $byDay[date('Y-m-d', strtotime($r['created_at'] . ' UTC'))][] = $r;
     $days = []; for ($i = 13; $i >= 0; $i--) $days[] = date('Y-m-d', strtotime("-$i days"));
