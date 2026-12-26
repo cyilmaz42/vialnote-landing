@@ -31,7 +31,7 @@ same(tester_pro_auto(), 1); // Ben hat bestätigt
 $log = file_get_contents("$dir/mail.log");
 same(substr_count($log, 'Pro ist für dich freigeschaltet'), 4);
 same(substr_count($log, '[to cem@x.de]') + substr_count($log, '[to dana@x.de]') + substr_count($log, '[to fremd@x.de]'), 0);
-same(str_contains($log, 'Hey Anna!') && str_contains($log, 'bis 31.03.2027'), true);
+same(str_contains($log, 'Hey Anna!') && str_contains($log, 'für die ganze Testzeit'), true);
 $u = $db->query('SELECT * FROM app_users WHERE id=1')->fetch();
 same(user_plan($u), 'pro');
 echo "ok\n";
