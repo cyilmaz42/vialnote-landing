@@ -22,6 +22,15 @@ window.VNF = (() => {
   const NRV = { 'Vitamin A': 800, 'Vitamin B1': 1100, 'Vitamin B2': 1400, 'Niacin (B3)': 16000, 'Pantothensäure (B5)': 6000, 'Vitamin B6': 1400, 'Biotin (B7)': 50, 'Folsäure (B9)': 200, 'Vitamin B12': 2.5, 'Vitamin C': 80000, 'Vitamin D': 5, 'Vitamin E': 12000, 'Vitamin K': 75, Kalzium: 800000, Kalium: 2000000, Magnesium: 375000, Phosphor: 700000, Chlorid: 800000, Eisen: 14000, Zink: 10000, Kupfer: 1000, Mangan: 2000, Selen: 55, Jod: 150, Chrom: 40, 'Molybdän': 50 };
   const nrvText = ({ n, v, u }) => { const f = factor(n, u), p = f && Object.hasOwn(NRV, n) && v > 0 ? (v * f * 100) / NRV[n] : 0; return p ? `${p.toLocaleString('de-DE', { maximumFractionDigits: p >= 10 ? 0 : 2 })}\u00a0% NRV` : ''; };
   const nutrientsText = (p) => (counted(p) && p.nutrients ? `je ${counted(p).say(p.nutrients.per)}: ${p.nutrients.list.map((x) => `${x.n}\u00a0${nutrientAmount(x.v, x.u)}`).join(', ')}` : '');
+  // --- Kalorien, Eiweiß, Kohlenhydrate, Fett laut Packung (Shake, Riegel, Drink): p.macros = { per, kcal, protein, carbs, fat } für `per` Stück (g, ml); gleiche Regeln wie logMacros/eaten in src/logic.ts der App ---
+  const MACROS = [['kcal', 'Kalorien (kcal)'], ['protein', 'Eiweiß (g)'], ['carbs', 'Kohlenhydrate (g)'], ['fat', 'Fett (g)']];
+  /** Was `units` Stück (g, ml) enthalten; fehlt ein Wert auf der Packung, bleibt er leer und wird nie geschätzt. */
+  const logMacros = (p, units) => { const x = counted(p) && p.macros; if (!x || !(x.per > 0) || !(units > 0)) return undefined; const of = (v, d) => (v == null ? undefined : Math.round((v / x.per) * units * 10 ** d) / 10 ** d); return { kcal: of(x.kcal, 0), protein: of(x.protein, 1), carbs: of(x.carbs, 1), fatG: of(x.fat, 1) }; };
+  /** Alles, was als gegessen zählt: die Zufuhr-Einträge und je Einnahme eines Produkts mit Nährwerten eine berechnete Zeile. Die wird nie gespeichert, darum stimmen Vorrat und Tageswerte auch nach Löschen oder Ändern. */
+  const eaten = (d) => ((d.peptides || []).some((p) => p.macros) ? [...(d.metrics || []), ...(d.logs || []).flatMap((l) => { const p = d.peptides.find((x) => x.id === l.peptideId), m = logMacros(p, l.units); return m ? [{ id: `log:${l.id}`, logId: l.id, at: l.at, kind: 'intake', text: p.name, ...m }] : []; })] : d.metrics || []);
+  const macroLine = (m) => [m.kcal != null && `${de(m.kcal)}\u00a0kcal`, m.protein != null && `${de(m.protein)}\u00a0g Eiweiß`, m.carbs != null && `${de(m.carbs)}\u00a0g KH`, m.fatG != null && `${de(m.fatG)}\u00a0g Fett`].filter(Boolean).join(' · ');
+  const macrosText = (p) => { const x = counted(p) && p.macros; return x ? `je ${counted(p).say(x.per)}: ${[x.kcal != null && `${de(x.kcal)} kcal`, x.protein != null && `${de(x.protein)} g Eiweiß`, x.carbs != null && `${de(x.carbs)} g Kohlenhydrate`, x.fat != null && `${de(x.fat)} g Fett`].filter(Boolean).join(', ')}` : ''; };
+
   /** Summe je Stoff aus den übergebenen Einträgen. Nur addiert, nie bewertet. */
   function nutrientsOf(logs, peptides, planned = []) { // geplant = noch offen heute, steht getrennt in `open`
     const out = [];
@@ -81,5 +90,5 @@ window.VNF = (() => {
     return `<svg viewBox="0 0 300 82" style="display:block;width:100%;max-width:340px;margin:6px auto" aria-hidden="true"><defs>${round(id + 'r')}${round(id + 'd', 1)}</defs>${s}</svg>`;
   }
   const svg = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }; // nur Zahlen und geprüfte Farben im Text, nichts vom Nutzer Getipptes
-  return { NUTRIENTS, nrvText, nutrientKey, nutrientAmount, nutrientsText, nutrientsOf, FORMS, KINDS, SOLUTION, UNITS, counted, kindText, strengthText, count, wraps, pack: (p, size) => svg(pack(p, size)), amount: (form, n, hue) => svg(amount(form, n, hue)) };
+  return { MACROS, logMacros, eaten, macroLine, macrosText, NUTRIENTS, nrvText, nutrientKey, nutrientAmount, nutrientsText, nutrientsOf, FORMS, KINDS, SOLUTION, UNITS, counted, kindText, strengthText, count, wraps, pack: (p, size) => svg(pack(p, size)), amount: (form, n, hue) => svg(amount(form, n, hue)) };
 })();

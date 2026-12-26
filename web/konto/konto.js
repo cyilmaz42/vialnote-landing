@@ -95,7 +95,7 @@
   // same measuring points as the app (src/logic.ts MEASURES)
   const MEASURES = [['hals', 'Hals'], ['schultern', 'Schultern'], ['brust', 'Brust'], ['unterbrust', 'Unterbrust'], ['taille', 'Taille'], ['bauch', 'Bauch'], ['huefte', 'Hüfte'], ['gesaess', 'Gesäß'], ['oberarm_l', 'Linker Oberarm'], ['oberarm_r', 'Rechter Oberarm'], ['unterarm_l', 'Linker Unterarm'], ['unterarm_r', 'Rechter Unterarm'], ['handgelenk', 'Handgelenk'], ['oberschenkel_l', 'Linker Oberschenkel'], ['oberschenkel_r', 'Rechter Oberschenkel'], ['wade_l', 'Linke Wade'], ['wade_r', 'Rechte Wade'], ['knoechel', 'Knöchel']];
   const measureOf = (m, spot) => (m.kind !== 'measure' ? null : m.spot ? (m.spot === spot ? m.cm : null) : spot === 'taille' ? m.waist || null : null);
-  const intakeOn = (day) => { const k = dayKey(day), o = { water: 0, protein: 0, kcal: 0 }; for (const m of state.data.metrics) if (m.kind === 'intake' && dayKey(new Date(m.at)) === k) { o.water += m.water || 0; o.protein += m.protein || 0; o.kcal += m.kcal || 0; } return o; };
+  const intakeOn = (day) => { const k = dayKey(day), o = { water: 0, protein: 0, kcal: 0 }; for (const m of VNF.eaten(state.data)) if (m.kind === 'intake' && dayKey(new Date(m.at)) === k) { o.water += m.water || 0; o.protein += m.protein || 0; o.kcal += m.kcal || 0; } return o; };
   let spotSel = sessionStorage.getItem('vn_spot') || 'taille';
   const pepName = (id) => (state.data.peptides.find((p) => p.id === id) || {}).name || 'Peptid';
   const inRange = (iso) => Date.parse(iso) >= Date.now() - range * DAY;
@@ -443,7 +443,7 @@
     const sym = {}; d.metrics.filter((m) => m.kind === 'symptom' && inRange(m.at)).forEach((m) => (m.tags || []).forEach((t) => (sym[t] = (sym[t] || 0) + 1)));
     const now = new Date();
     const todayPlan = plannedFor(now), todayLogs = d.logs.filter((l) => dayKey(new Date(l.at)) === dayKey(now)), nutri = VNF.nutrientsOf(todayLogs, d.peptides, todayPlan.filter((x) => !x.log).map((x) => ({ peptideId: x.p.id, units: x.sc.units })));
-    const noNut = d.peptides.filter((p) => p.kind === 'supplement' && counted(p) && !p.nutrients && todayLogs.some((l) => l.peptideId === p.id)).map((p) => p.name);
+    const noNut = d.peptides.filter((p) => p.kind === 'supplement' && counted(p) && !p.nutrients && !p.macros && todayLogs.some((l) => l.peptideId === p.id)).map((p) => p.name);
     const recent = feed().filter((e) => e.kind !== 'health').slice(0, 8);
     return h('div', {},
       top(now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }), 'Übersicht', h('button', { class: 'ghost sm', title: 'Dein Paket ansehen', onclick: () => go('acct') }, `Paket: ${planLabel()[0]}`), rangeSwitch()),
@@ -481,7 +481,7 @@
     const cmIn = h('input', { class: 'inp', inputmode: 'decimal', placeholder: 'cm', 'aria-label': `${spotName} in cm`, style: 'width:110px' }), cmErr = h('span', { class: 'err', role: 'alert' });
     const addCm = async () => { if (wall()) return; const v = Number(cmIn.value.replace(',', '.')); if (!(v >= 5 && v <= 250)) return (cmErr.textContent = 'Bitte 5 bis 250 cm eingeben.'); await change((d) => ({ ...d, metrics: [{ id: uid(), at: new Date().toISOString(), kind: 'measure', spot: spotSel, cm: v }, ...(d.metrics || [])] })); };
     const spotPick = h('select', { class: 'inp', 'aria-label': 'Messstelle', style: 'width:auto', onchange: (e) => { spotSel = e.target.value; sessionStorage.setItem('vn_spot', spotSel); render(); } }, MEASURES.map(([k, n]) => h('option', { value: k, selected: k === spotSel ? true : null }, n)));
-    const goals = (state.data.settings || {}).goals || {}, today = intakeOn(new Date());
+    const goals = (state.data.settings || {}).goals || {}, today = intakeOn(new Date()), shakes = VNF.eaten(state.data).filter((m) => m.logId && dayKey(new Date(m.at)) === dayKey(new Date()));
     const addIntake = (k, n) => wall() || change((d) => ({ ...d, metrics: [{ id: uid(), at: new Date().toISOString(), kind: 'intake', [k]: n }, ...(d.metrics || [])] }));
     const intakeRow = (k, label, unit, quick) => { const own = h('input', { class: 'inp', inputmode: 'decimal', placeholder: unit, 'aria-label': `${label} in ${unit}`, style: 'width:90px' });
       return h('div', { class: 'irow' }, h('div', {}, h('b', {}, label), h('div', { class: 'mono' }, `${de(today[k])} ${unit}${goals[k] ? ` von ${de(goals[k])}` : ''}`), goals[k] ? h('div', { class: 'bar' }, h('i', { style: `width:${Math.min(100, (today[k] / goals[k]) * 100)}%` })) : null),
@@ -504,6 +504,7 @@
           lineChart([{ name: spotName, color: '#10E0A0', points: spotPts }], { unit: 'cm', h: 180, lines: goalLines('measure', spotSel) })),
         card('c6', 'Körperfett', stat(fat, '%'), lineChart([{ name: 'Körperfett', color: '#FFB547', points: fat }], { unit: '%', h: 180, lines: goalLines('fat') }), addBtn('measure')),
         card('c6', 'Zufuhr heute', 'Ziele legst du in der App fest', intakeRow('water', 'Wasser', 'ml', [250, 500]), intakeRow('protein', 'Eiweiß', 'g', [10, 20, 30]), intakeRow('kcal', 'Kalorien', 'kcal', []),
+          shakes.length ? h('div', { class: 'muted small', style: 'margin-top:10px' }, `Aus deinen Einnahmen mitgezählt: ${shakes.map((m) => `${m.text} (${VNF.macroLine({ kcal: m.kcal, protein: m.protein })})`).join(', ')}. Trag sie nicht noch einmal ein.`) : null,
           h('div', { class: 'muted small', style: 'margin:12px 0 6px' }, 'Wasser, letzte 7 Tage'), bars(water14.map((x) => ({ label: x.label, value: x.value, color: '#4C82FF', text: x.value ? `${de(x.value)} ml` : '–' })), { empty: 'Noch nichts eingetragen.' })),
         card('c6', 'Injektionsstellen', 'letzte 30 Tage · heller = neuer', siteFigure()),
         card('c6', 'Fortschrittsfotos', 'nur in deinem Konto, nie öffentlich', photoCard()),
@@ -527,11 +528,11 @@
     const g = targets().filter((x) => x.kind === kind && x.spot === spot).at(-1);
     if (!g) return [];
     if (VNZ.isDaily(kind)) return [{ v: kind === 'sleep' ? g.target / 60 : g.target, end: true }];
-    const st = VNZ.goalState(g, state.data.metrics);
+    const st = VNZ.goalState(g, VNF.eaten(state.data));
     return st.stages.map((v, i) => ({ v, end: i === st.stages.length - 1, done: i < st.hits.length }));
   }
   function goalsCard() {
-    const all = targets().filter((g) => VNZ.KINDS[g.kind]).map((g) => ({ g, st: VNZ.goalState(g, state.data.metrics) })); // unbekannte Art = neuere App, bleibt unangetastet
+    const all = targets().filter((g) => VNZ.KINDS[g.kind]).map((g) => ({ g, st: VNZ.goalState(g, VNF.eaten(state.data)) })); // unbekannte Art = neuere App, bleibt unangetastet
     const shelf = all.flatMap(({ g, st }) => st.hits.map((x, i) => ({ g, at: x.at, text: VNZ.isDaily(g.kind) ? `${st.stages[i]} / ${g.days}` : `${st.stages[i] < g.start ? '−' : '+'}${shown(g, Math.abs(st.stages[i] - g.start))}` }))).sort((a, b) => b.at.localeCompare(a.at));
     return card('c12', 'Deine Ziele', h('button', { class: 'grad sm', onclick: () => openGoal() }, '+ Neues Ziel'),
       all.length ? h('div', { class: 'goals' }, all.map(({ g, st }) => h('button', { type: 'button', class: 'goal vial', title: 'Ziel ändern', onclick: () => openGoal(g) }, vialOf(g, st.level, 40),
@@ -547,7 +548,7 @@
     const set = state.data.settings || {}, id = g ? g.id : uid();
     let kind = g ? g.kind : 'weight', spot = (g && g.spot) || 'taille', days = (g && g.days) || 10, stages = (g && g.stages) || 4;
     const day = () => VNZ.isDaily(kind), k = () => (kind === 'sleep' ? 60 : 1);
-    const latest = () => { const x = VNZ.goalSeries(state.data.metrics, { kind, spot }).at(-1); return x && x.v; };
+    const latest = () => { const x = VNZ.goalSeries(VNF.eaten(state.data), { kind, spot }).at(-1); return x && x.v; };
     const chips = (label, items, get, pick) => { const el = h('div', { class: 'chips', role: 'group', 'aria-label': label }); const draw = () => fill(el, items.map(([v, l]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': get() === v ? 'true' : 'false', onclick: () => { pick(v); draw(); upd(); } }, l))); draw(); return el; };
     const from = field('', { inputmode: 'decimal' }), to = field('', { inputmode: 'decimal' }), cm = field('Deine Körpergröße (cm)', { inputmode: 'decimal', value: val(set.height), placeholder: 'z. B. 178' });
     const spotSelEl = h('select', { class: 'inp', 'aria-label': 'Messstelle', onchange: (e) => { spot = e.target.value; prefill(); upd(); } }, MEASURES.map(([v, n]) => h('option', { value: v, selected: v === spot ? true : null }, n)));
@@ -587,7 +588,7 @@
         const old = (d.settings || {}).targets || [], prev = old.find((x) => x.id === id);
         if (g && !prev) throw new Error('Dieses Ziel wurde inzwischen in der App gelöscht.');
         const next = { ...prev, ...dr, id, at: prev ? prev.at : new Date().toISOString() };
-        next.seen = VNZ.goalState(next, d.metrics).hits.length; // was schon geschafft ist, feiert die App nicht noch einmal
+        next.seen = VNZ.goalState(next, VNF.eaten(d)).hits.length; // was schon geschafft ist, feiert die App nicht noch einmal
         if (loud.checked) delete next.quiet; else next.quiet = true;
         return { ...d, settings: { ...d.settings, ...(lose ? { height } : {}), targets: prev ? old.map((x) => (x.id === id ? next : x)) : [...old, next] } };
       });
@@ -779,7 +780,7 @@
   function feed() {
     const d = state.data;
     return [
-      ...d.logs.map((l) => { const p = d.peptides.find((x) => x.id === l.peptideId) || {}; return { id: l.id, at: l.at, kind: counted(p) ? 'intakeDose' : 'dose', del: true, what: pepName(l.peptideId), detail: `${counted(p) ? VNF.count(p, l.units, l.strength) : p.pen ? mgx(l.mg || 0) : `${de(l.units)} Units${l.mg ? ` = ${mgx(l.mg)}` : ''}`}${l.site ? ` · ${l.site}` : ''}` }; }),
+      ...d.logs.map((l) => { const p = d.peptides.find((x) => x.id === l.peptideId) || {}; return { id: l.id, at: l.at, kind: counted(p) ? 'intakeDose' : 'dose', del: true, what: pepName(l.peptideId), detail: `${counted(p) ? VNF.count(p, l.units, l.strength) : p.pen ? mgx(l.mg || 0) : `${de(l.units)} Units${l.mg ? ` = ${mgx(l.mg)}` : ''}`}${l.site ? ` · ${l.site}` : ''}${VNF.logMacros(p, l.units) ? ` · ${VNF.macroLine(VNF.logMacros(p, l.units))}` : ''}` }; }),
       ...d.metrics.map((m) => ({ id: m.id, at: m.at, kind: m.kind, what: m.kind === 'health' ? healthLabel(m.type) : kindName[m.kind] || m.kind, detail: metricText(m), del: m.kind !== 'photo' && m.kind !== 'health' })),
     ].sort((a, b) => b.at.localeCompare(a.at));
   }
@@ -1172,7 +1173,7 @@
     const kindChips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Form' });
     const labels = () => {
       const k = k0(), sol = form === 'solution', w = wraps({ form: real(), pen });
-      ml.el.hidden = capEl.hidden = !!k; stEl.hidden = !k || (kind === 'supplement' && !p.strength); /* sonst stünden zwei mg-Angaben nebeneinander */ nutSec.hidden = !k || (kind !== 'supplement' && !nut.length); if (k) nutUnit.textContent = k.unit;
+      ml.el.hidden = capEl.hidden = !!k; stEl.hidden = !k || (kind === 'supplement' && !p.strength); /* sonst stünden zwei mg-Angaben nebeneinander */ nutSec.hidden = !k || (kind !== 'supplement' && !nut.length); macSec.hidden = !k || (kind !== 'supplement' && !p.macros); if (k) nutUnit.textContent = macUnit.textContent = k.unit;
       if (k) stLbl.textContent = `Stärke je ${k.per} laut Packung (optional)`;
       fill(pic, real() ? vialSvg({ form, hue: p.hue, cap: capSel.value, mgPerVial: 1, currentLeft: 0.7 }, 40) : null);
       mg.lbl.textContent = k ? `Inhalt einer Packung (${k.unit})` : sol ? 'Wirkstoff pro 1 ml (mg)' : pen ? 'mg pro Pen' : mix ? 'mg pro Vial (Mischung)' : 'mg pro Vial';
@@ -1204,6 +1205,14 @@
         h('button', { type: 'button', class: 'x', 'aria-label': 'Zeile entfernen', onclick: () => { stock.splice(i, 1); drawStock(); } }, '×'))),
       h('button', { type: 'button', class: 'ghost sm', onclick: () => { stock.push({ count: 1, mg: num(mg.inp.value) || '' }); drawStock(); } }, '+ Ungeöffnete ins Lager'));
     drawStock();
+    // Kalorien und Eiweiß laut Packung: leer = steht nicht drauf, 0 ist ein Wert
+    const macIn = Object.fromEntries([['per', 'Die Werte gelten für'], ...VNF.MACROS].map(([key, label]) => [key, h('input', { class: 'inp', inputmode: 'decimal', maxlength: 7, placeholder: '–', 'aria-label': key === 'per' ? 'Kalorien und Eiweiß gelten für' : label, value: (p.macros || {})[key] == null ? '' : val(p.macros[key]) })]));
+    macIn.per.style.cssText = 'width:90px;flex:none';
+    const macUnit = h('b'), macSec = h('div', {}, h('div', { class: 'sec' }, 'Kalorien und Eiweiß laut Packung (optional)'),
+      h('p', { class: 'muted small', style: 'margin:0 0 10px' }, 'Für Shakes, Riegel und Drinks. Jede Einnahme geht dann vom Vorrat ab und zählt zugleich bei Eiweiß und Kalorien. Trag sie nicht zusätzlich als Essen ein.'),
+      h('span', { class: 'lbl' }, 'Die Werte gelten für'), h('div', { class: 'row', style: 'gap:8px;margin-bottom:6px' }, macIn.per, macUnit),
+      h('div', { class: 'muted small', style: 'margin-bottom:10px' }, 'Wie in der Nährwerttabelle auf der Packung, zum Beispiel je Portion oder je 100 g.'),
+      h('div', { class: 'fields' }, VNF.MACROS.map(([key, label]) => h('label', {}, h('span', { class: 'lbl' }, label), macIn[key]))));
     // Nährwerte laut Packung
     let nut = ((p.nutrients || {}).list || []).map((x) => ({ n: x.n, v: val(x.v), u: x.u }));
     // „1.000“ und „1.234,5“ vom Etikett sind Tausender, „1.5“ bleibt 1,5
@@ -1245,7 +1254,7 @@
     modal(isNew ? 'Neu anlegen' : locked ? p.name : `${p.name} bearbeiten`, h('div', {},
       h('datalist', { id: 'vn-names' }, knownNames().map((n) => h('option', { value: n }))),
       mix ? null : h('label', {}, h('span', { class: 'lbl' }, 'Art'), kindSel), h('div', { style: 'height:10px' }), kindChips, pic, name.el, hl, h('div', { class: 'fields', style: 'margin-top:12px' }, mg.el, ml.el, stEl, left.el, capEl), syrChips, conv,
-      nutSec, h('div', { class: 'sec' }, 'Lager'), stockBox,
+      macSec, nutSec, h('div', { class: 'sec' }, 'Lager'), stockBox,
       h('div', { class: 'sec' }, 'Plan (deine eigenen Angaben, optional)'), planBox,
       h('div', { class: 'sec' }, 'Kauf, Charge & Prüfbericht'), h('div', { class: 'fields' }, re.el, price.el, lot.el, ven.el), h('div', { class: 'fields' }, bought.el, exp.el, pur.el, lab.el), rep.el,
       p.labPhoto ? h('p', { class: 'muted small' }, 'Das Foto vom Prüfbericht liegt nur auf deinem Handy.') : null,
@@ -1259,13 +1268,17 @@
       if (!(lv >= 0) || lv > m) return k ? `In der offenen Packung können 0 bis ${k.say(m)} sein.` : `Im offenen Vial können 0 bis ${de(m)} mg sein.`;
       const rows = [];
       for (const g of stock) { const c = Math.round(num(g.count)), gm = num(g.mg); if (!c) continue; if (!(c > 0) || !(gm > 0)) return 'Bitte im Lager Anzahl und Inhalt prüfen.'; rows.push({ mg: gm, count: c }); }
+      const macSet = k && !macSec.hidden ? VNF.MACROS.map((x) => x[0]).filter((x) => macIn[x].value.trim()) : [], macPer = nutNum(macIn.per.value), macV = (x) => (/^[\d.,\s]+$/.test(macIn[x].value.trim()) ? nutNum(macIn[x].value) : NaN);
+      if (macSet.some((x) => !(macV(x) >= 0 && macV(x) <= 10000))) return 'Bitte bei Kalorien, Eiweiß, Kohlenhydraten und Fett nur Zahlen eintragen.';
+      if (macSet.length && !(macPer > 0)) return `Bitte eintragen, für welche Menge die Nährwerte gelten (${k.unit}).`;
+      if (macSet.length && (real() === 'powder' || real() === 'gel') && macSet.filter((x) => x !== 'kcal').reduce((n, x) => n + macV(x), 0) > macPer * 1.01) return 'Eiweiß, Kohlenhydrate und Fett sind zusammen mehr als die Menge, für die sie gelten. Bitte vergleiche beides mit der Packung.';
       const nl = k ? nut.filter((x) => x.n.trim() || String(x.v).trim()) : [], np1 = nutNum(nutPer.value);
       if (nl.some((x) => !x.n.trim() || !(nutNum(x.v) > 0))) return 'Bitte bei jedem Nährstoff Name und Menge eintragen.';
       if (nl.length && !(np1 > 0)) return `Bitte eintragen, für welche Menge die Nährwerte gelten (${k.unit}).`;
       const rd = Math.round(num(re.inp.value)), pv = pur.inp.value.trim(), ru = rep.inp.value.trim();
       if (pv && !(num(pv) > 0 && num(pv) <= 100)) return 'Reinheit bitte als Zahl zwischen 0 und 100 eintragen.';
       if (ru && !/^https?:\/\/\S+\.\S+$/.test(ru)) return 'Der Link zum Prüfbericht muss mit https:// beginnen.';
-      const np = clean({ ...p, cap: capSel.value || undefined, name: nm, mgPerVial: m, waterMl: w, syringe: pen ? p.syringe || 100 : syr, pen: pen || undefined, form: real(), kind: kind || undefined, strength: k && num(st.n) > 0 ? { n: num(st.n), unit: st.unit } : undefined, nutrients: nl.length ? { per: np1, list: nl.map((x) => ({ n: VNF.nutrientKey(x.n), v: nutNum(x.v), u: x.u })) } : undefined, currentLeft: r3(lv), stock: rows, reorderDays: rd >= 0 ? rd : 7,
+      const np = clean({ ...p, cap: capSel.value || undefined, name: nm, mgPerVial: m, waterMl: w, syringe: pen ? p.syringe || 100 : syr, pen: pen || undefined, form: real(), kind: kind || undefined, strength: k && num(st.n) > 0 ? { n: num(st.n), unit: st.unit } : undefined, nutrients: nl.length ? { per: np1, list: nl.map((x) => ({ n: VNF.nutrientKey(x.n), v: nutNum(x.v), u: x.u })) } : undefined, macros: macSet.length ? { per: macPer, ...Object.fromEntries(macSet.map((x) => [x, macV(x)])) } : undefined, currentLeft: r3(lv), stock: rows, reorderDays: rd >= 0 ? rd : 7,
         price: num(price.inp.value) > 0 ? num(price.inp.value) : undefined, lot: lot.inp.value.trim() || undefined, vendor: ven.inp.value.trim() || undefined,
         boughtAt: bought.inp.value || undefined, expiresAt: exp.inp.value || undefined, purity: pv ? num(pv) : undefined, lab: lab.inp.value.trim() || undefined, reportUrl: ru || undefined,
         halfLifeH: k ? undefined : p.halfLifeH || ((((window.VN || {}).k || {})[nm] || {}).hl || {}).h });
@@ -1410,13 +1423,13 @@
     const now = new Date(), day = (iso) => iso.slice(0, 16).replace('T', ' '), recent = (a, n) => [...a].sort((x, y) => y.at.localeCompare(x.at)).slice(0, n);
     const lines = [`Heute: ${dayKey(now)} (${wd[now.getDay()]})`, 'Vials:'];
     for (const p of d.peptides) { const left = daysLeft(p, d.schedules), k = counted(p);
-      if (k) { lines.push(`- ${p.name} (${VNF.kindText(p)}): Packung mit ${k.say(p.mgPerVial)}${p.strength ? `, ${VNF.strengthText(p.strength)} je ${k.per}` : ''}${p.nutrients ? `, ${VNF.nutrientsText(p)}` : ''}, offen noch ${k.say(p.currentLeft)}, Vorrat ${stockCount(p)} Packungen${left !== null ? `, reicht ca. ${left} Tage` : ''}${p.archived ? ', archiviert' : VNZ.pausedOn(p, dayKey(now)) ? ', pausiert' : ''}`); continue; }
+      if (k) { lines.push(`- ${p.name} (${VNF.kindText(p)}): Packung mit ${k.say(p.mgPerVial)}${p.strength ? `, ${VNF.strengthText(p.strength)} je ${k.per}` : ''}${p.macros ? `, ${VNF.macrosText(p)}` : ''}${p.nutrients ? `, ${VNF.nutrientsText(p)}` : ''}, offen noch ${k.say(p.currentLeft)}, Vorrat ${stockCount(p)} Packungen${left !== null ? `, reicht ca. ${left} Tage` : ''}${p.archived ? ', archiviert' : VNZ.pausedOn(p, dayKey(now)) ? ', pausiert' : ''}`); continue; }
       lines.push(`- ${p.name}${VNF.kindText(p) ? ` (${VNF.kindText(p)})` : ''}${(p.parts || []).length ? ` (Mischung: ${p.parts.map((x) => `${x.name} ${x.mg} mg`).join(', ')})` : ''}: ${p.mgPerVial} mg in ${p.waterMl} ml, offen noch ${p.currentLeft} mg, Vorrat ${stockCount(p)} Vials${left !== null ? `, reicht ca. ${left} Tage` : ''}${p.pen && !p.form ? ', Fertigpen' : ''}${p.archived ? ', archiviert' : VNZ.pausedOn(p, dayKey(now)) ? ', pausiert' : ''}`); }
     lines.push('Plan (vom Nutzer festgelegt):');
     const pep = (id) => d.peptides.find((p) => p.id === id);
     for (const x of d.schedules) lines.push(`- ${pepName(x.peptideId)} ${x.time} Uhr, ${counted(pep(x.peptideId)) ? doseText(pep(x.peptideId), x.units) : `${x.units} Units`}, ${planText(x)}`);
     lines.push('Letzte Einträge:');
-    for (const l of recent(d.logs, 60)) lines.push(`- ${day(l.at)} ${pepName(l.peptideId)} ${counted(pep(l.peptideId)) ? VNF.count(pep(l.peptideId), l.units, l.strength) : `${l.units} Units = ${l.mg} mg`}${l.site ? `, ${l.site}` : ''}`);
+    for (const l of recent(d.logs, 60)) lines.push(`- ${day(l.at)} ${pepName(l.peptideId)} ${counted(pep(l.peptideId)) ? VNF.count(pep(l.peptideId), l.units, l.strength) : `${l.units} Units = ${l.mg} mg`}${l.site ? `, ${l.site}` : ''}${VNF.logMacros(pep(l.peptideId), l.units) ? ` (${VNF.macroLine(VNF.logMacros(pep(l.peptideId), l.units))})` : ''}`);
     lines.push('Körperwerte:');
     for (const m of recent(d.metrics.filter((x) => x.kind !== 'health'), 40)) if (m.kind !== 'photo') lines.push(`- ${day(m.at)} ${kindName[m.kind]} ${metricText(m)}`);
     const hs = VNZ.healthSummary(d.metrics, new Date(now - 30 * DAY).toISOString()); // Health kommt täglich, darum nur als Übersicht
